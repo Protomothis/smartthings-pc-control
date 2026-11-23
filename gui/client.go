@@ -415,6 +415,18 @@ type STSSDPState struct {
 	Running      bool          `json:"running"`
 	FirewallRule bool          `json:"firewall_rule"`
 	LastSearch   *STLastSearch `json:"last_search"`
+	// Interfaces is the adapters the responder answers on and this PC's
+	// address on each (#180); empty from an older service.
+	Interfaces []STSSDPInterface `json:"interfaces"`
+}
+
+// STSSDPInterface is one adapter the responder answers on. Public is set
+// by NewReport before it masks IP (the report says whether the address
+// was a private one, not the address).
+type STSSDPInterface struct {
+	Name   string `json:"name"`
+	IP     string `json:"ip"`
+	Public bool   `json:"-"`
 }
 
 // STLastSearch is one M-SEARCH: the hub's address and an RFC3339 time.

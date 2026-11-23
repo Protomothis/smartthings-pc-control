@@ -31,6 +31,9 @@ type SystemInfo struct {
 	// GPUs is the display adapters' names, without the basic and remote
 	// display drivers Windows adds.
 	GPUs []string
+	// Networks is the Windows network profile of each connected network
+	// (#180); nil when it could not be read.
+	Networks []NetProfile
 	// PCName and UserName are %COMPUTERNAME% and %USERNAME%: never shown,
 	// only masked out of the logs.
 	PCName, UserName string
@@ -45,6 +48,7 @@ type sysSource struct {
 	cores     func() int
 	env       func(string) string
 	gpus      func() []string
+	networks  func() []NetProfile // nil: not read
 }
 
 const (
@@ -52,8 +56,9 @@ const (
 	regCPU0       = `HARDWARE\DESCRIPTION\System\CentralProcessor\0`
 )
 
-// ReadSystemInfo reads this PC's facts. It takes a few milliseconds of
-// registry reads; call it off the window goroutine all the same.
+// ReadSystemInfo reads this PC's facts: a few milliseconds of registry
+// reads, and a PowerShell call for the network profiles that takes about a
+// second. Call it off the window goroutine.
 func ReadSystemInfo() SystemInfo { return readSystemInfo(realSysSource()) }
 
 func readSystemInfo(src sysSource) SystemInfo {
@@ -69,6 +74,9 @@ func readSystemInfo(src sysSource) SystemInfo {
 	}
 	info.Uptime = src.uptime()
 	info.GPUs = src.gpus()
+	if src.networks != nil {
+		info.Networks = src.networks()
+	}
 	info.PCName, info.UserName = src.env("COMPUTERNAME"), src.env("USERNAME")
 	return info
 }
@@ -117,11 +125,12 @@ func realSysSource() sysSource {
 			v, _, err := k.GetIntegerValue(name)
 			return v, err
 		},
-		memory: globalMemory,
-		uptime: windows.DurationSinceBoot,
-		cores:  runtime.NumCPU,
-		env:    os.Getenv,
-		gpus:   displayAdapters,
+		memory:   globalMemory,
+		uptime:   windows.DurationSinceBoot,
+		cores:    runtime.NumCPU,
+		env:      os.Getenv,
+		gpus:     displayAdapters,
+		networks: readNetProfiles,
 	}
 }
 

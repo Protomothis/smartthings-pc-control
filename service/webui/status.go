@@ -160,6 +160,9 @@ type ssdpView struct {
 	Running      bool        `json:"running"`
 	FirewallRule bool        `json:"firewall_rule"`
 	LastSearch   *searchView `json:"last_search"`
+	// Interfaces is the adapters answered on and this PC's address on
+	// each (#180); empty while the responder is stopped.
+	Interfaces []status.SSDPInterface `json:"interfaces"`
 }
 
 type searchView struct {
@@ -169,7 +172,10 @@ type searchView struct {
 
 // ssdpStatus assembles the responder block.
 func (s *Server) ssdpStatus() ssdpView {
-	out := ssdpView{Running: s.d.Hub.SSDPRunning(), FirewallRule: s.d.Hub.SSDPFirewallRule()}
+	out := ssdpView{Running: s.d.Hub.SSDPRunning(), FirewallRule: s.d.Hub.SSDPFirewallRule(), Interfaces: s.d.Hub.SSDPInterfaces()}
+	if out.Interfaces == nil {
+		out.Interfaces = []status.SSDPInterface{}
+	}
 	if search, ok := s.d.Hub.LastSSDPSearch(); ok {
 		out.LastSearch = &searchView{IP: search.IP, At: search.At.Format(time.RFC3339)}
 	}

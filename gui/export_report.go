@@ -108,6 +108,13 @@ func NewReport(st ReportState, desc string, inc ReportInclude, created time.Time
 		s := st.Snapshot.Masked(m)
 		st.Snapshot = &s
 	}
+	st.Hub = maskHub(st.Hub, m)
+	if nets := st.System.Networks; nets != nil {
+		st.System.Networks = make([]NetProfile, len(nets))
+		for i, n := range nets {
+			st.System.Networks[i] = NetProfile{Alias: m.Line(n.Alias), Category: n.Category}
+		}
+	}
 	return Report{State: st, Description: strings.TrimSpace(m.Text(desc)), Include: inc, Created: created}
 }
 
@@ -402,6 +409,9 @@ func (r Report) issueBody(p issueParts, zipName string) string {
 		if p.settings {
 			fmt.Fprintf(&b, "<details><summary>%s</summary>\n\n%s\n</details>\n\n", T(l, "ui.report.h.settings"), table(l, r.SettingRows()))
 		}
+		if s := r.connSection(); s != "" {
+			fmt.Fprintf(&b, "### %s\n\n%s\n", T(l, "ui.report.h.conn"), s)
+		}
 	}
 	if s := r.StateSection(p.top); s != "" {
 		fmt.Fprintf(&b, "### %s\n\n%s\n", T(l, "ui.report.h.state"), s)
@@ -462,6 +472,9 @@ func (r Report) Markdown(files []string) string {
 	if r.Include.PCInfo {
 		fmt.Fprintf(&b, "## %s\n\n%s\n", T(l, "ui.report.h.pc"), table(l, r.PCRows()))
 		fmt.Fprintf(&b, "## %s\n\n%s\n", T(l, "ui.report.h.settings"), table(l, r.SettingRows()))
+		if s := r.connSection(); s != "" {
+			fmt.Fprintf(&b, "## %s\n\n%s\n", T(l, "ui.report.h.conn"), s)
+		}
 	}
 	if s := r.StateSection(snapshotTop); s != "" {
 		fmt.Fprintf(&b, "## %s\n\n%s\n", T(l, "ui.report.h.state"), s)
