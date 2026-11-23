@@ -2,6 +2,12 @@
 
 Windows 서비스·트레이 앱의 변경 이력입니다. SmartThings Edge 드라이버는 버전이 따로 돌므로 [edge/CHANGELOG.md](edge/CHANGELOG.md)에 기록합니다.
 
+## [Unreleased]
+
+### 수정
+
+- 문제 보내기에서 PC 이름이 "PC"처럼 흔한 단어일 때 앱 이름까지 가려져 `smartthings-<name>-control.exe`, `SmartThings <name> Control`처럼 보이던 문제를 고쳤습니다. PC · Desktop · User · Admin처럼 누구인지 알려 주지 않는 이름은 이제 가리지 않습니다 (#179)
+
 ## [v1.2.6] - 2026-11-21
 
 ### 추가

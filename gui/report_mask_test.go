@@ -88,6 +88,22 @@ func TestMaskText(t *testing.T) {
 	}
 }
 
+// A PC or user named with a common word ("PC", "User") is not hidden: it
+// would hide the app's own name and tells nothing about anyone (#179).
+func TestMaskSkipsCommonNames(t *testing.T) {
+	m := NewMasker(MaskInput{Names: []string{"PC", "user", "Admin", "jdoe"}})
+	for _, c := range []struct{ in, want string }{
+		{"smartthings-pc-control.exe", "smartthings-pc-control.exe"},
+		{"Anyone on your network can control this PC.", "Anyone on your network can control this PC."},
+		{`C:\Program Files\SmartThings PC Control`, `C:\Program Files\SmartThings PC Control`},
+		{"User jdoe, Admin", "User <name>, Admin"},
+	} {
+		if got := m.Line(c.in); got != c.want {
+			t.Errorf("Line(%q)\n got %q\nwant %q", c.in, got, c.want)
+		}
+	}
+}
+
 func TestReportMaskInput(t *testing.T) {
 	cfg := Config{Secret: "s3cr3t!", Telegram: TelegramConfig{BotToken: "****6789", ChatID: "111111", AllowedChatIDs: []string{"222222"}, PCName: "Office"}}
 	in := ReportMaskInput(cfg, SystemInfo{PCName: "DESK", UserName: "jdoe"})
