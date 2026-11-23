@@ -17,7 +17,8 @@ package gui
 //     wherever they occur, and anything shaped like a bot token;
 //   - e-mail addresses;
 //   - the given names (the PC name, the Windows user name, the Telegram
-//     PC name) as whole words, in any case;
+//     PC name) as whole words, in any case — but not a common word such as
+//     "PC" or "User" (commonName);
 //   - the user folder in a path: C:\Users\<name>\ → C:\Users\<user>\;
 //   - MAC addresses but their first three bytes (the vendor);
 //   - IPv6 addresses (but the loopback);
@@ -109,9 +110,23 @@ func NewMasker(in MaskInput) *Masker {
 		m.chatIDs = append(m.chatIDs, wordRe(v))
 	}
 	for _, v := range keepLonger(in.Names, 2) {
+		if commonName[strings.ToLower(v)] {
+			continue
+		}
 		m.names = append(m.names, wordRe(v))
 	}
 	return m
+}
+
+// commonName is the names that say nothing about who someone is: a PC
+// called "PC" or a user called "User". Hiding them as names would hide the
+// app's own name ("smartthings-pc-control.exe") and every "PC" in the logs
+// (#179), and tell a reader nothing new when they stay.
+var commonName = map[string]bool{
+	"pc": true, "desktop": true, "laptop": true, "notebook": true, "computer": true,
+	"home": true, "user": true, "users": true, "admin": true, "administrator": true,
+	"owner": true, "guest": true, "default": true, "windows": true, "smartthings": true,
+	"control": true,
 }
 
 // wordRe matches v as a whole word in any case, with the character before
