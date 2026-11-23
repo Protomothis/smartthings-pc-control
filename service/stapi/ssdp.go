@@ -23,6 +23,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -70,6 +71,7 @@ type ssdpState struct {
 
 	mu      sync.Mutex
 	running bool
+	ifaces  []status.SSDPInterface // the adapters answered on, while running
 	cancel  context.CancelFunc
 	done    chan struct{}
 
@@ -351,6 +353,16 @@ func (s *Server) SSDPRunning() bool {
 	return s.ssdp.running
 }
 
+// SSDPInterfaces is the adapters the responder answers on, with this PC's
+// address on each; nil while it is stopped. A problem report shows them: an
+// address that is not private means the PC is not behind the same router as
+// the hub, and the hub's search cannot reach it (#180).
+func (s *Server) SSDPInterfaces() []status.SSDPInterface {
+	s.ssdp.mu.Lock()
+	defer s.ssdp.mu.Unlock()
+	return slices.Clone(s.ssdp.ifaces)
+}
+
 // startSSDPLocked opens the sockets and serves them. ssdp.mu is held. A
 // failure leaves running false, which the app reports as "검색 응답기
 // 꺼짐" so the user is not left waiting for a search that can never land.
@@ -364,8 +376,10 @@ func (s *Server) startSSDPLocked() {
 	done := make(chan struct{})
 	var wg sync.WaitGroup
 	names := make([]string, 0, len(socks))
+	ifaces := make([]status.SSDPInterface, 0, len(socks))
 	for _, sock := range socks {
 		names = append(names, fmt.Sprintf("%s (%s)", sock.name, sock.localIP))
+		ifaces = append(ifaces, status.SSDPInterface{Name: sock.name, IP: sock.localIP.String()})
 		wg.Add(1)
 		go s.serveSSDP(ctx, sock, &wg)
 	}
@@ -379,6 +393,7 @@ func (s *Server) startSSDPLocked() {
 		close(done)
 	}()
 	s.ssdp.running, s.ssdp.cancel, s.ssdp.done = true, cancel, done
+	s.ssdp.ifaces = ifaces
 	logx.Printf("SSDP: discovery responder started on %s", strings.Join(names, ", "))
 }
 
@@ -396,6 +411,7 @@ func (s *Server) stopSSDPLocked() {
 		logx.Printf("SSDP: responder did not stop in time")
 	}
 	s.ssdp.running, s.ssdp.cancel, s.ssdp.done = false, nil, nil
+	s.ssdp.ifaces = nil
 	s.ssdp.limiter.Reset()
 	logx.Printf("SSDP: discovery responder stopped")
 }

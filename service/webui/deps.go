@@ -87,6 +87,8 @@ type Hub interface {
 	WoLView(cfg config.SmartThingsConfig) (status.WoL, *status.WoLSelected)
 	SSDPRunning() bool
 	LastSSDPSearch() (status.SSDPSearch, bool)
+	// SSDPInterfaces is the adapters the responder answers on (#180).
+	SSDPInterfaces() []status.SSDPInterface
 	// SSDPFirewallRule reports whether the inbound UDP 1900 rule was found.
 	SSDPFirewallRule() bool
 	// CommandFirewallRule is the command port's inbound TCP rule (#139):

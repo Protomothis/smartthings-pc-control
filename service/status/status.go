@@ -243,3 +243,10 @@ type SSDPSearch struct {
 	IP string
 	At time.Time
 }
+
+// SSDPInterface is one adapter the discovery responder answers on and this
+// PC's IPv4 address there (#180).
+type SSDPInterface struct {
+	Name string `json:"name"`
+	IP   string `json:"ip"`
+}

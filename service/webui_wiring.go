@@ -133,6 +133,7 @@ func (hubInfo) WoLView(cfg SmartThingsConfig) (status.WoL, *status.WoLSelected) 
 func (hubInfo) SSDPRunning() bool                         { return stSrv.SSDPRunning() }
 func (hubInfo) LastSSDPSearch() (status.SSDPSearch, bool) { return stSrv.LastSSDPSearch() }
 func (hubInfo) SSDPFirewallRule() bool                    { return ssdpFirewallRuleOK() }
+func (hubInfo) SSDPInterfaces() []status.SSDPInterface    { return stSrv.SSDPInterfaces() }
 func (hubInfo) CommandFirewallRule() (int, bool, bool) {
 	st, checked := commandFirewallRuleState()
 	return st.Port, st.OK, checked
