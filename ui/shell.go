@@ -28,9 +28,19 @@ const (
 // the Fyne app's gate (gui/locallogin.go): a refusal will not change soon,
 // and each one is a line in the service log. The window's connect, the
 // heartbeats and trayexec share it.
+//
+// Only a refusal holds the next login back. A login that failed because
+// the service was not answering (it is restarting) does not: holding that
+// one back too kept the tray from taking commands for two minutes after
+// every service restart. And a caller that comes while a login is under
+// way waits for it and shares its answer: trayexec's poll used to give up
+// on a login the window had just started and sleep for a while, so a
+// freshly started tray missed the service's wait for it.
 type loginGate struct {
-	mu   sync.Mutex
-	last time.Time
+	mu        sync.Mutex
+	refusedAt time.Time     // the last refusal; zero when none holds
+	inflight  chan struct{} // closed when the running login ends
+	ok        bool          // the answer of the last login that ended
 }
 
 // relogin asks the service to vouch for this process again unless a
@@ -38,25 +48,42 @@ type loginGate struct {
 func (u *UI) relogin() bool {
 	g := &u.gate
 	g.mu.Lock()
-	if !g.last.IsZero() && time.Since(g.last) < gui.LocalLoginRetryAfter {
+	if ch := g.inflight; ch != nil {
+		g.mu.Unlock()
+		<-ch
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		return g.ok
+	}
+	if !g.refusedAt.IsZero() && time.Since(g.refusedAt) < gui.LocalLoginRetryAfter {
 		g.mu.Unlock()
 		return false
 	}
-	g.last = time.Now()
+	ch := make(chan struct{})
+	g.inflight = ch
 	g.mu.Unlock()
+
 	err := u.api.LocalLogin()
+	refused := err != nil && gui.IsLocalLoginRefused(err)
 	switch {
 	case err == nil:
-		g.mu.Lock()
-		g.last = time.Time{} // only a refusal holds the next attempt back
-		g.mu.Unlock()
 		u.trust.Store(int32(trustLocal))
-		return true
-	case gui.IsLocalLoginRefused(err):
+	case refused:
 		u.refusal.Store(gui.LocalLoginRefusalCode(err))
 		u.trust.Store(int32(trustRefused))
 	}
-	return false
+
+	g.mu.Lock()
+	g.inflight, g.ok = nil, err == nil
+	switch {
+	case err == nil:
+		g.refusedAt = time.Time{}
+	case refused:
+		g.refusedAt = time.Now()
+	}
+	g.mu.Unlock()
+	close(ch)
+	return err == nil
 }
 
 // refusalCode is the reason of the last refusal, "" when none is known.
