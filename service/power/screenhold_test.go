@@ -185,3 +185,34 @@ func TestScreenHoldLayouts(t *testing.T) {
 		t.Errorf("reason at offset %d, want 8", off)
 	}
 }
+
+// WaitOff (#181) returns once the display goes off, at once when it
+// already has, false when the hold ends meanwhile or there is none, and
+// false but still held when the wait runs out.
+func TestScreenHoldWaitOff(t *testing.T) {
+	f := newFakeHold()
+	if off, held := f.WaitOff(time.Millisecond); off || held {
+		t.Fatalf("no hold: off %v held %v", off, held)
+	}
+	if err := f.Hold(); err != nil {
+		t.Fatal(err)
+	}
+	if off, held := f.WaitOff(10 * time.Millisecond); off || !held {
+		t.Fatalf("timed out: off %v held %v", off, held)
+	}
+	go func() { time.Sleep(5 * time.Millisecond); f.onChange(false) }()
+	if off, held := f.WaitOff(5 * time.Second); !off || !held {
+		t.Fatalf("display off: off %v held %v", off, held)
+	}
+	if off, held := f.WaitOff(time.Millisecond); !off || !held {
+		t.Fatalf("already off: off %v held %v", off, held)
+	}
+
+	if err := f.Hold(); err != nil {
+		t.Fatal(err)
+	}
+	go func() { time.Sleep(5 * time.Millisecond); f.Release("screen on") }()
+	if off, held := f.WaitOff(5 * time.Second); off || held {
+		t.Fatalf("released: off %v held %v", off, held)
+	}
+}

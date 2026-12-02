@@ -65,6 +65,9 @@ type ScreenHold struct {
 	seq       uint64
 	stopWatch func()
 	stopTimer func() bool
+	// offCh is closed when the current hold sees the display off, ended
+	// when the hold ends; WaitOff waits on them.
+	offCh, ended chan struct{}
 }
 
 // NewScreenHold builds a hold on h, filling the real Windows calls in for
@@ -129,6 +132,7 @@ func (s *ScreenHold) Hold() error {
 		return nil
 	}
 	s.held, s.sawOff, s.stopWatch = true, false, stop
+	s.offCh, s.ended = make(chan struct{}), make(chan struct{})
 	s.stopTimer = s.Hooks.AfterFunc(HoldOffTimeout, func() { s.offTimeout(seq) })
 	return nil
 }
@@ -161,7 +165,40 @@ func (s *ScreenHold) endLocked() {
 		}
 		s.held = false
 	}
+	if s.ended != nil {
+		close(s.ended)
+		s.ended = nil
+	}
+	s.offCh = nil
 	s.sawOff = false
+}
+
+// WaitOff waits up to d for the display to go off under the current hold
+// (#181: the screen off by the idle timer). off is true once it has;
+// held is false when there is no hold, or it ended meanwhile (a screen on,
+// a suspend), so the caller must not turn the display off another way.
+func (s *ScreenHold) WaitOff(d time.Duration) (off, held bool) {
+	s.mu.Lock()
+	if !s.held {
+		s.mu.Unlock()
+		return false, false
+	}
+	if s.sawOff {
+		s.mu.Unlock()
+		return true, true
+	}
+	offCh, ended := s.offCh, s.ended
+	s.mu.Unlock()
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-offCh:
+		return true, true
+	case <-ended:
+		return false, false
+	case <-t.C:
+		return false, s.Held()
+	}
 }
 
 // displayChanged follows the console display: off arms the hold, on after
@@ -175,6 +212,9 @@ func (s *ScreenHold) displayChanged(seq uint64, on bool) {
 		return
 	}
 	if !on {
+		if !s.sawOff && s.offCh != nil {
+			close(s.offCh)
+		}
 		s.sawOff = true
 		if s.stopTimer != nil {
 			s.stopTimer()
