@@ -103,10 +103,15 @@ func (u *UI) refusalCode() string {
 // lockedNote says why the editors are locked. Only a not_admin refusal
 // (or one without a reason) is the administrator note; any other names its
 // code, so a report says which check failed (#168) — the same code is in
-// service.log, with the details.
+// service.log, with the details. An other_exe refusal is a copy of the app
+// run from outside the install (a download folder): its note says to open
+// the installed one instead (#168).
 func (u *UI) lockedNote() string {
 	if trustState(u.trust.Load()) != trustRefused && u.masked.Load() {
 		return u.t("localonly.relogin")
+	}
+	if u.refusalCode() == "other_exe" {
+		return u.t("localonly.otherexe")
 	}
 	if c := u.refusalCode(); c != "" && c != "not_admin" {
 		return fmt.Sprintf(u.t("localonly.untrusted"), c)

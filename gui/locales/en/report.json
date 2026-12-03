@@ -41,6 +41,7 @@
   "ui.report.browser.fail": "Could not open the browser: %s",
   "ui.report.row.app": "App version",
   "ui.report.row.service": "Service",
+  "ui.report.row.path": "App path",
   "ui.report.row.memory": "Memory",
   "ui.report.row.uptime": "Uptime",
   "ui.report.row.lang": "App language",

@@ -38,6 +38,7 @@ func sampleReportState(l Lang) ReportState {
 		System: SystemInfo{
 			Windows: "Windows 11 Pro 23H2 (build 22631.4460)", CPU: "AMD Ryzen 7 5800X 8-Core Processor", Cores: 16,
 			MemTotal: 32 << 30, MemFree: 20 << 30, Uptime: 50 * time.Hour, PCName: "DESKTOP-K1M", UserName: "jdoe",
+			AppPath: `F:\Users\jdoe\Downloads\smartthings-pc-control.exe`,
 		},
 	}
 }
@@ -65,6 +66,7 @@ func TestReportPCRows(t *testing.T) {
 		"메모리":     "32.0 GB 중 20.0 GB 남음",
 		"켜진 시간":   "2일 2시간",
 		"앱 언어":    "한국어",
+		"실행 경로":   `F:\Users\<user>\Downloads\smartthings-pc-control.exe`,
 	}
 	for k, v := range want {
 		if got[k] != v {
