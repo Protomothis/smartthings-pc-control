@@ -34,6 +34,10 @@ type SystemInfo struct {
 	// Networks is the Windows network profile of each connected network
 	// (#180); nil when it could not be read.
 	Networks []NetProfile
+	// AppPath is the running exe (os.Executable): a copy run from a download
+	// folder instead of the installed one has its editors locked (other_exe,
+	// #168). Masked like a log line in NewReport.
+	AppPath string
 	// PCName and UserName are %COMPUTERNAME% and %USERNAME%: never shown,
 	// only masked out of the logs.
 	PCName, UserName string
@@ -48,7 +52,8 @@ type sysSource struct {
 	cores     func() int
 	env       func(string) string
 	gpus      func() []string
-	networks  func() []NetProfile // nil: not read
+	networks  func() []NetProfile    // nil: not read
+	exe       func() (string, error) // nil: not read
 }
 
 const (
@@ -76,6 +81,11 @@ func readSystemInfo(src sysSource) SystemInfo {
 	info.GPUs = src.gpus()
 	if src.networks != nil {
 		info.Networks = src.networks()
+	}
+	if src.exe != nil {
+		if p, err := src.exe(); err == nil {
+			info.AppPath = p
+		}
 	}
 	info.PCName, info.UserName = src.env("COMPUTERNAME"), src.env("USERNAME")
 	return info
@@ -107,6 +117,7 @@ func windowsName(src sysSource) string {
 
 func realSysSource() sysSource {
 	return sysSource{
+		exe: os.Executable,
 		regString: func(path, name string) (string, error) {
 			k, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE|registry.WOW64_64KEY)
 			if err != nil {

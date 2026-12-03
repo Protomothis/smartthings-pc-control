@@ -103,7 +103,8 @@ func TestRefusalNoteNamesTheReason(t *testing.T) {
 		want func(u *UI) string
 	}{
 		{"not_admin", func(u *UI) string { return u.t("localonly.note") }},
-		{"other_exe", func(u *UI) string { return fmt.Sprintf(u.t("localonly.untrusted"), "other_exe") }},
+		{"other_exe", func(u *UI) string { return u.t("localonly.otherexe") }},
+		{"not_session_user", func(u *UI) string { return fmt.Sprintf(u.t("localonly.untrusted"), "not_session_user") }},
 		{"http_404", func(u *UI) string { return fmt.Sprintf(u.t("localonly.untrusted"), "http_404") }},
 	} {
 		u, _ := maskedSetup(t, nil)

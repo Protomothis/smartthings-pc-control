@@ -41,6 +41,7 @@
   "ui.report.browser.fail": "브라우저를 열지 못했어요: %s",
   "ui.report.row.app": "앱 버전",
   "ui.report.row.service": "서비스",
+  "ui.report.row.path": "실행 경로",
   "ui.report.row.memory": "메모리",
   "ui.report.row.uptime": "켜진 시간",
   "ui.report.row.lang": "앱 언어",

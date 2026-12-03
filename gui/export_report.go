@@ -115,6 +115,7 @@ func NewReport(st ReportState, desc string, inc ReportInclude, created time.Time
 			st.System.Networks[i] = NetProfile{Alias: m.Line(n.Alias), Category: n.Category}
 		}
 	}
+	st.System.AppPath = m.Line(st.System.AppPath)
 	return Report{State: st, Description: strings.TrimSpace(m.Text(desc)), Include: inc, Created: created}
 }
 
@@ -145,6 +146,9 @@ func (r Report) PCRows() []ReportRow {
 	rows := []ReportRow{
 		{T(l, "ui.report.row.app"), st.AppVersion},
 		{T(l, "ui.report.row.service"), r.serviceText()},
+	}
+	if sys.AppPath != "" {
+		rows = append(rows, ReportRow{T(l, "ui.report.row.path"), sys.AppPath})
 	}
 	if sys.Windows != "" {
 		rows = append(rows, ReportRow{"Windows", sys.Windows})
