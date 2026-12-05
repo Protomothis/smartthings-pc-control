@@ -55,6 +55,9 @@ type WTS struct {
 	// Locked reads one session's lock state (QueryInfo) — the same
 	// reading the status block reports.
 	Locked func(session uint32) (bool, error)
+	// Settle keeps FindUser's choice steady (settle.go); nil decides every
+	// lookup afresh.
+	Settle *Settler
 }
 
 // System is the real WTS.
@@ -71,6 +74,7 @@ func System() WTS {
 			info, err := QueryInfo(session)
 			return info.Locked, err
 		},
+		Settle: NewSettler(TargetSettle),
 	}
 }
 
@@ -106,11 +110,40 @@ func enumerateSessions() ([]Row, error) {
 // console comes first: it has the monitor and the speakers. The target can
 // therefore move as sessions are locked and unlocked; the service notices
 // that (observeTargetSession) and drops the old session's samples.
+// With Settle set it moves only once the new choice has kept winning for
+// Settle.After (settle.go), so a session that keeps connecting and
+// dropping does not drag it back and forth.
 //
 // Nobody logged in is ErrNoUserSession. Any other WTS failure (a missing
 // privilege, say) is returned as itself so it is not mistaken for an
 // empty machine.
 func (w WTS) FindUser() (uint32, syscall.Token, error) {
+	id, tok, err := w.pickUser()
+	if w.Settle == nil {
+		return id, tok, err
+	}
+	if err != nil {
+		if errors.Is(err, ErrNoUserSession) {
+			w.Settle.forget()
+		}
+		return id, tok, err
+	}
+	keep, held := w.Settle.hold(id)
+	if !held {
+		return id, tok, nil
+	}
+	kt, kerr := w.QueryUserToken(keep)
+	if kerr != nil {
+		// The held target lost its user (logged off): follow the pick.
+		w.Settle.adopt(id)
+		return id, tok, nil
+	}
+	tok.Close()
+	return keep, syscall.Token(kt), nil
+}
+
+// pickUser is FindUser's choice for this lookup alone, before Settle.
+func (w WTS) pickUser() (uint32, syscall.Token, error) {
 	var firstErr error
 	// The first candidate with a user, kept in case none is unlocked.
 	var fallbackID uint32
