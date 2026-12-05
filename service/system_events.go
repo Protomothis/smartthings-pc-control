@@ -42,6 +42,10 @@ type serviceState struct {
 	CleanShutdown bool `json:"clean_shutdown"`
 	// Schedule is the armed schedule, restored at the next start (#173).
 	Schedule *savedSchedule `json:"schedule,omitempty"`
+	// DisplayIdle is the power plan's display timeouts while a screen off
+	// has them at a second (#181), written back at the next start if the
+	// service stopped first.
+	DisplayIdle *savedDisplayIdle `json:"display_idle,omitempty"`
 }
 
 // lastShutdownClean is what CleanShutdown said at startup, reported by
@@ -279,6 +283,8 @@ func startupHooks(stop <-chan struct{}) {
 	recordVersion(path, Version)
 	// A schedule saved by the previous run (#173).
 	restoreSchedule(path)
+	// Display timeouts a screen off left at a second (#181).
+	restoreDisplayIdle("the service stopped during a screen off")
 	go emitStarted()
 	go newUpdateChecker(path, Version).run(stop)
 	// session.locked/unlocked for the SmartThings push (#68); it checks

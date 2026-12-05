@@ -107,7 +107,7 @@ On the home screen, open **Settings → Service Settings**, set a **secret** and
 4. Enter the same **secret** in the new device's settings. Done.
 
 > [!IMPORTANT]
-> The hub and the PC must share a **subnet**, and the Windows network profile must be **Private**.
+> The hub and the PC must share a **subnet** (usually the same router). A **Private** Windows network profile is recommended.
 
 ### Telegram (optional)
 
@@ -120,7 +120,7 @@ Create a bot with [@BotFather](https://t.me/BotFather), paste its token under **
 <details>
 <summary><b>Scan nearby doesn't find the PC</b></summary>
 
-Check the discovery responder, firewall rule and last search request on the app's **SmartThings** page (home → Connections). If the time never changes, the hub's search isn't reaching the PC: check that they share a subnet and the network profile is **Private**.
+Check the discovery responder, firewall rule and last search request on the app's **SmartThings** page (home → Connections). If the time never changes, the hub's search isn't reaching the PC: check that they share a subnet (the PC has the router's private address) and that no antivirus or other firewall blocks UDP 1900. The SmartThings connection table in **Settings → Report a problem** lists likely causes too.
 </details>
 
 <details>
@@ -138,7 +138,7 @@ Check the adapter chosen under **WoL adapter** on the **SmartThings** page and i
 <details>
 <summary><b>Screen on doesn't work on my laptop</b></summary>
 
-It is a modern standby (S0) laptop: `powercfg /a` lists `Standby (S0 Low Power Idle)`. On these, turning the screen off soon enters Windows standby, which wakes only on real keyboard or mouse input or the power button. Since v1.2.6 a remote Screen off holds the laptop out of standby, so Screen on should work while it is plugged in (still being confirmed on a real laptop); on battery it holds for the sleep timeout plus about 5 minutes, then sleeps as before.
+It is a modern standby (S0) laptop: `powercfg /a` lists `Standby (S0 Low Power Idle)`. On these, turning the screen off soon enters Windows standby, which wakes only on real keyboard or mouse input or the power button. Since v1.2.7 a remote Screen off uses Windows' own display timer (set to one second for a moment, then put back once the display is off). A display turned off that way does not lead into standby, so music and the network keep going and Screen on works. Plugged in, it stays awake until the screen is on again; on battery it holds for the sleep timeout plus about 5 minutes, then sleeps as before.
 </details>
 
 <details>

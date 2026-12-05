@@ -1,9 +1,12 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"testing"
+
+	"golang.org/x/sys/windows"
 
 	"github.com/Protomothis/smartthings-pc-control/service/power"
 )
@@ -32,6 +35,14 @@ func TestMain(m *testing.M) {
 		Clear: func() error { return nil },
 		Watch: func(func(bool)) (func(), error) { return func() {}, nil },
 	})
+	// Never the real power plan (#181): screen off on a modern standby PC
+	// sets the display timeouts. The tests that look at it fake their own
+	// (fakeDisplayIdle); this one fails, so screen off takes the old path.
+	displayIdleOps.active = func() (windows.GUID, error) { return windows.GUID{}, errors.New("no power plan in the tests") }
+	displayIdleOps.write = func(windows.GUID, windows.GUID, uint32, uint32) error {
+		return errors.New("no power plan in the tests")
+	}
+	displayIdleOps.apply = func(windows.GUID) error { return errors.New("no power plan in the tests") }
 	// Never start a real process from a test (#167): os.Executable is the
 	// test binary. The tests that want launches fake one (fakeLauncher).
 	trayLauncher.Start = nil

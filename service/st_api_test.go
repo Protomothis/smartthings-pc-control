@@ -453,6 +453,10 @@ func TestSTHubAPIDiagnostics(t *testing.T) {
 	if ssdp["firewall_rule"] != true {
 		t.Errorf("ssdp.firewall_rule = %v, want true", ssdp["firewall_rule"])
 	}
+	// The adapters answered on (#180): always a list, empty while stopped.
+	if ifs, ok := ssdp["interfaces"].([]any); !ok || (!stSrv.SSDPRunning() && len(ifs) != 0) {
+		t.Errorf("ssdp.interfaces = %v, want a list", ssdp["interfaces"])
+	}
 	// No search yet is null, not a zero-time object the app would render
 	// as "1970".
 	if v, present := ssdp["last_search"]; !present || v != nil {

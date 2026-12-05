@@ -101,6 +101,13 @@ func consoleUserAction(ctx context.Context, args ...string) (UserActionResult, e
 // put the PC to sleep (suspendToStandby releases the hold; Windows drops
 // requests on a user-initiated sleep). If the hold cannot be taken, screen
 // off behaves as before the hold existed.
+//
+// The hold alone was not enough (#181): Windows handles SC_MONITORPOWER on
+// those PCs like the user asking for sleep, enters standby and drops the
+// request. So under the hold the display is turned off by Windows' own
+// idle timer instead (screenOffByIdle: the plan's display timeouts at one
+// second for a moment), which leaves the PC running with the display off.
+// Only if that cannot be done does screen off fall back to SC_MONITORPOWER.
 func setScreen(state string) {
 	standby := modernStandby()
 	held := false
@@ -110,6 +117,14 @@ func setScreen(state string) {
 		} else {
 			held = true
 			logMsg("screen off: modern standby - holding a system-required power request so the PC stays awake with the display off and screen on still works (until the display is on again; on battery Windows still sleeps about 5 minutes after its sleep timeout)")
+			// SC_MONITORPOWER counts as asking for sleep there and Windows
+			// drops the request (#181); the idle timer does not.
+			if done, off := screenOffByIdle(); done {
+				if off {
+					setDisplayState("off")
+				}
+				return
+			}
 		}
 	}
 	_, err := userRun.screen(context.Background(), useraction.ActionScreen, state)
