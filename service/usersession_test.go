@@ -28,6 +28,8 @@ func fakeWTS(t *testing.T, console uint32, sessions []wtsSession, enumErr error,
 	t.Helper()
 	var queried []uint32
 	saved := wts
+	// Every lookup decides afresh; settle_test.go covers the Settler.
+	wts.Settle = nil
 	wts.Locked = func(id uint32) (bool, error) {
 		return false, fmt.Errorf("lock state of session %d unknown", id)
 	}
