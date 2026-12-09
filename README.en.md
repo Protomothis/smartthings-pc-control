@@ -175,6 +175,21 @@ If you quit the tray from its menu, it is not started again until you next sign 
 
 <br>
 
+## Privacy
+
+PC Control sends data only where you point it, and has no usage statistics or analytics (telemetry). These are all of its outbound connections.
+
+| Connection | When | What is sent | How to turn it off |
+|---|---|---|---|
+| SmartThings hub (same LAN) | Once you connect a hub | PC state and events, command replies | Nothing without a hub |
+| Telegram (`api.telegram.org`) | Once you enter a bot token | Notifications and command replies | Turn it off in **Connections → Telegram** |
+| GitHub (`api.github.com`, `github.com`) | Update checks (at startup and once a day) and downloading an update | A request for the release list only, with no install details or identifiers | **Update → Check for updates on startup** in the app. The service's new-version notice can't be turned off yet |
+| `api.ipify.org` | When the service starts and when you view the WoL status | A request for the public IP only; the result is used only in the start notification and the WoL screen | Can't be turned off yet |
+
+A **Report a problem** report leaves the PC only when you post it to a GitHub issue or save it as a zip yourself, with personal details masked.
+
+<br>
+
 ## Docs and development
 
 - [Wiki](https://github.com/Protomothis/smartthings-pc-control/wiki/Home-EN) (most pages are Korean)
