@@ -183,6 +183,21 @@ SmartThings 장치 정보의 모델 `PC Control · <8자리>`가 앱 **SmartThin
 
 <br>
 
+## 개인정보
+
+PC Control은 사용자가 정한 곳 말고는 정보를 보내지 않고, 사용 통계 · 분석(텔레메트리)도 없어요. 밖으로 나가는 연결은 아래가 전부예요.
+
+| 연결 | 언제 | 보내는 것 | 끄는 법 |
+|---|---|---|---|
+| SmartThings 허브 (같은 LAN) | 허브와 연결했을 때 | PC 상태와 이벤트, 명령 응답 | 연결하지 않으면 없어요 |
+| 텔레그램 (`api.telegram.org`) | 봇 토큰을 넣었을 때 | 알림과 명령 응답 | **연결 → 텔레그램**에서 끄기 |
+| GitHub (`api.github.com`, `github.com`) | 업데이트 확인(시작할 때와 하루에 한 번), 업데이트를 받을 때 | 릴리스 목록을 읽는 요청만, 설치 정보나 식별자는 없어요 | 앱의 **업데이트 → 시작 시 업데이트 자동 확인**. 서비스의 새 버전 알림 확인은 아직 끌 수 없어요 |
+| `api.ipify.org` | 서비스가 시작할 때, WoL 상태를 볼 때 | 공인 IP를 알아내는 요청만, 결과는 시작 알림과 WoL 화면에만 써요 | 아직 끌 수 없어요 |
+
+**문제 보내기** 보고서는 개인 정보를 가린 뒤 사용자가 직접 GitHub 이슈에 올리거나 zip으로 저장할 때만 나가요.
+
+<br>
+
 ## 문서와 개발
 
 - [위키](https://github.com/Protomothis/smartthings-pc-control/wiki): [설치와 첫 설정](https://github.com/Protomothis/smartthings-pc-control/wiki/설치와-첫-설정) · [SmartThings Edge 드라이버](https://github.com/Protomothis/smartthings-pc-control/wiki/SmartThings-Edge-드라이버) · [CLI와 API 레퍼런스](https://github.com/Protomothis/smartthings-pc-control/wiki/CLI와-API-레퍼런스)
