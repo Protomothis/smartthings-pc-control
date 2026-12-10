@@ -37,6 +37,7 @@
   "media": {
     "status": "none"
   },
+  "platform": "windows",
   "power": "on",
   "presets": [],
   "protocol": 1,
