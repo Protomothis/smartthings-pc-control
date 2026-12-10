@@ -28,6 +28,7 @@ local caps = require "caps"
 local clock = require "device.clock"
 local features = require "features"
 local fields = require "device.fields"
+local profiles = require "profiles"
 local state = require "state"
 
 local emit = {}
@@ -172,6 +173,12 @@ local function resolve(device, e, log)
   if e.component ~= nil and e.component ~= "main" and not component then
     log.debug(string.format("component %s not in the profile, %s.%s skipped",
       tostring(e.component), tostring(e.cap), tostring(e.attr)))
+    return nil
+  end
+  -- #185: the server profile's main lacks the desktop rows (media, presets,
+  -- session, message); the status still carries some, and the defaults all.
+  if not component and not profiles.has_main_capability(profiles.current_name(device), e.cap) then
+    log.debug(string.format("%s not in the profile, %s skipped", tostring(e.cap), tostring(e.attr)))
     return nil
   end
   return cap, attr, component

@@ -268,6 +268,26 @@ function features.remember(device_state, status)
   return device_state
 end
 
+-- #185: `status.platform`, runtime.GOOS of the service.
+features.PLATFORM_WINDOWS = "windows"
+features.PLATFORM_LINUX = "linux"
+
+--- #185: the platform a status (or description) names. A body without the
+--- key comes from a service older than v1.3.0, which only ever ran on
+--- Windows; so does anything that is not a table or a non-empty string.
+function features.platform(status)
+  local value = type(status) == "table" and status.platform or nil
+  if type(value) == "string" and value ~= "" then
+    return value
+  end
+  return features.PLATFORM_WINDOWS
+end
+
+--- #185: true when the remembered status came from the Linux client.
+function features.is_server(extras)
+  return features.platform((extras or {}).last_status) == features.PLATFORM_LINUX
+end
+
 --- True when the remembered status says the PC offers `feature`.
 function features.has(extras, feature)
   local set = (extras or {}).features

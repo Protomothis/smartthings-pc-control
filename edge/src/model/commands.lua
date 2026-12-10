@@ -3,6 +3,7 @@
 -- accepts, because a list closed without a pick sends the row's current value
 -- (platform notes "상세 화면(detailView) 위젯").
 
+local features = require "features"
 local power = require "model.power"
 
 local commands = {}
@@ -51,6 +52,9 @@ commands.EXECUTE_KEYS = {
   "wake", "suspend", "hibernate", "restart", "shutdown", "lock",
   "turnscreenoff", "turnscreenon",
 }
+
+-- #185: the entries the Linux client's menu leaves out (linux-agent.md §4.1).
+commands.SERVER_HIDDEN = { lock = true, turnscreenoff = true, turnscreenon = true }
 
 -- Every `lastAction` value - the same set, in the same order, as the
 -- `execute` command enum in pcRemote.json (capabilities_test.lua checks).
@@ -115,13 +119,18 @@ end
 --- never an empty array, which the app reads as "no restriction" (platform
 --- notes "supportedValues"; whether the app honours it is still unmeasured,
 --- the driver's guard is what enforces the rule).
+--- #185: and on the Linux client (the last status's `platform`) the menu
+--- without `SERVER_HIDDEN` - a server has no screen and no session to lock.
 function commands.supported_commands(device_state)
   if power.is_transitioning(device_state) then
     return { commands.busy_action(device_state) }
   end
+  local server = features.is_server((device_state or {}).extras)
   local out = {}
-  for i, key in ipairs(commands.EXECUTE_KEYS) do
-    out[i] = key
+  for _, key in ipairs(commands.EXECUTE_KEYS) do
+    if not (server and commands.SERVER_HIDDEN[key]) then
+      out[#out + 1] = key
+    end
   end
   return out
 end
