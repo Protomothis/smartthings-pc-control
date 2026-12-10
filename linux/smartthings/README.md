@@ -1,10 +1,15 @@
-# SmartThings CPU 전력 카드 연동
+# Linux용 SmartThings Edge 드라이버 설치
 
-이 예제는 Linux 서비스의 `trends.cpuPower`를 기존 Edge 드라이버의 상세 화면에 한 행으로 표시합니다.
+Node.js와 [SmartThings CLI](https://developer.smartthings.com/docs/sdks/cli)를 설치한 뒤, SmartThings 계정으로 로그인합니다. CLI 인증이 처음이면 `smartthings devices`를 실행해 로그인하고 목록에서 SmartThings 허브의 기기 ID를 확인합니다.
 
-1. `cpu-power-capability.json`을 본인 SmartThings 네임스페이스에 등록합니다.
-2. 등록 결과로 받은 capability ID의 프레젠테이션으로 `cpu-power-presentation.json`을 등록합니다. 한국어 라벨은 `cpu-power-ko.json`으로 등록할 수 있습니다.
-3. Edge 기기 프로필의 `main` 컴포넌트에 등록한 capability(ID와 버전 1)를 추가합니다. 별도 Device Configuration을 사용한다면 `detailView`에도 같은 ID를 넣고 새 프로필을 적용합니다.
-4. 드라이버의 상태 처리에서 `body.trends.cpuPower`가 문자열이면 그 값을 새 capability의 `reading`으로 보냅니다. PC가 오프라인이면 `—`를 보냅니다.
+저장소 루트에서 다음을 실행합니다.
 
-기존 SmartThings PC Control Edge 패키지는 여기 있는 카드 정의를 자동으로 등록하지 않습니다.
+```bash
+node linux/smartthings/install-driver.js HUB_ID
+```
+
+스크립트는 계정에 Linux 모니터링 카드 4개와 모드 메뉴를 등록하고, **SmartThings PC Control for Linux** 채널과 드라이버를 허브에 설치합니다. 다시 실행하면 같은 이름의 채널과 기존 카드를 재사용합니다. 기존 채널을 지정하려면 허브 ID 뒤에 채널 ID를 붙입니다. 계정에서 네임스페이스를 여러 개 볼 수 있으면 채널 ID 다음에 사용할 네임스페이스도 지정합니다.
+
+PC의 사용자 서비스를 시작한 뒤 SmartThings 앱에서 주변 기기를 검색하고, 기기 설정에 Linux 설치 때 만들어진 시크릿을 입력합니다. 이미 기본 PC Control 드라이버로 추가한 기기는 상세 화면 메뉴의 **드라이버 → 다른 드라이버 선택**에서 **SmartThings PC Control for Linux**로 전환합니다. 상세 화면에서 CPU·GPU 사용률, CPU 패키지 전력, GPU 전력과 **PC 모드**를 볼 수 있습니다.
+
+지원 센서와 스크립트 설정은 [Linux 설치 안내](../README.ko.md)를 참고하세요.

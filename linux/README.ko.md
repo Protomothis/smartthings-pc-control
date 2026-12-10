@@ -51,7 +51,7 @@ Plasma 세션에서 로그인 중 동작합니다. 전원 명령은 현재 사�
 
 ## SmartThings 연결
 
-1. [원본 저장소](https://github.com/Protomothis/smartthings-pc-control)의 안내에 따라 PC Control Edge 드라이버를 허브에 설치합니다.
+1. [Linux용 Edge 드라이버 설치 안내](smartthings/README.md)에 따라 허브에 Linux용 드라이버를 올립니다. 이미 추가한 기기라면 그 기기의 드라이버를 전환합니다.
 2. PC와 허브를 같은 LAN에 두고 서비스를 시작합니다.
 3. 방화벽을 사용한다면 허브로부터 PC의 TCP 5001과 UDP 1900(SSDP)을 허용합니다. 인터넷에 포트를 공개하지 않습니다. 이 규격은 TLS가 없는 LAN HTTP입니다.
 4. SmartThings → 기기 추가 → 주변 기기 검색에서 PC를 추가합니다.
@@ -111,11 +111,32 @@ python3 pccontrol.py cancel
 
 로그인 사용자 권한으로 실행합니다. 프리셋의 `argv`를 셸 문자열로 합치지 않습니다.
 
-## CPU 패키지 전력
+## SmartThings 모니터링과 PC 모드
 
-설정 파일에 `"telemetry_enabled": true`를 넣고 서비스를 재시작하면 인증된 `GET /st/v1/status`의 `trends.cpuPower`에 CPU 패키지 전력(W)과 최근 2분 그래프가 들어옵니다. Linux powercap의 `intel-rapl:0/energy_uj`를 읽으며, 센서가 없거나 서비스 계정에 읽기 권한이 없을 때는 `—`를 표시합니다. 센서 권한은 설치 과정에서 변경하지 않습니다.
+Linux 서비스는 기본으로 CPU·GPU 사용률과 CPU 패키지·GPU 전력을 수집합니다. Linux용 Edge 드라이버가 설치된 기기 상세 화면에는 카드 4개가 자동으로 표시됩니다. 이전 설정에 `"telemetry_enabled": false`가 있으면 그 값을 `true`로 바꾸고 서비스를 재시작합니다.
 
-기본 Edge 드라이버로 전원 제어와 상태 확인을 할 수 있습니다. CPU 전력 카드를 표시하려면 별도로 [Edge 카드 연동](smartthings/README.md)이 필요합니다.
+CPU 사용률은 `/proc/stat`, GPU 카드 두 개는 NVIDIA의 `nvidia-smi`, CPU 패키지 전력은 Linux powercap의 `intel-rapl:0/energy_uj`를 사용합니다. 센서가 없거나 읽기 권한이 없는 카드에는 `—`가 표시됩니다. RAPL을 관리자만 읽을 수 있는 PC에서는 서비스 계정에 해당 카운터의 읽기 권한을 별도로 부여해야 합니다.
+
+서비스 사용자의 기본 그룹이 그 사용자 전용 그룹이라면 다음 명령으로 해당 카운터 하나를 읽게 할 수 있습니다. 재부팅 시 권한이 원래대로 돌아갈 수 있습니다.
+
+```bash
+counter=/sys/class/powercap/intel-rapl:0/energy_uj
+sudo chgrp "$(id -gn)" "$counter" && sudo chmod g+r "$counter"
+```
+
+**PC 모드**에서 AI 또는 데스크톱을 선택하면 사용자가 지정한 로컬 프리셋을 실행합니다. 직접 만든 실행 가능한 스크립트의 경로를 다음처럼 기존 JSON 설정에 추가하고 서비스를 재시작합니다. 이미 쓰는 프리셋이 있으면 비어 있는 슬롯을 선택합니다.
+
+```json
+{
+  "presets": [
+    {"slot": 3, "name": "AI 모드", "argv": ["/absolute/path/to/ai-mode.sh"]},
+    {"slot": 4, "name": "데스크톱 모드", "argv": ["/absolute/path/to/desktop-mode.sh"]}
+  ],
+  "mode_presets": {"ai": 3, "desktop": 4}
+}
+```
+
+`mode_presets`의 값은 실제 프리셋 슬롯 번호입니다. 명령 인자는 `argv`에 각각 별도 원소로 넣습니다. 실행 권한과 데스크톱 전환에 필요한 환경은 각 스크립트에서 관리합니다. 메뉴의 실행 요청 표시는 스크립트가 시작됐다는 뜻입니다.
 
 ## 로그·중지·삭제
 

@@ -52,6 +52,13 @@ def load_config(path):
         integer(preset['slot'], 1, 10)
         if not isinstance(preset.get('argv'), list) or not preset['argv'] or not all(isinstance(x, str) for x in preset['argv']):
             raise ValueError('preset argv must be a nonempty string array')
+    mode_presets = cfg.get('mode_presets', {})
+    if not isinstance(mode_presets, dict) or mode_presets.keys() - {'ai', 'desktop'}:
+        raise ValueError('mode_presets accepts ai and desktop')
+    slots = {preset['slot'] for preset in cfg.get('presets', [])}
+    for slot in mode_presets.values():
+        if integer(slot, 1, 10) not in slots:
+            raise ValueError('mode_presets must refer to an existing preset')
     return cfg
 
 
@@ -59,7 +66,7 @@ def initialize(path):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     cfg = dict(secret=secrets.token_hex(32), machine_id=secrets.token_hex(16),
                listen='0.0.0.0', port=5001, grace_seconds=300, allowed_hubs=[],
-               ssdp_interface='0.0.0.0', wol_interface='', presets=[], telemetry_enabled=False,
+               ssdp_interface='0.0.0.0', wol_interface='', presets=[], telemetry_enabled=True, mode_presets={},
                telegram={'bot_token': '', 'allowed_chat_ids': []})
     with open(path, 'x', opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
         json.dump(cfg, f, indent=2)
@@ -139,6 +146,7 @@ class Controller:
         self.lock = threading.RLock()
         self.pending = None
         self.trends = {}
+        self.mode_result = 'none'
         self.last = None
         self.awake_until = None
         self.subscriptions = {}
@@ -159,6 +167,7 @@ class Controller:
     def status(self):
         with self.lock:
             result = self.description()
+            result.update(platform='linux', mode_result=self.mode_result)
             features = ['awake']
             for tool, feature in [('wpctl', 'audio'), ('playerctl', 'media'), ('notify-send', 'notify')]:
                 if shutil.which(tool):
@@ -214,7 +223,7 @@ class Controller:
                 features=features, battery=battery, audio=audio, media={'status': 'unknown'},
                 awake=dict(on=self.awake_until is not None, until=stamp(self.awake_until) if self.awake_until else ''),
                 presets=[dict(slot=p['slot'], name=p.get('name', str(p['slot']))) for p in self.cfg.get('presets', [])])
-            if self.cfg.get('telemetry_enabled'):
+            if self.cfg.get('telemetry_enabled', True):
                 result['trends'] = self.trends
             return result
 
@@ -229,6 +238,18 @@ class Controller:
                 raise ValueError('unknown mode')
             minutes = integer(body.get('minutes', 0), 0, 4320)
             value = body.get('value')
+            if name == 'mode':
+                if minutes or value not in ('ai', 'desktop'):
+                    raise ValueError('invalid mode target')
+                slot = self.cfg.get('mode_presets', {}).get(value)
+                self.mode_result = 'failed'
+                if slot is None:
+                    raise ValueError('mode_not_configured')
+                self.backend.execute('preset', slot, self.cfg.get('presets', []))
+                self.mode_result = value + 'Sent'
+                self.last = dict(command=name, origin=origin, at=stamp(self.clock()))
+                self.publish('remote.executed')
+                return dict(accepted=True, executed=True, schedule=self.schedule())
             if name in ('awake', 'awakeoff'):
                 if minutes:
                     raise ValueError('use value for awake minutes')
@@ -547,7 +568,7 @@ def main():
     server = Server((cfg.get('listen', '0.0.0.0'), cfg.get('port', 5001)), controller)
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: controller.stop.set())
-    if cfg.get('telemetry_enabled') and not args.dry_run:
+    if cfg.get('telemetry_enabled', True) and not args.dry_run:
         from telemetry import collect
         threading.Thread(target=collect, args=(controller,), daemon=True).start()
     for target, arguments in [(server.serve_forever, ()), (ssdp, (controller,)), (telegram, (controller,))]:

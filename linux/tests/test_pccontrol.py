@@ -200,13 +200,34 @@ class TelemetryTests(unittest.TestCase):
                                             (3, 10_000_000, 100_000_000)), 10)
         self.assertIsNone(telemetry.cpu_watts(None, (2, 29_000_000, 100_000_000)))
 
-    def test_trends_are_opt_in(self):
+    def test_trends_are_enabled_by_default_and_can_be_disabled(self):
         config = {}
         controller = pc.Controller(config, pc.Backend(dry_run=True))
         controller.trends = {'cpuPower': '・・・・・・・・・・・█ │ ²⁴'}
-        self.assertNotIn('trends', controller.status())
-        config['telemetry_enabled'] = True
         self.assertEqual(controller.status()['trends'], controller.trends)
+        config['telemetry_enabled'] = False
+        self.assertNotIn('trends', controller.status())
+
+    def test_mode_only_runs_a_locally_configured_preset(self):
+        slots = [{'slot': 2, 'argv': ['/local/desktop-script']},
+                 {'slot': 3, 'argv': ['/local/ai-script']}]
+        config = {'presets': slots, 'mode_presets': {'ai': 3, 'desktop': 2}}
+        backend = pc.Backend(dry_run=True)
+        controller = pc.Controller(config, backend)
+        with patch.object(backend, 'execute') as execute:
+            self.assertTrue(controller.command({'command': 'mode', 'value': 'ai'})['accepted'])
+            execute.assert_called_once_with('preset', 3, slots)
+            execute.reset_mock()
+            self.assertTrue(controller.command({'command': 'mode', 'value': 'desktop'})['accepted'])
+            execute.assert_called_once_with('preset', 2, slots)
+            execute.reset_mock()
+            for request in ({'value': '/bin/sh'}, {'value': 'ai', 'minutes': 1}):
+                with self.assertRaises(ValueError):
+                    controller.command({'command': 'mode', **request})
+            config['mode_presets'] = {}
+            with self.assertRaisesRegex(ValueError, 'mode_not_configured'):
+                controller.command({'command': 'mode', 'value': 'ai'})
+            execute.assert_not_called()
 
 
 if __name__ == '__main__':
