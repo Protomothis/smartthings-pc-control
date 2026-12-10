@@ -3,7 +3,10 @@
 Files for the headless Linux client (home servers, Proxmox VE hosts; design:
 [`docs/design/linux-agent.md`](https://github.com/Protomothis/smartthings-pc-control/blob/main/docs/design/linux-agent.md)).
 The release ships them as `smartthings-pc-control_<version>_linux_<arch>.tar.gz`
-and as `smartthings-pc-control_<version>_<arch>.deb` (amd64, arm64).
+and as `smartthings-pc-control_<version>_<arch>.deb` (amd64, arm64), plus
+version-less copies (`smartthings-pc-control_linux_<arch>.tar.gz` / `.deb`,
+so `releases/latest/download/<name>` is always the newest) and `SHA256SUMS`
+covering all of them.
 
 | File | Installed to | Purpose |
 |---|---|---|
@@ -11,9 +14,13 @@ and as `smartthings-pc-control_<version>_<arch>.deb` (amd64, arm64).
 | `smartthings-pc-control.service` | `/etc/systemd/system/` (tar.gz), `/usr/lib/systemd/system/` (.deb) | systemd unit (`Type=notify`, root, hardened) |
 | `50-smartthings-pc-control.rules` | `/etc/polkit-1/rules.d/`, only with `--user` | lets that user power off, reboot, suspend and hibernate via logind |
 | `install.sh` / `uninstall.sh` | — | tar.gz install or upgrade / remove (`--purge` also removes config, state and the `--user` account) |
+| `get.sh` | — | one-line installer: newest non-prerelease (or `--version`), SHA-256 checked against `SHA256SUMS`, .deb via apt-get on Debian-family, else tar.gz + `install.sh`; `--user` forces the tar.gz |
 | `build-tar.sh` / `build-deb.sh`, `debian/` | — | build the release files (`release.yml`); `debian/` holds the .deb maintainer scripts |
 
 ```sh
+# one line (re-run to upgrade; add "sh -s -- --user stpc" or "--version v1.3.0")
+curl -fsSL https://raw.githubusercontent.com/Protomothis/smartthings-pc-control/main/packaging/linux/get.sh | sudo sh
+
 # tar.gz
 sudo ./install.sh                 # binary next to the script, or: sudo ./install.sh ./smartthings-pc-control
 sudo ./install.sh --user stpc     # run as a dedicated user instead of root (needs polkit 0.106+)
