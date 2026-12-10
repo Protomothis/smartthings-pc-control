@@ -1,12 +1,17 @@
 name: Build and Release
 
 # A v* tag builds the exe and the setup program (#166), signs the update
-# manifest and publishes a GitHub release whose notes are the tag's
-# CHANGELOG.md section. v1.2.3 is a release (Latest, offered to every app);
-# v1.2.3-rc1 is a prerelease, which the updater never offers (#119).
+# manifest, builds the Linux client (tar.gz and .deb, amd64 and arm64, #185)
+# and publishes a GitHub release whose notes are the tag's CHANGELOG.md
+# section. v1.2.3 is a release (Latest, offered to every app); v1.2.3-rc1 is
+# a prerelease, which the updater never offers (#119).
+#
+#   build (windows) ─┐
+#                    ├─ release (tag push only)
+#   linux (ubuntu) ──┘
 #
 # Running the workflow by hand builds without releasing: the files come
-# back as a workflow artifact, to try the setup.
+# back as workflow artifacts (build-<version>, linux-<version>), to try them.
 on:
   push:
     tags:
@@ -99,8 +104,9 @@ jobs:
       - name: Verify update manifest against embedded key
         run: go run ./internal/tools/signmanifest verify update.json update.json.sig
 
-      - name: Keep the build (manual run)
-        if: github.event_name == 'workflow_dispatch'
+      # Every run keeps the files: a manual run to try the setup, a tag run
+      # for the release job below.
+      - name: Keep the build
         uses: actions/upload-artifact@v4
         with:
           name: build-${{ env.VERSION }}
@@ -111,11 +117,86 @@ jobs:
             update.json.sig
           if-no-files-found: error
 
+  # Headless Linux client (#185, docs/design/linux-agent.md §6.2). Not in the
+  # signed update.json: the Windows updater must only ever see Windows files,
+  # and the Linux client has no self-update yet (§6.4).
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: 'go.mod'
+          cache: false # see the build job
+
+      - name: Cache Go build and module cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          # Same key scheme as ci.yml's linux job.
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}-${{ hashFiles('**/*.go') }}
+          restore-keys: |
+            ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}-
+            ${{ runner.os }}-go-
+
+      # Like the Windows job, gate on the client itself; ci.yml's linux job
+      # covers the shared packages on every milestone push.
+      - name: Vet and test
+        run: |
+          go vet ./cmd/linux/...
+          go test ./cmd/linux/...
+
+      # main.Version carries the v like the Windows build (build-windows.ps1).
+      # Each file also gets a version-less copy (smartthings-pc-control_linux_
+      # <arch>.deb / .tar.gz), so releases/latest/download/<name> always
+      # points at the newest release; get.sh downloads those. SHA256SUMS
+      # covers all of them and is what get.sh verifies against.
+      - name: Build and package
+        shell: bash
+        run: |
+          version="${TAG#v}"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          for arch in amd64 arm64; do
+            bin="build/linux-$arch/smartthings-pc-control"
+            GOOS=linux GOARCH="$arch" go build -ldflags "-s -w -X main.Version=$TAG" -o "$bin" ./cmd/linux
+            sh packaging/linux/build-tar.sh "$version" "$arch" "$bin" dist/linux
+            sh packaging/linux/build-deb.sh "$version" "$arch" "$bin" dist/linux
+            cp "dist/linux/smartthings-pc-control_${version}_linux_${arch}.tar.gz" "dist/linux/smartthings-pc-control_linux_${arch}.tar.gz"
+            cp "dist/linux/smartthings-pc-control_${version}_${arch}.deb" "dist/linux/smartthings-pc-control_linux_${arch}.deb"
+          done
+          (cd dist/linux && sha256sum -- *.tar.gz *.deb > SHA256SUMS)
+          ls -l dist/linux
+          cat dist/linux/SHA256SUMS
+          for deb in dist/linux/*.deb; do dpkg-deb --info "$deb"; done
+
+      - name: Keep the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ env.VERSION }}
+          path: dist/linux/*
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: [build, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4 # CHANGELOG.md for the notes
+
+      # Both artifacts into one folder: dist/*.exe and update.json* from
+      # build, the tar.gz and .deb files from linux.
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
       # The body is the tag's CHANGELOG.md section only (no generated commit
       # list). An rc tag has no section of its own yet, so it gets
       # [Unreleased] - what the rc is a candidate for.
       - name: Extract release notes
-        if: github.event_name == 'push'
         shell: pwsh
         run: |
           $tag = $env:TAG
@@ -134,14 +215,17 @@ jobs:
       # the updater only offers plain vX.Y.Z releases that are not marked
       # prerelease (#119), so an rc reaches nobody's auto-update.
       - name: Create Release
-        if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/smartthings-pc-control.exe
-            ${{ env.INSTALLER }}
-            update.json
-            update.json.sig
+            release-files/dist/smartthings-pc-control.exe
+            release-files/dist/SmartThingsPCControl-Setup-*.exe
+            release-files/update.json
+            release-files/update.json.sig
+            release-files/*.tar.gz
+            release-files/*.deb
+            release-files/SHA256SUMS
+          fail_on_unmatched_files: true
           body_path: release_notes.txt
           prerelease: ${{ contains(env.TAG, '-') }}
           make_latest: ${{ !contains(env.TAG, '-') }}
