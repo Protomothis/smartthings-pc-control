@@ -170,7 +170,8 @@ func TestWriteCaptureAndPrune(t *testing.T) {
 }
 
 func TestDiagDir(t *testing.T) {
-	if got := DiagDir(`C:\Program Files\SmartThings PC Control`); got != `C:\Program Files\SmartThings PC Control\diag` {
+	dir := filepath.Join("install", "dir")
+	if got := DiagDir(dir); got != filepath.Join(dir, "diag") {
 		t.Errorf("DiagDir = %q", got)
 	}
 }
