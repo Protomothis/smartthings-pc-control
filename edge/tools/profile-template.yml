@@ -1,9 +1,10 @@
 # The ONE hand-written device profile (design doc §6.6, media-notify.md §14).
 #
-# tools/gen-profiles.js turns this file into the two current profiles in
-# profiles/: without and with the battery component (#116), both in the
-# Switch category (#136 - the user picks the icon in the app; the `iconStyle`
-# preference of #100 and its variants are gone). Edit this file, run
+# tools/gen-profiles.js turns this file into the three current profiles in
+# profiles/: without and with the battery component (#116), and the headless
+# Linux server's (#185), all in the Switch category (#136 - the user picks
+# the icon in the app; the `iconStyle` preference of #100 and its variants
+# are gone). Edit this file, run
 #
 #   bun tools/gen-profiles.js          (or: node tools/gen-profiles.js)
 #
@@ -11,10 +12,15 @@
 # while a file in profiles/ differs from what this template makes. The
 # placeholders are filled per profile:
 #
-#   __NAME__       the profile name - pc.v13, pc-battery.v13
+#   __NAME__       the profile name - pc.v13, pc-battery.v13, pc-server.v13
 #   __CATEGORY__   the main component's category (profiles.CATEGORY)
 #   @battery-begin … @battery-end
 #                  kept only in the -battery profiles; the marker lines go
+#   @desktop-begin … @desktop-end
+#                  #185: left out of the server profile - what a headless
+#                  Linux server cannot do (session, media, presets, message,
+#                  watch list, keep-awake, lock and screen). The main
+#                  capabilities left must match profiles.SERVER_MAIN.
 #   @media-begin … @media-end, @media-component
 #                  #118: the media group. By default it stays where it is, in
 #                  main, and the three marker lines go. With
@@ -65,12 +71,15 @@ components:
         version: 1
       - id: numbersystem53811.pcdefer
         version: 1
+# @desktop-begin
       - id: numbersystem53811.pcuser
         version: 1
+# @desktop-end
       - id: numbersystem53811.pcinfo
         version: 1
       - id: numbersystem53811.pcversion
         version: 1
+# @desktop-begin
       # #107/#118: the media group - what is playing, play/pause, previous/
       # next, the volume slider and the mute toggle. Standard capabilities,
       # drawn by the app itself. `--media-component` moves these lines into
@@ -98,9 +107,11 @@ components:
       # never gets the event the app waits for and ends in "네트워크 오류".
       - id: numbersystem53811.pctoast
         version: 1
+# @desktop-end
     categories:
       - name: __CATEGORY__
 # @media-component
+# @desktop-begin
   # #123: the watch card - what runs on the PC (the opt-in watch list): a
   # summary row ("Steam 실행 중 · 외 1개"), the names row ("1 Steam · 3 OBS")
   # and one state per slot, which a routine reads as "감시 1".."감시 5". A
@@ -119,6 +130,7 @@ components:
     capabilities:
       - id: switch
         version: 1
+# @desktop-end
 # @battery-begin
   - id: battery
     label: 배터리
@@ -207,8 +219,10 @@ preferences:
         shutdown: 종료 (Shut down)
         suspend: 절전 (Sleep)
         hibernate: 최대 절전 (Hibernate)
+# @desktop-begin
         lock: 잠금 (Lock)
         turnscreenoff: 화면 끄기 (Screen off)
+# @desktop-end
         restart: 재시작 (Restart)
         forceshutdown: 강제 종료 (Force shutdown)
       default: shutdown
@@ -233,6 +247,7 @@ preferences:
         ko: 한국어 (Korean)
         en: English
       default: auto
+# @desktop-begin
   - name: awakeMinutes
     title: 잠들지 않기 시간 (Keep-awake min)
     description: "잠들지 않기를 켰을 때 유휴 절전을 막는 시간(분, 최대 1440). 0이면 끌 때까지. / Keep-awake minutes; 0 = until off."
@@ -242,3 +257,4 @@ preferences:
       minimum: 0
       maximum: 1440
       default: 60
+# @desktop-end

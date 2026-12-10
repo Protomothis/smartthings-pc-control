@@ -78,8 +78,10 @@ function status.initial_rows(lang, service_version, last_status, watch)
   local events = {}
   ev(events, caps.COMMAND, "lastCommand", text.format_last_command(nil, lang))
   -- Not transitioning, so the whole menu (an unsent `supportedValues` could
-  -- take the list away entirely).
-  ev(events, caps.COMMAND, "supportedCommands", commands.supported_commands(nil))
+  -- take the list away entirely) - #185: the server's, if the last status
+  -- came from one.
+  ev(events, caps.COMMAND, "supportedCommands",
+    commands.supported_commands({ extras = { last_status = last_status } }))
   ev(events, caps.SCHEDULE, "active", false)
   ev(events, caps.SCHEDULE, "status", commands.IDLE)
   ev(events, caps.SCHEDULE, "command", commands.NONE)

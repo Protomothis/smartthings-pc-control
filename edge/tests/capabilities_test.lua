@@ -400,7 +400,8 @@ function T.test_the_watch_card_is_its_own_component_on_every_current_profile()
   local profiles = require "profiles"
   local checked = 0
   for file, text in pairs(profile_files) do
-    if profiles.is_current(profile_name(text)) then
+    -- #185: the server profile has no watch card at all (profilegen_test).
+    if profiles.is_current(profile_name(text)) and not profiles.is_server(profile_name(text)) then
       checked = checked + 1
       text = text:gsub("\r\n", "\n")
       h.assert_contains(text, "\n  - id: apps\n    label: 감시 목록\n    capabilities:\n      - id: "

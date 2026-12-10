@@ -190,12 +190,13 @@ function T.test_known_is_every_v1_name_then_every_dev_generation_name_then_every
   end
   expected[#expected + 1] = profiles.PC
   expected[#expected + 1] = profiles.BATTERY
+  expected[#expected + 1] = profiles.SERVER
   -- edge 1.2.1: then the Dev-only edge-v1.3.0 names, to roll back.
   for _, name in ipairs(profiles.ROLLBACK) do
     expected[#expected + 1] = name
   end
   h.assert_deep_equal(profiles.KNOWN, expected)
-  h.assert_equal(#profiles.KNOWN, 232 + 14)
+  h.assert_equal(#profiles.KNOWN, 233 + 14)
 end
 
 function T.test_only_v1_and_the_current_generation_are_shipped()
@@ -293,7 +294,8 @@ function T.test_the_battery_variants_are_named_after_the_plain_ones()
   for _ in pairs(profiles.CURRENT) do
     count = count + 1
   end
-  h.assert_equal(count, 2, "#136: no icon variants any more")
+  h.assert_equal(count, 3, "#136: no icon variants any more; #185: plus the server")
+  h.assert_nil(profiles.battery_of(profiles.SERVER), "#185: the server has no battery twin yet")
   h.assert_equal(profiles.CATEGORY, "Switch")
   h.assert_nil(profiles.battery_of("pc.v1"), "a name that is not current has no battery half")
   h.assert_nil(profiles.battery_of("pc-battery.v1"))
