@@ -104,7 +104,7 @@ jobs:
         ./service/power ./service/devstate ./service/status ./service/activity
         ./service/session ./service/stapi ./service/webui ./service/action
         ./service/tgcontrol ./service/wolscan ./service/notify ./service/secret
-        ./service/telegram ./useraction
+        ./service/telegram ./useraction ./internal/linuxsys
     steps:
       - uses: actions/checkout@v4
 
