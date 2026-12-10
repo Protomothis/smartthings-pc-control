@@ -141,3 +141,39 @@ func TestInputLayout(t *testing.T) {
 		t.Errorf("sizeof(INPUT) = %d, want %d", got, want)
 	}
 }
+
+// With a session the verb never reaches the keys.
+func TestMediaHandlerViaSession(t *testing.T) {
+	keys := withFakeSendInput(t, ^uint32(0), nil)
+	withFakeSession(t, &fakeSession{aumid: "Chrome", status: MediaPaused}, nil)
+	if _, line, code := runMain(t, "media", "play"); code != 0 || line != `{"ok":true,"app":"Chrome","media":"play","status":"playing","via":"session"}` {
+		t.Errorf("exit %d, %s", code, line)
+	}
+	if len(*keys) != 0 {
+		t.Error("a media key was pressed")
+	}
+}
+
+func TestMediaInfoVerb(t *testing.T) {
+	keys := withFakeSendInput(t, ^uint32(0), nil)
+	withFakeSession(t, &fakeSession{aumid: "vlc.exe", status: MediaPaused, title: "Movie"}, nil)
+	if _, line, code := runMain(t, "media", "info"); code != 0 || line != `{"ok":true,"media":{"status":"paused","title":"Movie","app":"VLC"}}` {
+		t.Errorf("exit %d, %s", code, line)
+	}
+	withFakeSession(t, nil, nil)
+	if _, line, code := runMain(t, "media", "info"); code != 0 || line != `{"ok":true,"media":{"status":"none"}}` {
+		t.Errorf("exit %d, %s", code, line)
+	}
+	if len(*keys) != 0 {
+		t.Error("media info pressed a key")
+	}
+}
+
+func TestPlaybackStatusName(t *testing.T) {
+	want := map[int32]string{0: "none", 1: "stopped", 2: "stopped", 3: "stopped", 4: "playing", 5: "paused", 9: "none"}
+	for in, w := range want {
+		if got := playbackStatusName(in); got != w {
+			t.Errorf("playbackStatusName(%d) = %s, want %s", in, got, w)
+		}
+	}
+}

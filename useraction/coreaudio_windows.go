@@ -135,10 +135,6 @@ func check(op string, hr uint32) error {
 	return &hresultError{op: op, hr: hr}
 }
 
-// errNoPlaybackDevice is returned when Windows has no default render
-// endpoint (no speakers, all disabled, audio service stopped).
-var errNoPlaybackDevice = errors.New("no default playback device")
-
 // withCOM runs f on a locked OS thread with COM initialised (MTA). A thread
 // Go reuses may already be in an apartment; RPC_E_CHANGED_MODE means COM is
 // usable there all the same, but that init is not ours to undo.

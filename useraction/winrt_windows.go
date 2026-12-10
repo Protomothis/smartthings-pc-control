@@ -22,7 +22,6 @@ package useraction
 // MTA, which is all RoInitialize(RO_INIT_MULTITHREADED) would set up).
 
 import (
-	"errors"
 	"fmt"
 	"time"
 	"unsafe"
@@ -122,10 +121,6 @@ const (
 	sessionManagerTimeout = 1500 * time.Millisecond
 	sessionCallTimeout    = 1000 * time.Millisecond
 )
-
-// errNoMediaSessionAPI is returned when the session manager cannot be
-// activated at all: Windows before 10 1809, or a stripped-down edition.
-var errNoMediaSessionAPI = errors.New("the Windows media session API is not available")
 
 // hstring is an HSTRING handle; 0 is the empty string.
 type hstring uintptr
