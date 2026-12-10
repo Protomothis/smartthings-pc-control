@@ -12,6 +12,10 @@ var toolPaths = map[string][]string{
 	"systemctl": {"/usr/bin/systemctl", "/bin/systemctl"},
 	"busctl":    {"/usr/bin/busctl", "/bin/busctl"},
 	"ethtool":   {"/usr/sbin/ethtool", "/sbin/ethtool", "/usr/bin/ethtool"},
+	"loginctl":  {"/usr/bin/loginctl", "/bin/loginctl"},
+	// systemd-inhibit is given sleep's absolute path, never a bare name.
+	"systemd-inhibit": {"/usr/bin/systemd-inhibit", "/bin/systemd-inhibit"},
+	"sleep":           {"/usr/bin/sleep", "/bin/sleep"},
 }
 
 // toolPath returns the first existing absolute path for a known tool.
