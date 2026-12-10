@@ -120,6 +120,7 @@ init → handlers/* → poll → push · wol · discovery → device/* → state
 {
   "protocol": 1,
   "service_version": "v1.1.0",
+  "platform": "windows",              // runtime.GOOS: "windows" | "linux" (#185). 없으면 windows
   "machine_id": "8f1b…",            // HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid
   "hostname": "DESKTOP-ABC",
   "power": "on",                     // 응답했다는 것 자체가 증거
@@ -211,7 +212,7 @@ init → handlers/* → poll → push · wol · discovery → device/* → state
 
 ```json
 { "protocol": 1, "machine_id": "8f1b…", "hostname": "DESKTOP-ABC",
-  "service_version": "v1.1.0", "port": 5001, "secret_set": true }
+  "service_version": "v1.1.0", "platform": "windows", "port": 5001, "secret_set": true }
 ```
 
 - 인바운드 **UDP 1900** 방화벽 규칙 *SmartThings PC Control SSDP*는 설치 때 만들고, 서비스가 시작할 때마다 조건 없이 다시 확인한다. 제거는 `uninstall`에서만 한다.

@@ -23,6 +23,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -486,6 +487,7 @@ type description struct {
 	MachineID      string `json:"machine_id"`
 	Hostname       string `json:"hostname"`
 	ServiceVersion string `json:"service_version"`
+	Platform       string `json:"platform"` // runtime.GOOS (#185)
 	Port           int    `json:"port"`
 	SecretSet      bool   `json:"secret_set"`
 }
@@ -511,6 +513,7 @@ func (s *Server) handleDescription(w http.ResponseWriter, r *http.Request) {
 		MachineID:      s.d.Status.MachineID(),
 		Hostname:       s.d.Status.Hostname(),
 		ServiceVersion: s.d.Version(),
+		Platform:       runtime.GOOS,
 		Port:           cfg.Port,
 		SecretSet:      cfg.Secret != "",
 	})

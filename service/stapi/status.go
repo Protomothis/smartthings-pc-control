@@ -2,6 +2,7 @@ package stapi
 
 import (
 	"net/http"
+	"runtime"
 	"sync"
 	"time"
 
@@ -19,8 +20,11 @@ import (
 // Status is the §3.2 status document. Push bodies carry the very same
 // object (§3.5), so the driver never needs a diff.
 type Status struct {
-	Protocol          int                 `json:"protocol"`
-	ServiceVersion    string              `json:"service_version"`
+	Protocol       int    `json:"protocol"`
+	ServiceVersion string `json:"service_version"`
+	// Platform is the client's OS, runtime.GOOS ("windows" or "linux", #185).
+	// A service without the key is Windows.
+	Platform          string              `json:"platform"`
 	MachineID         string              `json:"machine_id"`
 	Hostname          string              `json:"hostname"`
 	Power             string              `json:"power"`
@@ -367,6 +371,7 @@ func (s *Server) buildStatus(cfg config.Config, fromCache bool) Status {
 	return Status{
 		Protocol:       Protocol,
 		ServiceVersion: s.d.Version(),
+		Platform:       runtime.GOOS,
 		MachineID:      src.MachineID(),
 		Hostname:       src.Hostname(),
 		// Answering at all proves the PC is awake (§3.2); sleep and
