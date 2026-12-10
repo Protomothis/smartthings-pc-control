@@ -1,6 +1,8 @@
 -- #185: the headless Linux client. A status (and the SSDP description) says
 -- `platform`; "linux" puts the device on the server profile, anything else -
--- a missing key included - is Windows and leaves it where it is.
+-- a missing key included - is Windows and leaves it where it is. A Linux
+-- client that lists desktop features (`lock`/`awake`, a graphical session,
+-- idea from #187) belongs on the desktop profile, and stays there.
 
 local h = require "helpers"
 local caps = require "caps"
@@ -190,6 +192,124 @@ function T.test_a_server_refuses_what_its_features_lack()
   h.assert_equal(features.refusal(s.extras, nil, features.NOTIFY), "feature_missing")
   h.assert_equal(features.refusal(s.extras, "volume"), "media_disabled")
   h.assert_nil(features.refusal(s.extras, "shutdown"))
+end
+
+local DESKTOP_FEATURES = { "awake", "lock" }
+
+local function desktop_body(extra)
+  local b = body("linux", extra)
+  b.features = DESKTOP_FEATURES
+  return b
+end
+
+function T.test_desktop_features_are_lock_or_awake()
+  h.assert_true(features.offers_desktop(desktop_body()))
+  h.assert_true(features.offers_desktop(body("linux", { features = { "lock" } })))
+  h.assert_true(features.offers_desktop(body("linux", { features = { "awake" } })))
+  h.assert_false(features.offers_desktop(body("linux")))
+  h.assert_false(features.offers_desktop(body("linux", { features = { "battery" } })))
+  -- A service older than v1.2.0 sends no `features` at all.
+  h.assert_false(features.offers_desktop({ platform = "linux" }))
+  h.assert_false(features.offers_desktop(nil))
+  h.assert_equal(profiles.for_platform("linux", false, true), "pc.v13")
+  h.assert_equal(profiles.for_platform("linux", true, true), "pc-battery.v13")
+end
+
+function T.test_a_linux_desktop_is_never_moved_to_the_server_profile()
+  for _, name in ipairs({ "pc.v13", "pc-battery.v13" }) do
+    profiles.reset()
+    local device = device_on(name, "linux-desktop-" .. name)
+    for _ = 1, 4 do
+      h.assert_nil(profiles.apply_platform(device, "linux", true), name)
+    end
+    h.assert_equal(#device.metadata_updates, 0, name)
+    h.assert_true(profiles.is_linux_desktop(device), name .. " remembered")
+    -- Logged out (no features): still a desktop, not a server.
+    for _ = 1, 4 do
+      h.assert_nil(profiles.apply_platform(device, "linux", false), name .. " logged out")
+    end
+    h.assert_equal(#device.metadata_updates, 0, name .. " logged out")
+  end
+end
+
+function T.test_two_linux_desktop_statuses_bring_a_server_device_back()
+  -- SSDP put it on the server profile (the description has no features);
+  -- the first desktop statuses move it to the desktop half HAS_BATTERY says.
+  for _, case in ipairs({ { false, "pc.v13" }, { true, "pc-battery.v13" } }) do
+    profiles.reset()
+    local device = device_on("pc-server.v13", "back-" .. tostring(case[1]))
+    device:set_field(fields.HAS_BATTERY, case[1])
+    h.assert_nil(profiles.apply_platform(device, "linux", true), "one status is not enough")
+    h.assert_equal(profiles.apply_platform(device, "linux", true), case[2])
+    h.assert_deep_equal(device.metadata_updates, { { profile = case[2] } })
+    -- Settled, also once it reports no features.
+    for _ = 1, 3 do
+      h.assert_nil(profiles.apply_platform(device, "linux", false))
+    end
+    h.assert_equal(#device.metadata_updates, 1)
+  end
+end
+
+function T.test_a_headless_linux_still_moves_and_a_lone_desktop_status_flips_it()
+  -- Two headless statuses in a row still move a desktop device; a desktop
+  -- status between them resets the count and marks it a desktop for good.
+  profiles.reset()
+  local device = device_on("pc.v13", "headless-then-desktop")
+  h.assert_nil(profiles.apply_platform(device, "linux", false))
+  h.assert_nil(profiles.apply_platform(device, "linux", true))
+  for _ = 1, 3 do
+    h.assert_nil(profiles.apply_platform(device, "linux", false))
+  end
+  h.assert_equal(#device.metadata_updates, 0)
+
+  profiles.reset()
+  local server = device_on("pc.v13", "plain-headless")
+  profiles.apply_platform(server, "linux", false)
+  h.assert_equal(profiles.apply_platform(server, "linux", false), "pc-server.v13")
+  h.assert_false(profiles.is_linux_desktop(server))
+end
+
+function T.test_a_poll_follows_a_linux_desktop_back_to_the_desktop_profile()
+  profiles.reset()
+  local device = device_on("pc-server.v13", "polled-desktop")
+  local fake = { timers = {} }
+  function fake:call_with_delay(delay, fn, name)
+    self.timers[#self.timers + 1] = { delay = delay, fn = fn, name = name }
+  end
+  h.assert_nil(poll.follow_battery(fake, device, desktop_body()))
+  h.assert_equal(poll.follow_battery(fake, device, desktop_body()), "pc.v13")
+  h.assert_equal(fake.timers[1].name, "platform-profile")
+  -- Logged out afterwards: no move back.
+  for _ = 1, 3 do
+    h.assert_nil(poll.follow_battery(fake, device, body("linux")))
+  end
+  h.assert_deep_equal(device.metadata_updates, { { profile = "pc.v13" } })
+end
+
+function T.test_a_linux_desktop_menu_keeps_lock_but_not_the_screen()
+  local s = state.new(state.ON)
+  features.remember(s, desktop_body())
+  h.assert_deep_equal(commands.supported_commands(s), { "wake", "suspend", "hibernate", "restart", "shutdown", "lock" })
+  h.assert_deep_equal(h.event_value(status.initial_rows("ko", "v1.3.0", desktop_body()),
+    caps.COMMAND, "supportedCommands"), commands.supported_commands(s))
+  -- A Windows service never lists lock and keeps it.
+  local w = state.new(state.ON)
+  features.remember(w, body("windows", { features = { "awake" } }))
+  h.assert_deep_equal(commands.supported_commands(w), commands.EXECUTE_KEYS)
+end
+
+function T.test_a_linux_desktop_refuses_what_its_features_lack()
+  -- Keep-awake goes out; media, presets and PC notifications are refused by
+  -- the existing guard instead of being sent.
+  local s = state.new(state.ON)
+  features.remember(s, desktop_body())
+  h.assert_nil(features.refusal(s.extras, "awake"))
+  h.assert_nil(features.refusal(s.extras, "awakeoff"))
+  h.assert_nil(features.refusal(s.extras, "lock"))
+  h.assert_equal(features.refusal(s.extras, "preset"), "feature_missing")
+  h.assert_equal(features.refusal(s.extras, nil, features.NOTIFY), "feature_missing")
+  h.assert_equal(features.refusal(s.extras, "volume"), "media_disabled")
+  h.assert_equal(features.refusal(s.extras, "playpause"), "media_disabled")
 end
 
 function T.test_a_linux_description_creates_the_device_on_the_server_profile()

@@ -255,9 +255,11 @@ function profiles.battery_of(name)
 end
 
 --- #185: the current profile for `platform` (`features.platform`): `SERVER`
---- for "linux", else the desktop one with or without the battery.
-function profiles.for_platform(platform, battery)
-  if platform == "linux" then
+--- for a headless "linux", else - Windows, or a Linux `desktop` (one that has
+--- shown desktop features, `apply_platform`) - the desktop one with or without
+--- the battery.
+function profiles.for_platform(platform, battery, desktop)
+  if platform == "linux" and not desktop then
     return profiles.SERVER
   end
   return profiles.for_battery(battery)
@@ -559,29 +561,45 @@ local platform_votes = {}
 -- a row, each way, so a stray body cannot move it back and forth.
 profiles.PLATFORM_VOTES = 2
 
+--- #185: true once a status from `device` has listed desktop features
+--- (`features.offers_desktop`) - persisted, so a Linux desktop that later
+--- reports none (logged out, at the login screen after a reboot) is not
+--- moved to the server profile and back on every log-in.
+function profiles.is_linux_desktop(device)
+  return fields.get(device, fields.LINUX_DESKTOP) == true
+end
+
 --- #185: move `device` between the desktop profiles and `SERVER` when the
 --- status's platform (`features.platform`: "linux", else "windows")
---- disagrees with the one it is on.
+--- disagrees with the one it is on. `desktop` is `features.offers_desktop` of
+--- the same status: a Linux client with a graphical session (idea from #187)
+--- belongs on the desktop profile, and so does one that ever had one
+--- (`is_linux_desktop`).
 --
 -- Returns the new profile name, or nil when nothing was done. Called after
--- every status, before `apply_battery`. A desktop device moves only on
--- "linux" - a Windows PC, or a service too old to send `platform`, stays where
--- it is - and a server device only back on a platform that is not "linux".
+-- every status, before `apply_battery`. A desktop device moves only on a
+-- headless "linux" - a Windows PC, a service too old to send `platform`, or
+-- a Linux desktop stays where it is - and a server device back on a platform
+-- that is not "linux" or on a Linux desktop.
 -- As in `apply_battery`: `PLATFORM_VOTES` statuses in a row, a device not on
 -- a current profile is left to `ensure`, and a refused target is not asked
 -- for again in this run. The way back lands on the battery half
 -- `HAS_BATTERY` says.
-function profiles.apply_platform(device, platform)
+function profiles.apply_platform(device, platform, desktop)
   if type(device) ~= "table" then
     return nil
   end
+  if platform == "linux" and desktop and not profiles.is_linux_desktop(device) then
+    fields.set(device, fields.LINUX_DESKTOP, true)
+  end
+  desktop = desktop or (platform == "linux" and profiles.is_linux_desktop(device))
   local key = attempt_key(device)
   local name = profiles.current_name(device)
   if not profiles.is_current(name) then
     platform_votes[key] = nil
     return nil
   end
-  local server = platform == "linux"
+  local server = platform == "linux" and not desktop
   if profiles.is_server(name) == server then
     platform_votes[key] = nil
     return nil
@@ -596,7 +614,7 @@ function profiles.apply_platform(device, platform)
   if votes.count < profiles.PLATFORM_VOTES then
     return nil
   end
-  local target = profiles.for_platform(platform, profiles.has_battery(device))
+  local target = profiles.for_platform(platform, profiles.has_battery(device), desktop)
   if refused[key] == target then
     return nil
   end

@@ -126,14 +126,16 @@ function poll.repaint_soon(driver, device, opts)
 end
 
 --- Follow the status onto the profile it calls for: #185 `status.platform`
---- onto the server profile and back (`profiles.apply_platform`), then
+--- and its desktop features onto the server profile and back
+--- (`profiles.apply_platform`), then
 --- `status.battery.present` onto the plain or the `-battery` profile
 --- (`profiles.apply_battery`). A switch is repainted one second later, so the
 --- poll or push that got here finishes first. Returns the new profile name.
 function poll.follow_battery(driver, device, status)
   local why = "platform-profile"
   -- No body, no word on the platform (not "windows").
-  local moved = type(status) == "table" and profiles.apply_platform(device, features.platform(status))
+  local moved = type(status) == "table"
+    and profiles.apply_platform(device, features.platform(status), features.offers_desktop(status))
   if not moved then
     why = "battery-profile"
     moved = profiles.apply_battery(device, features.battery_present(status))

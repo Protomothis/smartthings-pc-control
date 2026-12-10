@@ -46,6 +46,8 @@ fields.WOL_ADAPTER = "wol_adapter"
 -- so the one the driver put the device on is kept as well.
 fields.PROFILE_NAME = "profile_name"
 fields.HAS_BATTERY = "has_battery"
+-- #185: a Linux client that has listed desktop features (profiles.apply_platform).
+fields.LINUX_DESKTOP = "linux_desktop"
 -- The row generation the device was last painted for (poll.ROWS_VERSION).
 fields.ROWS_PAINTED = "rows_painted"
 
@@ -97,6 +99,7 @@ fields.PERSISTED = {
   [fields.WOL_ADAPTER] = true,
   [fields.PROFILE_NAME] = true,
   [fields.HAS_BATTERY] = true,
+  [fields.LINUX_DESKTOP] = true,
   [fields.ROWS_PAINTED] = true,
   [fields.LAST_ACTION] = true,
   [fields.PLAN_COMMAND] = true,

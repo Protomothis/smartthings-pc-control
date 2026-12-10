@@ -53,7 +53,9 @@ commands.EXECUTE_KEYS = {
   "turnscreenoff", "turnscreenon",
 }
 
--- #185: the entries the Linux client's menu leaves out (linux-agent.md §4.1).
+-- #185: the entries the Linux client's menu leaves out (linux-agent.md §4.1),
+-- each unless the status lists it as a feature: a Linux desktop lists `lock`
+-- (features.LOCK) while it has a graphical session; nothing lists the screen.
 commands.SERVER_HIDDEN = { lock = true, turnscreenoff = true, turnscreenon = true }
 
 -- Every `lastAction` value - the same set, in the same order, as the
@@ -120,15 +122,18 @@ end
 --- notes "supportedValues"; whether the app honours it is still unmeasured,
 --- the driver's guard is what enforces the rule).
 --- #185: and on the Linux client (the last status's `platform`) the menu
---- without `SERVER_HIDDEN` - a server has no screen and no session to lock.
+--- without the `SERVER_HIDDEN` entries the status does not list - a server
+--- has no screen and no session to lock; a Linux desktop keeps lock.
 function commands.supported_commands(device_state)
   if power.is_transitioning(device_state) then
     return { commands.busy_action(device_state) }
   end
-  local server = features.is_server((device_state or {}).extras)
+  local last_status = ((device_state or {}).extras or {}).last_status
+  local linux = features.platform(last_status) == features.PLATFORM_LINUX
+  local listed = features.parse(last_status) or {}
   local out = {}
   for _, key in ipairs(commands.EXECUTE_KEYS) do
-    if not (server and commands.SERVER_HIDDEN[key]) then
+    if not (linux and commands.SERVER_HIDDEN[key] and not listed[key]) then
       out[#out + 1] = key
     end
   end
