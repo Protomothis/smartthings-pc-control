@@ -93,7 +93,7 @@ From [Releases](https://github.com/Protomothis/smartthings-pc-control/releases/l
 > Run the setup program over an exe install and it upgrades that folder in place. Pick another folder and it copies `config.json` over.
 
 > [!WARNING]
-> Releases are not code-signed yet, so Windows SmartScreen may warn you. Choose **More info → Run anyway**.
+> Releases are not code-signed yet, so Windows SmartScreen may warn you. Choose **More info → Run anyway**. If Defender removed the app, see the first [FAQ](#faq) entry.
 
 ### 2. Set a secret
 
@@ -116,6 +116,18 @@ Create a bot with [@BotFather](https://t.me/BotFather), paste its token under **
 <br>
 
 ## FAQ
+
+<details>
+<summary><b>Windows Defender removed the app</b></summary>
+
+It's a false positive. Releases aren't code-signed yet, so right after a new version Defender sometimes flags it with a name ending in `!ml` (a machine-learning guess), such as `Program:Script/Wacapew.A!ml`.
+
+1. In **Windows Security → Virus & threat protection → Manage settings → Add or remove exclusions**, add the install folder as a **Folder** exclusion: `C:\Program Files\SmartThings PC Control` for the installer, or the folder of your exe.
+2. Run the installer from [Releases](https://github.com/Protomothis/smartthings-pc-control/releases/latest) again. Your settings (`config.json`) stay.
+3. Tell us the detection name and version in an [issue](https://github.com/Protomothis/smartthings-pc-control/issues), and we'll submit that version to Microsoft as a false positive.
+
+If the file didn't come from GitHub Releases, delete it instead of excluding it.
+</details>
 
 <details>
 <summary><b>Scan nearby doesn't find the PC</b></summary>
