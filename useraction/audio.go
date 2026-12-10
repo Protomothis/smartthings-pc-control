@@ -33,6 +33,11 @@ type audioEndpoint interface {
 	Close()
 }
 
+// errNoPlaybackDevice is returned when Windows has no default render
+// endpoint (no speakers, all disabled, audio service stopped), and always
+// on Linux.
+var errNoPlaybackDevice = errors.New("no default playback device")
+
 var (
 	// openAudio opens the default playback endpoint; tests replace it.
 	openAudio = openDefaultEndpoint

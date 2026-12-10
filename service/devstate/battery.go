@@ -6,9 +6,6 @@ package devstate
 
 import (
 	"sync"
-	"unsafe"
-
-	"golang.org/x/sys/windows"
 
 	"github.com/Protomothis/smartthings-pc-control/internal/logx"
 )
@@ -31,18 +28,6 @@ type PowerStatus struct {
 	SystemStatusFlag    byte
 	BatteryLifeTime     uint32
 	BatteryFullLifeTime uint32
-}
-
-var procGetSystemPowerStatus = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetSystemPowerStatus")
-
-// GetSystemPowerStatus is the real query.
-func GetSystemPowerStatus() (PowerStatus, error) {
-	var s PowerStatus
-	ok, _, err := procGetSystemPowerStatus.Call(uintptr(unsafe.Pointer(&s)))
-	if ok == 0 {
-		return s, err
-	}
-	return s, nil
 }
 
 // BatteryInfo is the status "battery" block. Percent is 0–100, or -1 when

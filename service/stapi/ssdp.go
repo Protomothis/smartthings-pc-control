@@ -34,8 +34,6 @@ import (
 	"github.com/Protomothis/smartthings-pc-control/internal/logx"
 	"github.com/Protomothis/smartthings-pc-control/internal/ratelimit"
 	"github.com/Protomothis/smartthings-pc-control/service/status"
-
-	"golang.org/x/sys/windows"
 )
 
 const (
@@ -182,8 +180,7 @@ var (
 
 func ssdpOS() string {
 	ssdpOSOnce.Do(func() {
-		v := windows.RtlGetVersion()
-		ssdpOSName = fmt.Sprintf("Windows/%d.%d.%d", v.MajorVersion, v.MinorVersion, v.BuildNumber)
+		ssdpOSName = osVersion()
 	})
 	return ssdpOSName
 }

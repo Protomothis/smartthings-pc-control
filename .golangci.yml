@@ -200,7 +200,7 @@ linters:
       - path: service/(webui_wiring|webui/routes)\.go
         linters: [errcheck]
         source: (server\.ListenAndServe\(\)|settingsTmpl\.Execute\()
-      - path: useraction/env\.go
+      - path: useraction/env_windows\.go
         linters: [errcheck]
         source: os\.Setenv\(
 

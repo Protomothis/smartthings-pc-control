@@ -52,25 +52,6 @@ func localOnlyChange(old, new config.Config) bool {
 	return !slices.Equal(old.Activity.WithDefaults().Watch, new.Activity.WithDefaults().Watch)
 }
 
-// targetUserSID is the SID of the user the presets run as (the target
-// session's), "" when nobody is logged in.
-func (s *Server) targetUserSID() string {
-	id, err := s.d.Heartbeat.Target()
-	if err != nil {
-		return ""
-	}
-	tok, err := s.d.UserToken(id)
-	if err != nil {
-		return ""
-	}
-	defer tok.Close()
-	u, err := tok.GetTokenUser()
-	if err != nil {
-		return ""
-	}
-	return u.User.Sid.String()
-}
-
 // presetWarnings checks the program and script presets in ps for a file or
 // parent folder that others may write to. URL presets have no file; a UNC
 // path is not looked at (the share's own rules apply, and a slow server

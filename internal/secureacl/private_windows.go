@@ -28,12 +28,6 @@ import (
 //	0x020000  READ_CONTROL     OWNER RIGHTS
 const privateACEs = "(A;;0x1f01ff;;;SY)(A;;0x1f01ff;;;BA)(A;;0x20000;;;OW)"
 
-// ErrNotPrivate wraps a WritePrivateFile error that came after the data was
-// written: the file is saved but its DACL could not be made private (a FAT
-// drive, a reparse point). Callers log it and carry on, like the plaintext
-// fallback for the bot token.
-var ErrNotPrivate = errors.New("file not restricted to SYSTEM and Administrators")
-
 // LockFile gives path the private DACL. It is idempotent: changed is false
 // when path already had exactly that DACL. A missing file is fs.ErrNotExist;
 // a reparse point (symlink) is refused, so the service never rewrites the

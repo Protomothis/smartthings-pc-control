@@ -134,19 +134,6 @@ func TestSessionBackendNoSession(t *testing.T) {
 		t.Errorf("manager failure: %v", err)
 	}
 }
-
-// With a session the verb never reaches the keys.
-func TestMediaHandlerViaSession(t *testing.T) {
-	keys := withFakeSendInput(t, ^uint32(0), nil)
-	withFakeSession(t, &fakeSession{aumid: "Chrome", status: MediaPaused}, nil)
-	if _, line, code := runMain(t, "media", "play"); code != 0 || line != `{"ok":true,"app":"Chrome","media":"play","status":"playing","via":"session"}` {
-		t.Errorf("exit %d, %s", code, line)
-	}
-	if len(*keys) != 0 {
-		t.Error("a media key was pressed")
-	}
-}
-
 func TestReadNowPlaying(t *testing.T) {
 	withFakeSession(t, nil, nil)
 	if np, err := ReadNowPlaying(); err != nil || np != (NowPlaying{Status: MediaNone}) {
@@ -208,22 +195,6 @@ func TestReadNowPlayingSteps(t *testing.T) {
 		t.Errorf("status error: %+v, %v", steps, err)
 	}
 }
-
-func TestMediaInfoVerb(t *testing.T) {
-	keys := withFakeSendInput(t, ^uint32(0), nil)
-	withFakeSession(t, &fakeSession{aumid: "vlc.exe", status: MediaPaused, title: "Movie"}, nil)
-	if _, line, code := runMain(t, "media", "info"); code != 0 || line != `{"ok":true,"media":{"status":"paused","title":"Movie","app":"VLC"}}` {
-		t.Errorf("exit %d, %s", code, line)
-	}
-	withFakeSession(t, nil, nil)
-	if _, line, code := runMain(t, "media", "info"); code != 0 || line != `{"ok":true,"media":{"status":"none"}}` {
-		t.Errorf("exit %d, %s", code, line)
-	}
-	if len(*keys) != 0 {
-		t.Error("media info pressed a key")
-	}
-}
-
 func TestAppDisplayName(t *testing.T) {
 	saved := uiLanguageKorean
 	t.Cleanup(func() { uiLanguageKorean = saved })
@@ -298,14 +269,5 @@ func TestNowPlayingValidate(t *testing.T) {
 	full := NowPlaying{Status: MediaPaused, Title: "t", Artist: "a", Album: "b", App: "c"}
 	if full.StatusOnly() != (NowPlaying{Status: MediaPaused}) {
 		t.Errorf("StatusOnly = %+v", full.StatusOnly())
-	}
-}
-
-func TestPlaybackStatusName(t *testing.T) {
-	want := map[int32]string{0: "none", 1: "stopped", 2: "stopped", 3: "stopped", 4: "playing", 5: "paused", 9: "none"}
-	for in, w := range want {
-		if got := playbackStatusName(in); got != w {
-			t.Errorf("playbackStatusName(%d) = %s, want %s", in, got, w)
-		}
 	}
 }

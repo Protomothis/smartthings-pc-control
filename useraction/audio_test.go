@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"unsafe"
 )
 
 // fakeEndpoint is an in-memory IAudioEndpointVolume.
@@ -103,7 +102,7 @@ func TestAudioErrors(t *testing.T) {
 		t.Errorf("ReadAudio without a device = %v, want unsupported", err)
 	}
 
-	withFakeAudio(t, nil, &hresultError{op: "CoCreateInstance", hr: 0x80040154})
+	withFakeAudio(t, nil, errors.New("CoCreateInstance: 0x80040154"))
 	if m, _, code := runMain(t, "audio", "get"); code != 1 || m["error"] != CodeFailed {
 		t.Errorf("COM failure: exit %d, %v; want failed", code, m)
 	}
@@ -154,22 +153,5 @@ func TestLevelPercent(t *testing.T) {
 	}
 	if levelToPercent(1.5) != 100 || levelToPercent(-0.2) != 0 {
 		t.Error("levelToPercent does not clamp")
-	}
-}
-
-// The COM structs must match the Windows ABI they are handed to.
-func TestCOMLayout(t *testing.T) {
-	want := uintptr(16)
-	if unsafe.Sizeof(uintptr(0)) == 8 {
-		want = 24
-	}
-	if got := unsafe.Sizeof(propVariant{}); got != want {
-		t.Errorf("sizeof(PROPVARIANT) = %d, want %d", got, want)
-	}
-	if got := unsafe.Offsetof(propVariant{}.val); got != 8 {
-		t.Errorf("PROPVARIANT value offset = %d, want 8", got)
-	}
-	if got := unsafe.Sizeof(propertyKey{}); got != 20 {
-		t.Errorf("sizeof(PROPERTYKEY) = %d, want 20", got)
 	}
 }

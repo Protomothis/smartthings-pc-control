@@ -1,11 +1,3 @@
-// Package session finds the interactive user's Windows session and gets
-// things done in it. The service runs in session 0, which has no desktop,
-// no audio endpoint and no toasts, so everything that must happen where
-// the user is — volume, media keys, toasts, presets, the screen commands —
-// goes through here: a WTS lookup for the session, then a job for the tray
-// app running there (broker.go) and its reply (run.go). Starting the tray
-// app itself — for a grace toast, or where it is missing (launch.go, #167)
-// — is the one CreateProcessAsUser left (exec.go).
 package session
 
 import (
@@ -16,16 +8,6 @@ import (
 
 	"golang.org/x/sys/windows"
 )
-
-// ErrNoUserSession means nobody is logged in interactively: neither the
-// console session nor any other active session has a user token (#103).
-// Callers test for it with errors.Is and answer 409 no_user_session.
-var ErrNoUserSession = errors.New("no_user_session")
-
-// ErrNoConsoleSession means the session attached to the physical console
-// has nobody logged in: the logon screen, or the console between sessions.
-// Only the console-pinned lookup (FindConsoleUser) returns it.
-var ErrNoConsoleSession = errors.New("no_console_session")
 
 // errorNoToken is ERROR_NO_TOKEN, what WTSQueryUserToken returns for a
 // session nobody is logged into (the logon screen, a logging-off session).
@@ -230,18 +212,6 @@ func (w WTS) FindConsoleUser() (uint32, syscall.Token, error) {
 	}
 	return console, syscall.Token(t), nil
 }
-
-// Target says which session a user-session command runs in.
-type Target int
-
-const (
-	// ActiveUser is FindUser's choice: the target every command, the
-	// heartbeat filter and the status follow.
-	ActiveUser Target = iota
-	// Console is FindConsoleUser's: the session on the physical monitor,
-	// for the screen commands only.
-	Console
-)
 
 // Find looks the target session up and returns it with a primary token
 // the caller closes.

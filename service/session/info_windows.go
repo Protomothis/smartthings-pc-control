@@ -80,13 +80,6 @@ const (
 	wtsExMinBytes = wtsExCurrentOffset + 8
 )
 
-// Info is what WTS can tell the status endpoint about a session. The idle
-// time is not part of it (#77): it arrives by heartbeat from the tray app.
-type Info struct {
-	Locked bool
-	User   string
-}
-
 // QueryInfo reads one session's lock state and user name. Best effort:
 // when the query fails (nobody logged in, an older Windows, a hardened
 // policy) the caller reports null rather than guessing.

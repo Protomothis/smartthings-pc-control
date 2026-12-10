@@ -51,3 +51,20 @@ func TestComObjectCallKeepsOutPointerValidAcrossStackGrowth(t *testing.T) {
 		}
 	}
 }
+
+// The COM structs must match the Windows ABI they are handed to.
+func TestCOMLayout(t *testing.T) {
+	want := uintptr(16)
+	if unsafe.Sizeof(uintptr(0)) == 8 {
+		want = 24
+	}
+	if got := unsafe.Sizeof(propVariant{}); got != want {
+		t.Errorf("sizeof(PROPVARIANT) = %d, want %d", got, want)
+	}
+	if got := unsafe.Offsetof(propVariant{}.val); got != 8 {
+		t.Errorf("PROPVARIANT value offset = %d, want 8", got)
+	}
+	if got := unsafe.Sizeof(propertyKey{}); got != 20 {
+		t.Errorf("sizeof(PROPERTYKEY) = %d, want 20", got)
+	}
+}

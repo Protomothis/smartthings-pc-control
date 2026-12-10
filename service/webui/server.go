@@ -26,8 +26,6 @@ import (
 	"github.com/Protomothis/smartthings-pc-control/internal/httpx"
 	"github.com/Protomothis/smartthings-pc-control/internal/ratelimit"
 	"github.com/Protomothis/smartthings-pc-control/service/secret"
-
-	"golang.org/x/sys/windows"
 )
 
 // maxBody caps a small JSON request body (a command, a slot, a test
@@ -68,7 +66,7 @@ type Server struct {
 func New(d Deps) *Server {
 	s := &Server{
 		d:        d,
-		Uptime:   windows.DurationSinceBoot,
+		Uptime:   sinceBoot,
 		loginNow: time.Now,
 	}
 	s.peerTable = readTCPTable

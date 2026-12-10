@@ -24,8 +24,6 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
-
-	"golang.org/x/sys/windows"
 )
 
 // Playback states of NowPlaying.Status.
@@ -106,6 +104,11 @@ type mediaSession interface {
 	Control(verb string) (bool, error)
 	Close()
 }
+
+// errNoMediaSessionAPI is returned when the session manager cannot be
+// activated at all: Windows before 10 1809, a stripped-down edition, or
+// Linux.
+var errNoMediaSessionAPI = errors.New("the Windows media session API is not available")
 
 // openSession returns the current session, or nil when there is none;
 // tests replace it.
@@ -309,10 +312,7 @@ const mediaPlayerName = "\x00mediaplayer"
 
 // uiLanguageKorean reports whether the Windows display language is Korean;
 // a var for the tests.
-var uiLanguageKorean = func() bool {
-	langs, err := windows.GetUserPreferredUILanguages(windows.MUI_LANGUAGE_NAME)
-	return err == nil && len(langs) > 0 && strings.HasPrefix(strings.ToLower(langs[0]), "ko")
-}
+var uiLanguageKorean = displayLanguageKorean
 
 // localMediaPlayerName is the built-in player's name in the Windows
 // display language, as its own Start menu entry shows it.
@@ -345,7 +345,7 @@ func AppDisplayName(aumid string) string {
 	if i := strings.LastIndex(tail, "!"); i >= 0 && i < len(tail)-1 {
 		tail = tail[i+1:]
 	}
-	tail = filepath.Base(strings.ReplaceAll(tail, "/", `\`))
+	tail = windowsBase(strings.ReplaceAll(tail, "/", `\`))
 	if ext := filepath.Ext(tail); strings.EqualFold(ext, ".exe") {
 		tail = tail[:len(tail)-len(ext)]
 	}

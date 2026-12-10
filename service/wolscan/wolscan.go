@@ -14,8 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Protomothis/smartthings-pc-control/internal/logx"
-	"github.com/Protomothis/smartthings-pc-control/internal/systool"
 	"github.com/Protomothis/smartthings-pc-control/service/status"
 )
 
@@ -73,29 +71,12 @@ func Scan() status.WoLStatus {
 		return status.WoLStatus{Error: "no network adapters found"}
 	}
 
-	// Get WoL status via PowerShell (by MAC matching)
-	// WakeOnMagicPacket: 0=Unsupported, 1=Disabled, 2=Enabled
-	//
-	// Per adapter, not one pipeline: Get-NetAdapterPowerManagement throws
-	// "A device attached to the system is not functioning" on some Realtek
-	// drivers, which used to fail the whole query and report WoL as off even
-	// though the adapter's advanced property "*WakeOnMagicPacket" is enabled.
-	// That property is the fallback (registry value 1 = enabled).
-	wolScript := `Get-NetAdapter -Physical | ForEach-Object {
-  $n = $_.Name; $v = 0
-  try { $pm = Get-NetAdapterPowerManagement -Name $n -ErrorAction Stop; $v = [int]$pm.WakeOnMagicPacket } catch { $v = -1 }
-  if ($v -ne 2) {
-    $p = Get-NetAdapterAdvancedProperty -Name $n -RegistryKeyword '*WakeOnMagicPacket' -ErrorAction SilentlyContinue
-    if ($p) { if ([int]($p.RegistryValue | Select-Object -First 1) -eq 1) { $v = 2 } elseif ($v -lt 1) { $v = 1 } }
-    elseif ($v -lt 0) { $v = 0 }
-  }
-  [pscustomobject]@{ MAC = $_.MacAddress; WakeOnMagicPacket = $v }
-} | ConvertTo-Json -Compress`
-	wolCmd := systool.Command(systool.PowerShell, "-NoProfile", "-Command", wolScript)
-	wolOutput, wolErr := wolCmd.CombinedOutput()
-	if wolErr != nil {
-		logx.Printf("WoL PowerShell query failed: %v", wolErr)
-		result.Warning = "WoL status unavailable (requires admin privileges)"
+	// Get WoL status from the OS (by MAC matching): a JSON list of
+	// {MAC, WakeOnMagicPacket}, WakeOnMagicPacket 0=Unsupported,
+	// 1=Disabled, 2=Enabled (wolscan_windows.go).
+	wolOutput, warning := queryWoL()
+	if warning != "" {
+		result.Warning = warning
 	}
 
 	type wolInfo struct {
