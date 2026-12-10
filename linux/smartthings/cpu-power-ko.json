@@ -1,0 +1,9 @@
+{
+  "tag": "ko",
+  "label": "CPU 패키지 전력 (W)",
+  "attributes": {
+    "reading": {
+      "label": "CPU 패키지 전력 (W)"
+    }
+  }
+}

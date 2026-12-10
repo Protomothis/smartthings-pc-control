@@ -1,0 +1,22 @@
+{
+  "name": "trendCpuPower",
+  "attributes": {
+    "reading": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "maxLength": 96
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "enumCommands": []
+    }
+  },
+  "commands": {}
+}

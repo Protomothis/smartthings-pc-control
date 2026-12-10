@@ -6,6 +6,8 @@
 
 **SmartThings와 텔레그램으로 Windows PC를 켜고, 끄고, 조절하세요.**
 
+Linux/CachyOS에서 쓰려면 [Linux용 PC Control 설치 안내](linux/README.ko.md)를 참고하세요.
+
 침대에서 PC 끄기, 외출 중에 원격 종료 예약, 루틴으로 아침마다 PC 깨우기까지.<br>
 exe 하나로 설치하고, 로그인하지 않아도 항상 대기해요.
 

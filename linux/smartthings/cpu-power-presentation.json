@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "dashboard": {
+    "states": [],
+    "actions": []
+  },
+  "detailView": [
+    {
+      "label": "CPU 패키지 전력 (W)",
+      "displayType": "state",
+      "state": {
+        "label": "{{reading.value}}"
+      }
+    }
+  ],
+  "automation": {
+    "conditions": [],
+    "actions": []
+  }
+}
