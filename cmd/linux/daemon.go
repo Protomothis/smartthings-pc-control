@@ -126,6 +126,7 @@ func (d *daemon) run(ctx context.Context) int {
 	// Update check: a notification only, the client never updates itself
 	// (linux-agent.md §6.4).
 	go core.NewUpdateChecker(a.state, statePath, d.version, &a.latest, a.notifier.Emit, logx.Printf).Run(stop)
+	go a.watchDesktop(stop, awakeCheckEvery)
 	for _, ext := range d.exts {
 		logx.Printf("Extension %s starting", ext.Name())
 		go ext.Start(stop)
@@ -140,6 +141,7 @@ func (d *daemon) run(ctx context.Context) int {
 	// torn down (edge-driver doc §3.5).
 	a.notifier.Emit("power", "stopping", map[string]string{"reason": reason})
 	close(stop)
+	a.awake.Shutdown() // the idle inhibitor goes with the daemon
 	a.tg.Stop()
 	a.st.StopSSDP()
 	shutdown(cmdSrv)

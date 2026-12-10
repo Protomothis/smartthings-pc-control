@@ -31,6 +31,11 @@ func (otherPlatform) Jobs(context.Context) ([]byte, error) { return nil, errNotL
 func (otherPlatform) NotifyReady() error                   { return nil }
 func (otherPlatform) NotifyStopping() error                { return nil }
 func (otherPlatform) NotifyStatus(string) error            { return nil }
+func (otherPlatform) GraphicalSession(context.Context) (linuxsys.Session, bool, error) {
+	return linuxsys.Session{}, false, errNotLinux
+}
+func (otherPlatform) LockSessions(context.Context) error { return errNotLinux }
+func (otherPlatform) HoldIdle() (inhibition, error)      { return nil, errNotLinux }
 
 type otherPower struct{}
 

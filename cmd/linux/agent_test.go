@@ -18,7 +18,8 @@ func newTestAgent(t *testing.T, plat *fakePlatform, cfg config.Config) *agent {
 	t.Helper()
 	cfg.Secret = testSecret
 	a := newAgent(plat, "v1.3.0-test", paths{Config: t.TempDir(), State: t.TempDir()}, cfg.WithDefaults())
-	t.Cleanup(func() { a.scheduler.End("test", false) })
+	a.desk.ttl = 0 // every read asks the fake, so a test can log in and out
+	t.Cleanup(func() { a.scheduler.End("test", false); a.awake.Shutdown() })
 	return a
 }
 
