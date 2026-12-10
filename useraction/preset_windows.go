@@ -1,6 +1,8 @@
 package useraction
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -159,4 +161,19 @@ func handlePreset(req Request) (map[string]any, error) {
 		return nil, presetStartError(req.Path, err)
 	}
 	return map[string]any{"started": true}, nil
+}
+
+// presetStartError words a failed start without the path: a fixed text and
+// the file's base name, the reason for a client that words it itself, and
+// the full error as the detail.
+func presetStartError(path string, err error) *Error {
+	name := PresetFileName(path)
+	e := &Error{Code: CodeFailed, Reason: PresetStartFailed, Message: "could not start: " + name, Detail: err.Error()}
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		e.Reason, e.Message = PresetNotFound, "file not found: "+name
+	case errors.Is(err, fs.ErrPermission):
+		e.Reason, e.Message = PresetAccessDenied, "access denied: "+name
+	}
+	return e
 }

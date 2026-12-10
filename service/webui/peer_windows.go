@@ -4,8 +4,10 @@ package webui
 // table with owning PIDs, and the process, token and group reads.
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"net/netip"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -197,4 +199,31 @@ func localAdministrators() ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// tcpRowSize is sizeof(MIB_TCPROW_OWNER_PID): six DWORDs.
+const tcpRowSize = 24
+
+// parseTCPTable decodes MIB_TCPTABLE_OWNER_PID: a DWORD count, then the
+// rows. Addresses are in network order as stored; a port is the first two
+// bytes of its DWORD, big-endian.
+func parseTCPTable(buf []byte) ([]tcpRow, error) {
+	if len(buf) < 4 {
+		return nil, errors.New("TCP table: short buffer")
+	}
+	n := binary.LittleEndian.Uint32(buf)
+	if uint64(len(buf)-4) < uint64(n)*tcpRowSize {
+		return nil, fmt.Errorf("TCP table: %d rows do not fit %d bytes", n, len(buf))
+	}
+	rows := make([]tcpRow, 0, n)
+	for i := range n {
+		b := buf[4+i*tcpRowSize:]
+		rows = append(rows, tcpRow{
+			State:  binary.LittleEndian.Uint32(b[0:]),
+			Local:  netip.AddrPortFrom(netip.AddrFrom4([4]byte(b[4:8])), binary.BigEndian.Uint16(b[8:10])),
+			Remote: netip.AddrPortFrom(netip.AddrFrom4([4]byte(b[12:16])), binary.BigEndian.Uint16(b[16:18])),
+			PID:    binary.LittleEndian.Uint32(b[20:]),
+		})
+	}
+	return rows, nil
 }

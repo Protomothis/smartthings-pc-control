@@ -17,8 +17,6 @@ package useraction
 // launched program is not waited for.
 
 import (
-	"errors"
-	"io/fs"
 	"path/filepath"
 	"strings"
 )
@@ -89,19 +87,4 @@ func PresetFileName(p string) string {
 		return p[i+1:]
 	}
 	return p
-}
-
-// presetStartError words a failed start without the path: a fixed text and
-// the file's base name, the reason for a client that words it itself, and
-// the full error as the detail.
-func presetStartError(path string, err error) *Error {
-	name := PresetFileName(path)
-	e := &Error{Code: CodeFailed, Reason: PresetStartFailed, Message: "could not start: " + name, Detail: err.Error()}
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		e.Reason, e.Message = PresetNotFound, "file not found: "+name
-	case errors.Is(err, fs.ErrPermission):
-		e.Reason, e.Message = PresetAccessDenied, "access denied: "+name
-	}
-	return e
 }

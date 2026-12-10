@@ -23,6 +23,10 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// shortcutArgs are the arguments the shortcut starts the exe with: the
+// desktop app, window shown (a user clicking it in the Start menu).
+const shortcutArgs = "gui"
+
 // Result says what EnsureShortcut did.
 type Result string
 
