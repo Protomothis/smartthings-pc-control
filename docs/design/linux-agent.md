@@ -1,4 +1,4 @@
-# Linux 클라이언트 설계 (v1.4.0)
+# Linux 클라이언트 설계 (v1.3.0)
 
 Windows 전용인 PC Control을 **Windows 클라이언트**와 **Linux 클라이언트**로 나눈다.
 Linux 클라이언트는 화면 없는 서버(Proxmox 호스트, 홈 서버, NAS 등)를 위한 헤드리스
@@ -116,7 +116,7 @@ Proxmox 호스트는 `poweroff` 때 게스트를 스스로 정리하고 끈다(`
 - `status`에 `platform`(`"windows"` | `"linux"`)을 더한다. 없으면 `windows`로 본다(옛 서비스 호환).
 - 서버용 프로필 `pc-server`(전원 · 상태 · 예약 · WoL만)를 추가하고, `platform`이 `linux`면 그 프로필로 바꾼다(`try_update_metadata`). 기존 프로필 32개의 조합에 OS 축을 곱하지 않도록, 서버 프로필은 모니터·배터리 변형 없이 최소로 시작한다.
 - 명령 가드는 지금의 `features.refusal`을 그대로 쓴다.
-- 드라이버 변경은 `edge-v1.4.0` 마일스톤으로 따로 낸다.
+- 드라이버 변경은 `edge-v1.3.0` 마일스톤으로 따로 낸다.
 
 ## 6. 빌드 · 배포
 
