@@ -88,3 +88,44 @@ jobs:
           CGO_ENABLED: 0
         with:
           version: v2.14.0
+
+  # The packages the Linux client shares with Windows (#185,
+  # docs/design/linux-agent.md §6.1) must keep building and passing on
+  # Linux. The root service package, gui, ui, trayexec and main stay
+  # Windows only and are not listed.
+  linux:
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: 0
+      LINUX_PACKAGES: >-
+        ./internal/config ./internal/secureacl ./internal/systool
+        ./internal/health ./internal/appid ./internal/crashdump
+        ./internal/httpx ./internal/logx ./internal/ratelimit ./internal/release
+        ./service/power ./service/devstate ./service/status ./service/activity
+        ./service/session ./service/stapi ./service/webui ./service/action
+        ./service/tgcontrol ./service/wolscan ./service/notify ./service/secret
+        ./service/telegram ./useraction
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Cache Go build and module cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}-${{ hashFiles('**/*.go') }}
+          restore-keys: |
+            ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}-
+            ${{ runner.os }}-go-
+
+      - name: Vet
+        run: go vet $LINUX_PACKAGES
+
+      - name: Test
+        run: go test $LINUX_PACKAGES
