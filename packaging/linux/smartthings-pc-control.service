@@ -1,0 +1,68 @@
+# SmartThings PC Control, headless Linux client (docs/design/linux-agent.md section 4.3).
+# Installed by install.sh to /etc/systemd/system/.
+[Unit]
+Description=SmartThings PC Control
+Documentation=https://github.com/Protomothis/smartthings-pc-control
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=notify
+User=stpc
+Group=stpc
+ExecStart=/usr/bin/smartthings-pc-control run
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+
+# /etc/smartthings-pc-control (config.json, 0600) and
+# /var/lib/smartthings-pc-control (state.json). install.sh creates both
+# owned by stpc; systemd only creates them if they are missing. The config
+# directory is written at runtime (WebUI settings), and ProtectSystem=strict
+# does not open ConfigurationDirectory= for writing, hence ReadWritePaths=.
+ConfigurationDirectory=smartthings-pc-control
+ConfigurationDirectoryMode=0700
+StateDirectory=smartthings-pc-control
+StateDirectoryMode=0700
+ReadWritePaths=/etc/smartthings-pc-control
+
+# Hardening. What the service still needs:
+#  - TCP 5001 (hub API) and UDP 1900 + multicast 239.255.255.250 (SSDP):
+#    unprivileged ports and group joins, no capability.
+#  - AF_UNIX for the system D-Bus (logind via systemctl/busctl) and for
+#    sd_notify; AF_NETLINK for ethtool (Wake-on-LAN state) and interface
+#    addresses.
+#  - Starting systemctl, busctl and ethtool as children.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# Left out on purpose:
+#  - PrivateNetwork=, IPAddressDeny=: the service is a LAN server.
+#  - ProcSubset=pid: hides /proc/uptime, which the status reports.
+#  - PrivateUsers=: logind and polkit must see the real stpc user; a user
+#    namespace adds nothing here that CapabilityBoundingSet= does not.
+#  - DynamicUser=: the polkit rule names a fixed user.
+
+[Install]
+WantedBy=multi-user.target

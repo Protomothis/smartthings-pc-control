@@ -1,0 +1,24 @@
+// SmartThings PC Control: let the service user "stpc" power the host off,
+// reboot, suspend and hibernate through logind, also while other users are
+// logged in or an inhibitor lock is held. Nothing else.
+// Installed by install.sh to /etc/polkit-1/rules.d/ (needs polkit >= 0.106,
+// the JavaScript rules engine: Debian 12 / Proxmox VE 8 and later).
+polkit.addRule(function (action, subject) {
+    var allowed = [
+        "org.freedesktop.login1.power-off",
+        "org.freedesktop.login1.power-off-multiple-sessions",
+        "org.freedesktop.login1.power-off-ignore-inhibit",
+        "org.freedesktop.login1.reboot",
+        "org.freedesktop.login1.reboot-multiple-sessions",
+        "org.freedesktop.login1.reboot-ignore-inhibit",
+        "org.freedesktop.login1.suspend",
+        "org.freedesktop.login1.suspend-multiple-sessions",
+        "org.freedesktop.login1.suspend-ignore-inhibit",
+        "org.freedesktop.login1.hibernate",
+        "org.freedesktop.login1.hibernate-multiple-sessions",
+        "org.freedesktop.login1.hibernate-ignore-inhibit"
+    ];
+    if (subject.user === "stpc" && allowed.indexOf(action.id) >= 0) {
+        return polkit.Result.YES;
+    }
+});
