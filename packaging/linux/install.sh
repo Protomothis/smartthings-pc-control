@@ -1,71 +1,172 @@
 #!/bin/sh
-# Install or upgrade the SmartThings PC Control Linux client.
+# Install or upgrade the SmartThings PC Control Linux client (tar.gz).
 #
-#   sudo ./install.sh [path/to/smartthings-pc-control]
+#   sudo ./install.sh [--user NAME | --root] [path/to/smartthings-pc-control]
 #
-# The binary defaults to the one next to this script (release tar.gz layout).
-# Safe to run again: an upgrade replaces the binary, unit and polkit rule,
-# keeps the config and state, and restarts the service.
+# The binary defaults to the one next to this script (release tar.gz layout)
+# and goes to /usr/local/bin. The service runs as root unless --user NAME
+# (e.g. --user stpc) is given: that creates the system user, installs the
+# polkit rule and a systemd drop-in with User=NAME, and needs polkit with
+# JavaScript rules (polkit 0.106+). --root switches back. Without either
+# option a re-run keeps the current mode.
+#
+# Safe to run again: an upgrade replaces the binary, unit, drop-in and polkit
+# rule, keeps the config and state, and restarts the service.
 set -eu
 
 NAME=smartthings-pc-control
-SVC_USER=stpc
-BIN=/usr/bin/$NAME
+BIN=/usr/local/bin/$NAME
 UNIT=/etc/systemd/system/$NAME.service
+DROPIN_DIR=/etc/systemd/system/$NAME.service.d
+DROPIN=$DROPIN_DIR/user.conf
 RULES_DIR=/etc/polkit-1/rules.d
 RULES=$RULES_DIR/50-$NAME.rules
 CONF_DIR=/etc/$NAME
 STATE_DIR=/var/lib/$NAME
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-SRC_BIN=${1:-$HERE/$NAME}
 
 die() {
 	echo "install.sh: $*" >&2
 	exit 1
 }
+usage() {
+	die "usage: $0 [--user NAME | --root] [path/to/$NAME]"
+}
+
+# polkitd that reads /etc/polkit-1/rules.d/*.rules (JavaScript, 0.106+).
+# Debian 11 / Proxmox VE 7 ship 0.105, which only reads .pkla files.
+polkit_js() {
+	[ -x /usr/lib/polkit-1/polkitd ] || [ -x /usr/libexec/polkitd ] ||
+		[ -x /usr/lib/policykit-1/polkitd ] || return 1
+	command -v pkaction >/dev/null 2>&1 || return 1
+	v=$(pkaction --version 2>/dev/null | awk '{ print $NF }')
+	case $v in
+	"" | 0.[0-9] | 0.[0-9].* | 0.[0-9][0-9] | 0.[0-9][0-9].* | 0.10[0-5] | 0.10[0-5].*) return 1 ;;
+	esac
+	return 0
+}
+
+want=keep
+SRC_BIN=$HERE/$NAME
+while [ "$#" -gt 0 ]; do
+	case $1 in
+	--user)
+		[ "$#" -ge 2 ] || usage
+		want=$2
+		shift 2
+		;;
+	--user=*)
+		want=${1#--user=}
+		shift
+		;;
+	--root)
+		want=root
+		shift
+		;;
+	-*) usage ;;
+	*)
+		SRC_BIN=$1
+		shift
+		[ "$#" -eq 0 ] || usage
+		;;
+	esac
+done
 
 [ "$(id -u)" -eq 0 ] || die "run as root (sudo $0)"
 command -v systemctl >/dev/null 2>&1 || die "systemd is required"
 [ -f "$SRC_BIN" ] || die "binary not found: $SRC_BIN"
 [ -f "$HERE/$NAME.service" ] || die "missing $HERE/$NAME.service"
-[ -f "$HERE/50-$NAME.rules" ] || die "missing $HERE/50-$NAME.rules"
+if command -v dpkg-query >/dev/null 2>&1 &&
+	dpkg-query -W -f='${Status}' "$NAME" 2>/dev/null | grep -q 'ok installed'; then
+	die "$NAME is installed from the .deb package; upgrade it with the new .deb (apt install ./${NAME}_<version>_<arch>.deb) or remove it first (apt remove $NAME)"
+fi
 
-# Dedicated system user without a login shell.
-if ! getent passwd "$SVC_USER" >/dev/null 2>&1; then
-	nologin=/usr/sbin/nologin
-	[ -x "$nologin" ] || nologin=/sbin/nologin
-	[ -x "$nologin" ] || nologin=/bin/false
-	useradd --system --user-group --home-dir "$STATE_DIR" --no-create-home \
-		--shell "$nologin" --comment "SmartThings PC Control" "$SVC_USER"
-	echo "created system user $SVC_USER"
+# Which user the service should run as.
+current=root
+if [ -f "$DROPIN" ]; then
+	current=$(sed -n 's/^User=//p' "$DROPIN")
+	[ -n "$current" ] || current=root
+fi
+[ "$want" = keep ] && want=$current
+case $want in
+root) ;;
+"" | [!a-z_]* | *[!a-z0-9_-]*) die "invalid user name: $want" ;;
+esac
+
+if [ "$want" != root ]; then
+	[ -f "$HERE/50-$NAME.rules" ] || die "missing $HERE/50-$NAME.rules"
+	if ! polkit_js; then
+		echo "install.sh: --user $want needs polkit with JavaScript rules (0.106+)," >&2
+		echo "  which lets that user power the host off through logind." >&2
+		echo "  This host has no polkitd or an older one (Proxmox VE 7: 0.105)." >&2
+		echo "  Run without --user (as root, the default), or install polkitd" >&2
+		echo "  first (Debian 12 / Proxmox VE 8: apt install polkitd)." >&2
+		exit 1
+	fi
+	if ! getent passwd "$want" >/dev/null 2>&1; then
+		nologin=/usr/sbin/nologin
+		[ -x "$nologin" ] || nologin=/sbin/nologin
+		[ -x "$nologin" ] || nologin=/bin/false
+		useradd --system --user-group --home-dir "$STATE_DIR" --no-create-home \
+			--shell "$nologin" --comment "SmartThings PC Control" "$want"
+		echo "created system user $want"
+	fi
+	group=$(id -gn "$want")
+else
+	group=root
 fi
 
 # Binary: copy next to the target and rename, so a running service keeps
 # its old file until the restart below.
+install -d -m 0755 "$(dirname "$BIN")"
 install -m 0755 -o root -g root "$SRC_BIN" "$BIN.new"
 mv -f "$BIN.new" "$BIN"
 
-install -m 0644 -o root -g root "$HERE/$NAME.service" "$UNIT"
-install -d -m 0755 "$RULES_DIR"
-install -m 0644 -o root -g root "$HERE/50-$NAME.rules" "$RULES"
+sed "s|^ExecStart=[^ ]*|ExecStart=$BIN|" "$HERE/$NAME.service" >"$UNIT.new"
+chmod 0644 "$UNIT.new"
+mv -f "$UNIT.new" "$UNIT"
 
-# Config (secrets) and state: only the service user may read them.
-install -d -m 0700 -o "$SVC_USER" -g "$SVC_USER" "$CONF_DIR" "$STATE_DIR"
+if [ "$want" = root ]; then
+	rm -f "$DROPIN" "$RULES"
+	rmdir "$DROPIN_DIR" 2>/dev/null || true
+	if [ "$current" != root ]; then
+		echo "switched to running as root; user $current is kept (userdel $current removes it)"
+	fi
+else
+	install -d -m 0755 "$DROPIN_DIR"
+	{
+		echo "# Written by install.sh --user $want; install.sh --root removes it."
+		echo "[Service]"
+		echo "User=$want"
+		echo "Group=$group"
+		echo "CapabilityBoundingSet="
+		echo "RemoveIPC=yes"
+	} >"$DROPIN.new"
+	chmod 0644 "$DROPIN.new"
+	mv -f "$DROPIN.new" "$DROPIN"
 
-if ! command -v pkcheck >/dev/null 2>&1 &&
-	[ ! -x /usr/lib/polkit-1/polkitd ] && [ ! -x /usr/libexec/polkitd ]; then
-	echo "warning: polkit is not installed; power commands will be refused." >&2
-	echo "         Debian/Proxmox: apt install polkitd" >&2
+	install -d -m 0755 "$RULES_DIR"
+	sed "s/\"stpc\"/\"$want\"/" "$HERE/50-$NAME.rules" >"$RULES.new"
+	chmod 0644 "$RULES.new"
+	mv -f "$RULES.new" "$RULES"
 fi
+
+# Config (secrets) and state: only the service's user may read them. Hand
+# them over on every run, so switching modes leaves nothing unreadable.
+install -d -m 0700 "$CONF_DIR" "$STATE_DIR"
+chown -R "$want:$group" "$CONF_DIR" "$STATE_DIR"
 
 systemctl daemon-reload
 if systemctl is-active --quiet "$NAME"; then
 	systemctl enable "$NAME"
 	systemctl restart "$NAME"
-	echo "upgraded and restarted $NAME"
+	echo "upgraded and restarted $NAME (running as $want)"
 else
 	systemctl enable --now "$NAME"
-	echo "installed and started $NAME"
+	echo "installed and started $NAME (running as $want)"
+fi
+if [ ! -f "$CONF_DIR/config.json" ]; then
+	echo "next: sudo $NAME setup"
 fi
 echo "logs: journalctl -u $NAME -f"

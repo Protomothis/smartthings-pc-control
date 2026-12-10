@@ -2,6 +2,12 @@
 
 Windows 서비스·트레이 앱의 변경 이력입니다. SmartThings Edge 드라이버는 버전이 따로 돌므로 [edge/CHANGELOG.md](edge/CHANGELOG.md)에 기록합니다.
 
+## [Unreleased]
+
+### 추가
+
+- Linux 서버용 헤드리스 클라이언트(베타): 전원 · 유예 · 예약 · WoL · 상태 · 텔레그램 · WebUI, 한 줄 설치 · tar.gz · .deb(amd64 · arm64) (#185)
+
 ## [v1.2.8] - 2026-12-09
 
 ### 수정

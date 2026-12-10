@@ -1,19 +1,22 @@
 #!/bin/sh
-# Remove the SmartThings PC Control Linux client.
+# Remove the SmartThings PC Control Linux client installed by install.sh.
 #
-#   sudo ./uninstall.sh            keep config, state and the stpc user
+#   sudo ./uninstall.sh            keep config, state and the --user account
 #   sudo ./uninstall.sh --purge    remove those as well
 #
+# A .deb install is removed with apt (apt remove / apt purge) instead.
 # Safe to run again; parts that are already gone are skipped.
 set -eu
 
 NAME=smartthings-pc-control
-SVC_USER=stpc
-BIN=/usr/bin/$NAME
+BIN=/usr/local/bin/$NAME
 UNIT=/etc/systemd/system/$NAME.service
+DROPIN_DIR=/etc/systemd/system/$NAME.service.d
+DROPIN=$DROPIN_DIR/user.conf
 RULES=/etc/polkit-1/rules.d/50-$NAME.rules
 CONF_DIR=/etc/$NAME
 STATE_DIR=/var/lib/$NAME
+GECOS="SmartThings PC Control"
 
 die() {
 	echo "uninstall.sh: $*" >&2
@@ -28,11 +31,27 @@ case "${1:-}" in
 esac
 [ "$#" -le 1 ] || die "usage: $0 [--purge]"
 [ "$(id -u)" -eq 0 ] || die "run as root (sudo $0)"
+if command -v dpkg-query >/dev/null 2>&1 &&
+	dpkg-query -W -f='${Status}' "$NAME" 2>/dev/null | grep -q 'ok installed'; then
+	die "$NAME is installed from the .deb package; use apt remove $NAME (apt purge also removes the config)"
+fi
 
-if [ -f "$UNIT" ]; then
+# The --user account, if any: named in the drop-in, or the default "stpc"
+# left behind by install.sh --root (recognised by its comment).
+svc_user=
+if [ -f "$DROPIN" ]; then
+	svc_user=$(sed -n 's/^User=//p' "$DROPIN")
+fi
+if [ -z "$svc_user" ] &&
+	[ "$(getent passwd stpc 2>/dev/null | cut -d: -f5)" = "$GECOS" ]; then
+	svc_user=stpc
+fi
+
+if [ -f "$UNIT" ] && command -v systemctl >/dev/null 2>&1; then
 	systemctl disable --now "$NAME" || true
 fi
-rm -f "$UNIT" "$RULES" "$BIN" "$BIN.new"
+rm -f "$UNIT" "$DROPIN" "$RULES" "$BIN" "$BIN.new"
+rmdir "$DROPIN_DIR" 2>/dev/null || true
 if command -v systemctl >/dev/null 2>&1; then
 	systemctl daemon-reload
 	systemctl reset-failed "$NAME" >/dev/null 2>&1 || true
@@ -40,10 +59,14 @@ fi
 
 if [ "$purge" -eq 1 ]; then
 	rm -rf "$CONF_DIR" "$STATE_DIR"
-	if getent passwd "$SVC_USER" >/dev/null 2>&1; then
-		userdel "$SVC_USER"
+	if [ -n "$svc_user" ] && getent passwd "$svc_user" >/dev/null 2>&1; then
+		userdel "$svc_user"
+		echo "removed $NAME, its config, state and user $svc_user"
+	else
+		echo "removed $NAME, its config and state"
 	fi
-	echo "removed $NAME, its config, state and user $SVC_USER"
 else
-	echo "removed $NAME; kept $CONF_DIR, $STATE_DIR and user $SVC_USER (--purge removes them)"
+	kept="$CONF_DIR, $STATE_DIR"
+	[ -z "$svc_user" ] || kept="$kept and user $svc_user"
+	echo "removed $NAME; kept $kept (--purge removes them)"
 fi

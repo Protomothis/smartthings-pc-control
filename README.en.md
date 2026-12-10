@@ -113,6 +113,16 @@ On the home screen, open **Settings → Service Settings**, set a **secret** and
 
 Create a bot with [@BotFather](https://t.me/BotFather), paste its token under **Connections → Telegram** on the home screen, then pick the chat with **[Find Chat ID]**. Use one bot per PC.
 
+### Linux server (beta)
+
+There is also a client for headless Linux servers (amd64, arm64, systemd). Power off, restart, suspend, grace periods and schedules, Wake-on-LAN, status, Telegram and the WebUI work; desktop features such as screen lock, volume, media and notifications do not. Testing on Proxmox VE hosts is planned.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Protomothis/smartthings-pc-control/main/packaging/linux/get.sh | sudo sh
+```
+
+Or take the `.deb` yourself (`wget https://github.com/Protomothis/smartthings-pc-control/releases/latest/download/smartthings-pc-control_linux_amd64.deb && sudo apt install ./smartthings-pc-control_linux_amd64.deb`), or unpack the tar.gz and run `sudo ./install.sh`. Then set a secret with `sudo smartthings-pc-control setup` and connect it as in step 3. Logs: `journalctl -u smartthings-pc-control`. The service runs as root; to use a dedicated user, install the tar.gz with `sudo ./install.sh --user stpc` (needs polkit).
+
 <br>
 
 ## FAQ

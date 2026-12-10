@@ -97,8 +97,8 @@ Proxmox 호스트는 `poweroff` 때 게스트를 스스로 정리하고 끈다(`
 | 항목 | 값 |
 |---|---|
 | 서비스 | systemd 유닛 `smartthings-pc-control.service`, `Type=notify`(sd_notify), `Restart=on-failure` |
-| 실행 사용자 | 전용 시스템 사용자 + polkit 규칙(login1 전원 동작만 허용). root 실행은 선택지로만 |
-| 설정 | `/etc/smartthings-pc-control/config.json` (0600, 서비스 사용자 소유). 키는 Windows와 같은 스키마, OS 전용 키만 다름 |
+| 실행 사용자 | **root 기본**(유닛은 `CAP_SYS_BOOT`만 남김, logind가 이 권한이면 polkit 없이 허용). Proxmox VE에는 polkitd가 없는 경우가 많고 PVE 7의 polkit 0.105는 JS 규칙을 못 읽기 때문. 전용 사용자는 선택지: `install.sh --user stpc`가 사용자 · polkit 규칙 · drop-in(`User=`)을 깔고, polkit 0.106+가 없으면 거부 |
+| 설정 | `/etc/smartthings-pc-control/config.json` (0600, 서비스 사용자 소유, 디렉터리 0700). 키는 Windows와 같은 스키마, OS 전용 키만 다름 |
 | 상태 | `/var/lib/smartthings-pc-control/state.json` |
 | 로그 | journald (`journalctl -u smartthings-pc-control`), 파일 로그는 선택 |
 | 포트 | TCP 5001(허브 API), UDP 1900(SSDP). 방화벽은 건드리지 않고 안내만 |
@@ -130,13 +130,13 @@ Proxmox 호스트는 `poweroff` 때 게스트를 스스로 정리하고 끈다(`
 | 클라이언트 | 파일 |
 |---|---|
 | Windows | 지금 그대로 (`SmartThingsPCControl-Setup-<버전>.exe`, `smartthings-pc-control.exe`) |
-| Linux | `smartthings-pc-control_<버전>_linux_amd64.tar.gz`, `_arm64.tar.gz`, `.deb`(amd64·arm64) |
+| Linux | `smartthings-pc-control_<버전>_linux_<arch>.tar.gz`, `smartthings-pc-control_<버전>_<arch>.deb`(amd64 · arm64), 버전 없는 사본 `smartthings-pc-control_linux_<arch>.tar.gz`/`.deb`(`releases/latest/download/`용), `SHA256SUMS` |
 
-tar.gz에는 바이너리, systemd 유닛, polkit 규칙, `install.sh`가 들어간다. 버전은 두 클라이언트가 같은 태그를 공유한다.
+tar.gz에는 바이너리, systemd 유닛, polkit 규칙, `install.sh` · `uninstall.sh`, README가 들어가고 바이너리는 `/usr/local/bin`에 깔린다. .deb는 `/usr/bin`과 `/usr/lib/systemd/system`에 깔고 설치 때 enable --now, 업그레이드 때 try-restart, purge 때 설정 · 상태를 지운다. 한 줄 설치 `packaging/linux/get.sh`는 최신 정식 릴리스(또는 지정 버전)를 받아 `SHA256SUMS`로 확인하고 Debian 계열이면 .deb, 아니면 tar.gz를 깐다. 버전은 두 클라이언트가 같은 태그를 공유한다.
 
 ### 6.3 서명
 
-Linux 산출물도 기존 Ed25519 매니페스트(`update.json`)에 해시를 싣는다.
+Linux 산출물은 Ed25519 매니페스트(`update.json`)에 싣지 않는다. Windows 업데이트가 Linux 파일을 보면 안 되고, Linux는 자체 업데이트가 없다(§6.4). 무결성은 릴리스의 `SHA256SUMS`로 확인한다. 자체 업데이트를 하게 되면 Linux 전용 서명 매니페스트를 따로 둔다.
 
 ### 6.4 업데이트
 
