@@ -93,7 +93,7 @@ exe 하나로 설치하고, 로그인하지 않아도 항상 대기해요.
 > exe로 쓰던 PC에서 설치 프로그램을 실행하면 그 폴더에 그대로 덮어써요. 다른 폴더를 고르면 `config.json`을 옮겨 와요.
 
 > [!WARNING]
-> 아직 코드 서명이 없어서 Windows SmartScreen이 경고할 수 있어요. **추가 정보 → 실행**을 누르면 설치돼요.
+> 아직 코드 서명이 없어서 Windows SmartScreen이 경고할 수 있어요. **추가 정보 → 실행**을 누르면 설치돼요. Defender가 앱을 지웠다면 [FAQ](#자주-묻는-질문)의 첫 항목을 보세요.
 
 ### 2. 시크릿 정하기
 
@@ -116,6 +116,18 @@ exe 하나로 설치하고, 로그인하지 않아도 항상 대기해요.
 <br>
 
 ## 자주 묻는 질문
+
+<details>
+<summary><b>Windows Defender가 앱을 지웠어요</b></summary>
+
+오탐이에요. 아직 코드 서명이 없어서 새 버전이 나온 직후에 Defender가 `Program:Script/Wacapew.A!ml`처럼 이름 끝이 `!ml`인 탐지명(머신러닝 추정)으로 잡을 때가 있어요.
+
+1. **Windows 보안 → 바이러스 및 위협 방지 → 설정 관리 → 제외 추가 또는 제거**에서 설치 폴더를 **폴더** 제외로 추가하세요. 설치 프로그램으로 깔았으면 `C:\Program Files\SmartThings PC Control`, exe로 쓰면 그 exe가 있는 폴더예요.
+2. [Releases](https://github.com/Protomothis/smartthings-pc-control/releases/latest)에서 받은 설치 프로그램을 다시 실행하세요. 설정(`config.json`)은 그대로 남아요.
+3. [이슈](https://github.com/Protomothis/smartthings-pc-control/issues)에 탐지명과 버전을 알려 주시면 그 버전을 Microsoft에 오탐으로 제출할게요.
+
+GitHub Releases 말고 다른 곳에서 받은 파일이라면 제외하지 말고 지우세요.
+</details>
 
 <details>
 <summary><b>주변 기기 검색에 PC가 안 나와요</b></summary>
