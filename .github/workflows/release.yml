@@ -5,13 +5,8 @@ name: Build and Release
 # CHANGELOG.md section. v1.2.3 is a release (Latest, offered to every app);
 # v1.2.3-rc1 is a prerelease, which the updater never offers (#119).
 #
-# Code signing (SignPath Foundation, free for open source): when the
-# repository variable SIGNPATH_ORGANIZATION_ID is set, the exe is signed
-# before the setup packs it, and the setup after it is built. Without it
-# everything else runs as before, unsigned.
-#
-# Running the workflow by hand builds (and signs) without releasing: the
-# files come back as a workflow artifact, to try the setup or the signing.
+# Running the workflow by hand builds without releasing: the files come
+# back as a workflow artifact, to try the setup.
 on:
   push:
     tags:
@@ -24,12 +19,10 @@ on:
 
 permissions:
   contents: write
-  actions: read # the SignPath connector downloads the uploaded artifacts
 
 env:
   CGO_ENABLED: '0' # pure Go since the Gio UI (#165): no C toolchain needed
   TAG: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', inputs.version) }}
-  SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
 
 jobs:
   build:
@@ -85,73 +78,15 @@ jobs:
           "VERSION=$version" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "INSTALLER=dist/SmartThingsPCControl-Setup-$version.exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
-      # SignPath signs what it receives as a GitHub artifact: a zip with the
-      # exe at its root (artifact configuration "exe", .signpath/exe.xml).
-      # A release-signing request waits for an approver in SignPath.
-      - name: Upload exe for signing
-        if: env.SIGN == 'true'
-        id: unsigned-exe
-        uses: actions/upload-artifact@v4
-        with:
-          name: unsigned-exe
-          path: dist/smartthings-pc-control.exe
-          if-no-files-found: error
-
-      - name: Sign exe
-        if: env.SIGN == 'true'
-        uses: signpath/github-action-submit-signing-request@v2
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'smartthings-pc-control' }}
-          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY || 'release-signing' }}
-          artifact-configuration-slug: exe
-          github-artifact-id: ${{ steps.unsigned-exe.outputs.artifact-id }}
-          wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: signed/exe
-
-      - name: Use signed exe
-        if: env.SIGN == 'true'
-        shell: pwsh
-        run: Copy-Item signed/exe/*.exe dist/ -Force
-
       - name: Build installer
         shell: pwsh
         run: ./scripts/build-windows.ps1 -Version $env:VERSION -Stage installer
-
-      - name: Upload installer for signing
-        if: env.SIGN == 'true'
-        id: unsigned-installer
-        uses: actions/upload-artifact@v4
-        with:
-          name: unsigned-installer
-          path: ${{ env.INSTALLER }}
-          if-no-files-found: error
-
-      - name: Sign installer
-        if: env.SIGN == 'true'
-        uses: signpath/github-action-submit-signing-request@v2
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'smartthings-pc-control' }}
-          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY || 'release-signing' }}
-          artifact-configuration-slug: installer
-          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
-          wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: signed/installer
-
-      - name: Use signed installer
-        if: env.SIGN == 'true'
-        shell: pwsh
-        run: Copy-Item signed/installer/*.exe dist/ -Force
 
       # Signed update manifest (#66): the app only auto-updates from a
       # release whose update.json verifies against the ed25519 public key
       # embedded in internal/release. It lists the exe (assets: what copies
       # installed with [설치] swap in) and the setup (installer: what copies
-      # the setup installed run, #166; older apps ignore that key). Signed
-      # after code signing, so the hashes are the final files'. The seed
+      # the setup installed run, #166; older apps ignore that key). The seed
       # lives solely in the UPDATE_SIGNING_KEY secret; env: keeps it off the
       # command line.
       - name: Sign update manifest
@@ -192,10 +127,7 @@ jobs:
           $notes = $match.Value
           if (-not $match.Success) { $notes = "_CHANGELOG.md has no [$tag] section._" }
           $footer = "`n`n---`n"
-          if ($env:SIGN -eq 'true') {
-            $footer += "Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).`n`n"
-          }
-          $footer += "이 릴리스가 도움이 됐다면 ⭐ Star나 [GitHub Sponsors](https://github.com/sponsors/Protomothis)로 응원해 주세요.`n"
+          $footer +="이 릴리스가 도움이 됐다면 ⭐ Star나 [GitHub Sponsors](https://github.com/sponsors/Protomothis)로 응원해 주세요.`n"
           ($notes.TrimEnd() + $footer) | Out-File -FilePath release_notes.txt -Encoding utf8
 
       # A tag with a suffix (v1.2.0-rc1) is a prerelease and never Latest:
