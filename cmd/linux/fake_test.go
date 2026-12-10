@@ -20,6 +20,67 @@ type fakePlatform struct {
 	mu       sync.Mutex
 	ran      chan string
 	notified []string
+
+	// session is the graphical session GraphicalSession reports (nil: a
+	// server); holds are the idle inhibitors taken; holdErr refuses one.
+	session  *linuxsys.Session
+	holds    []*fakeInhibition
+	holdErr  error
+	lockErr  error
+	sessions int // GraphicalSession calls
+}
+
+func (f *fakePlatform) setSession(s *linuxsys.Session) {
+	f.mu.Lock()
+	f.session = s
+	f.mu.Unlock()
+}
+
+func (f *fakePlatform) GraphicalSession(context.Context) (linuxsys.Session, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sessions++
+	if f.session == nil {
+		return linuxsys.Session{}, false, nil
+	}
+	return *f.session, true, nil
+}
+
+func (f *fakePlatform) LockSessions(context.Context) error {
+	f.ran <- "lock"
+	return f.lockErr
+}
+
+func (f *fakePlatform) HoldIdle() (inhibition, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.holdErr != nil {
+		return nil, f.holdErr
+	}
+	h := &fakeInhibition{done: make(chan struct{})}
+	f.holds = append(f.holds, h)
+	return h, nil
+}
+
+// fakeInhibition is a held idle inhibitor; end makes it die on its own.
+type fakeInhibition struct {
+	once     sync.Once
+	done     chan struct{}
+	released bool
+}
+
+func (h *fakeInhibition) Release() error {
+	h.released = true
+	h.once.Do(func() { close(h.done) })
+	return nil
+}
+func (h *fakeInhibition) end()                  { h.once.Do(func() { close(h.done) }) }
+func (h *fakeInhibition) Done() <-chan struct{} { return h.done }
+func (h *fakeInhibition) Err() error            { return errors.New("killed") }
+
+// desktopSession is a local Wayland session.
+func desktopSession() *linuxsys.Session {
+	return &linuxsys.Session{ID: "2", User: "alice", Type: "wayland", Class: "user", Seat: "seat0", Active: true}
 }
 
 func newFakePlatform() *fakePlatform {

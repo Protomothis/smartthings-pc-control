@@ -115,7 +115,7 @@ exe 하나로 설치하고, 로그인하지 않아도 항상 대기해요.
 
 ### Linux 서버 (베타)
 
-화면 없는 Linux 서버(amd64 · arm64, systemd)용 클라이언트도 있어요. 끄기 · 재시작 · 절전, 유예 · 예약, WoL, 상태, 텔레그램, WebUI가 되고 화면 잠금 · 볼륨 · 미디어 · 알림 같은 데스크톱 기능은 없어요. Proxmox VE 호스트는 시험할 예정이에요.
+화면 없는 Linux 서버(amd64 · arm64, systemd)용 클라이언트도 있어요. 끄기 · 재시작 · 절전, 유예 · 예약, WoL, 상태, 텔레그램, WebUI가 되고 화면 잠금 · 볼륨 · 미디어 · 알림 같은 데스크톱 기능은 없어요. 데스크톱 세션이 있는 Linux PC에서는 잠금과 잠들지 않기도 돼요. Proxmox VE 호스트는 시험할 예정이에요.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Protomothis/smartthings-pc-control/main/packaging/linux/get.sh | sudo sh

@@ -115,7 +115,7 @@ Create a bot with [@BotFather](https://t.me/BotFather), paste its token under **
 
 ### Linux server (beta)
 
-There is also a client for headless Linux servers (amd64, arm64, systemd). Power off, restart, suspend, grace periods and schedules, Wake-on-LAN, status, Telegram and the WebUI work; desktop features such as screen lock, volume, media and notifications do not. Testing on Proxmox VE hosts is planned.
+There is also a client for headless Linux servers (amd64, arm64, systemd). Power off, restart, suspend, grace periods and schedules, Wake-on-LAN, status, Telegram and the WebUI work; desktop features such as screen lock, volume, media and notifications do not. On a Linux PC with a desktop session, lock and keep-awake work too. Testing on Proxmox VE hosts is planned.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Protomothis/smartthings-pc-control/main/packaging/linux/get.sh | sudo sh

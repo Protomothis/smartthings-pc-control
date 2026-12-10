@@ -29,6 +29,24 @@ type platform interface {
 	NotifyReady() error
 	NotifyStopping() error
 	NotifyStatus(s string) error
+
+	// GraphicalSession is the local graphical session logind knows of
+	// (linuxsys.Session.Graphical); ok false on a server.
+	GraphicalSession(ctx context.Context) (s linuxsys.Session, ok bool, err error)
+	// LockSessions asks logind to lock every session.
+	LockSessions(ctx context.Context) error
+	// HoldIdle takes a logind idle inhibitor (keep-awake) until Release.
+	HoldIdle() (inhibition, error)
+}
+
+// inhibition is a held idle inhibitor (linuxsys.IdleInhibitor).
+type inhibition interface {
+	// Release drops it and waits until it is gone.
+	Release() error
+	// Done closes when it has ended, by Release or on its own.
+	Done() <-chan struct{}
+	// Err says why it ended on its own; nil while it is held.
+	Err() error
 }
 
 // powerControl is linuxsys.Power.

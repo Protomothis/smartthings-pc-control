@@ -97,8 +97,13 @@ features.NOWPLAYING = "nowplaying"
 features.PRESETS = "presets"
 -- #114: listed only while the PC's opt-in is on (service #110).
 features.ACTIVITY = "activity"
--- #115: keep-awake, always listed by a v1.2.0 service.
+-- #115: keep-awake, always listed by a v1.2.0 Windows service; the Linux
+-- client (#185) lists it only with a local graphical session.
 features.AWAKE = "awake"
+-- #185: lock, listed by the Linux client with a local graphical session. A
+-- Windows service does not list it (lock always works there), so no command
+-- needs it in COMMAND_FEATURE; it only puts lock back on a Linux menu.
+features.LOCK = "lock"
 
 -- #115: the component the keep-awake switch lives on, and its row key.
 features.AWAKE_COMPONENT = "awake"
@@ -283,9 +288,13 @@ function features.platform(status)
   return features.PLATFORM_WINDOWS
 end
 
---- #185: true when the remembered status came from the Linux client.
-function features.is_server(extras)
-  return features.platform((extras or {}).last_status) == features.PLATFORM_LINUX
+--- #185: true when a status lists a desktop feature (`LOCK` or `AWAKE`). The
+--- Linux client lists them only while the host has a local graphical session
+--- (a Linux desktop, idea from #187); a headless server lists neither. Every
+--- v1.2.0+ Windows service lists `awake`, but Windows never moves anyway.
+function features.offers_desktop(status)
+  local set = features.parse(status)
+  return set ~= false and (set[features.LOCK] == true or set[features.AWAKE] == true)
 end
 
 --- True when the remembered status says the PC offers `feature`.

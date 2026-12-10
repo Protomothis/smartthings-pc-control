@@ -3,15 +3,17 @@ package main
 // The headless client assembled from the shared packages (#185,
 // docs/design/linux-agent.md §4): service/core runs the catalogue, the
 // schedule slot and state.json; service/stapi, service/tgcontrol and
-// service/webui are the surfaces. This file fills their Deps for a server
-// without a user session: power commands only, everything of the desktop
-// answers "not supported on this PC".
+// service/webui are the surfaces. This file fills their Deps: the power
+// commands, plus lock and keep-awake while the host has a local graphical
+// session (desktop.go); everything else of the Windows desktop answers
+// "not supported on this PC".
 
 import (
 	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -45,18 +47,26 @@ const (
 )
 
 // desktopCommands are the /st/v1 commands of the Windows client that act
-// in a user session or on the display. A server has neither, so they
-// answer 501 unsupported (the driver: "이 PC에서 지원 안 함"); the media
-// commands (action.IsMedia) likewise.
+// in a user session or on the display and that the Linux client never
+// runs, so they answer 501 unsupported (the driver: "이 PC에서 지원 안
+// 함"); the media commands (action.IsMedia) likewise.
 var desktopCommands = map[string]bool{
-	"lock":          true,
 	"turnscreenoff": true,
 	"turnscreenon":  true,
-	"awake":         true,
-	"awakeoff":      true,
 	"preset":        true,
 	"notify":        true,
 }
+
+// sessionCommands are run only while there is a local graphical session
+// (desktop.go, the "lock" and "awake" features); 501 unsupported without.
+var sessionCommands = map[string]bool{
+	"lock":     true,
+	"awake":    true,
+	"awakeoff": true,
+}
+
+// lockTimeout bounds `loginctl lock-sessions`.
+const lockTimeout = 10 * time.Second
 
 // errUnsupported is the desktop features' answer through Telegram and the
 // WebUI: a useraction "unsupported" error, which action.Classify turns
@@ -107,6 +117,8 @@ type agent struct {
 	hint      power.Hint
 	clean     atomic.Bool // last_shutdown_clean of this start
 	machineID func() string
+	desk      *desktop
+	awake     *awakeCtl
 
 	commands  map[string]core.Command
 	scheduler *power.Scheduler
@@ -133,6 +145,8 @@ func newAgent(plat platform, version string, dirs paths, cfg config.Config, exts
 		logx.Printf("Login rate limit triggered for %s (locked %v)", ip, loginLockDuration)
 		a.notifier.Emit("security", "login_limited", map[string]string{"from": ip})
 	})
+	a.awake = newAwakeCtl(func() bool { return a.desk.presentNow() }, plat.HoldIdle, a.emitAwakeChanged)
+	a.desk = &desktop{find: plat.GraphicalSession, now: time.Now, ttl: sessionTTL, onGone: a.awake.sessionGone}
 
 	a.commands = a.catalogue(context.Background())
 	a.scheduler = &power.Scheduler{
@@ -158,11 +172,11 @@ func newAgent(plat platform, version string, dirs paths, cfg config.Config, exts
 		Config:   a.config,
 		Version:  func() string { return a.version },
 		Emit:     func(cat, kind string, f map[string]string) { a.notifier.Emit(cat, kind, f) },
-		Features: func(status.Battery, config.Config) []string { return []string{} },
+		Features: a.features,
 		Supports: a.supports,
 		Status:   src,
 		Commands: stCommands{a},
-		Awake:    noAwake{},
+		Awake:    a.awake,
 		Media:    noMedia{},
 		Presets:  noPresets{},
 		Notify:   noNotify{},
@@ -177,7 +191,7 @@ func newAgent(plat platform, version string, dirs paths, cfg config.Config, exts
 		ActionTimeout: func() time.Duration { return time.Second },
 		Status:        src,
 		Commands:      tgCommands{a},
-		Awake:         noAwake{},
+		Awake:         a.awake,
 		Media:         noMedia{},
 		Presets:       noPresets{},
 		Notify:        noNotify{},
@@ -192,7 +206,7 @@ func newAgent(plat platform, version string, dirs paths, cfg config.Config, exts
 		Status:     src,
 		Hub:        hub{a.st, a},
 		Commands:   uiCommands{a},
-		Awake:      noAwake{},
+		Awake:      a.awake,
 		Media:      noMedia{},
 		Presets:    noPresets{},
 		Notify:     noNotify{},
@@ -242,7 +256,8 @@ func (a *agent) statePath() string {
 
 // ---- the catalogue -----------------------------------------------------------
 
-// catalogue is the Linux command set: the power commands through logind.
+// catalogue is the Linux command set: the power commands through logind,
+// and lock (run only with a graphical session).
 // Sleep and hibernate are there only when logind says they can be done
 // right now (CanSuspend/CanHibernate "yes"); asked once at start.
 func (a *agent) catalogue(ctx context.Context) map[string]core.Command {
@@ -252,6 +267,8 @@ func (a *agent) catalogue(ctx context.Context) map[string]core.Command {
 		"shutdown":      {Response: "Shutting down...", Execute: a.powerAction("shutdown", p.PowerOff)},
 		"forceshutdown": {Response: "Force shutting down...", Execute: a.powerAction("forceshutdown", p.PowerOff)},
 		"restart":       {Response: "Restarting...", Execute: a.powerAction("restart", p.Reboot)},
+		// Offered only with a graphical session (supports, offered).
+		"lock": {Response: "Locking...", Execute: a.lockSessions},
 	}
 	for _, c := range []struct {
 		name, response string
@@ -309,18 +326,71 @@ func (a *agent) powerAction(name string, run func(context.Context) error) func()
 	}
 }
 
-// supports is stapi's Deps.Supports: the desktop commands, and sleep or
-// hibernate where logind does not allow them, are 501 unsupported.
-// Anything else — including names nobody knows — goes on to the
-// catalogue.
+// lockSessions is the "lock" command: logind locks every session, as the
+// Windows client locks them all. Not a power command, so no stop hint.
+func (a *agent) lockSessions() {
+	if _, ok := a.desk.current(); !ok {
+		// Logged out between the check and the run.
+		logx.Printf("lock error: no local graphical session")
+		a.notifier.Emit("system", "exec_failed", map[string]string{"command": "lock", "error": "no local graphical session"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), lockTimeout)
+	defer cancel()
+	if err := a.plat.LockSessions(ctx); err != nil {
+		logx.Printf("lock error: %v", err)
+		a.notifier.Emit("system", "exec_failed", map[string]string{"command": "lock", "error": err.Error()})
+		return
+	}
+	logx.Printf("lock ok")
+}
+
+// features is stapi's Deps.Features: "awake" and "lock" while there is a
+// local graphical session, else none. Never nil.
+func (a *agent) features(status.Battery, config.Config) []string {
+	if a.desk.presentNow() {
+		return slices.Clone(desktopFeatures)
+	}
+	return []string{}
+}
+
+// supports is stapi's Deps.Supports: the desktop commands, lock and
+// keep-awake without a graphical session, and sleep or hibernate where
+// logind does not allow them, are 501 unsupported. Anything else —
+// including names nobody knows — goes on to the catalogue. It agrees with
+// features: lock and awake are listed exactly when they are supported.
 func (a *agent) supports(name string) bool {
 	if desktopCommands[name] || action.IsMedia(name) {
 		return false
+	}
+	if sessionCommands[name] {
+		return a.desk.presentNow()
 	}
 	if name == "suspend" || name == "hibernate" {
 		return a.engine.Known(name)
 	}
 	return true
+}
+
+// offered reports whether the catalogue command name may run now: lock
+// only with a graphical session, so Telegram and the WebUI treat it as
+// unknown on a server, as before.
+func (a *agent) offered(name string) bool {
+	if !a.engine.Known(name) {
+		return false
+	}
+	return !sessionCommands[name] || a.desk.presentNow()
+}
+
+// emitAwakeChanged is the awake.changed push (device state, taps only), as
+// on Windows.
+func (a *agent) emitAwakeChanged(v status.AwakeView) {
+	w := v.Wire()
+	on := "false"
+	if w.On {
+		on = "true"
+	}
+	a.notifier.EmitDevice("awake", "changed", map[string]string{"on": on, "until": w.Until})
 }
 
 // graceCommands are the grace commands this catalogue has.
@@ -354,9 +424,9 @@ func hostname() string {
 	return "PC"
 }
 
-// errNoSession is the session query's answer: a server has no user
-// session (the status then leaves session.locked null).
-var errNoSession = errors.New("no user session on the Linux client")
+// errNoSession is the session query's answer without a local graphical
+// session: a server (the status then leaves session.locked null).
+var errNoSession = errors.New("no local graphical session")
 
 // sources is the client's state as the surfaces read it.
 type sources struct{ a *agent }
@@ -374,9 +444,19 @@ func (s sources) Update() status.Update {
 func (s sources) Schedule() map[string]any         { return core.ScheduleView(s.a.scheduler) }
 func (s sources) LastCommand() *status.LastCommand { return s.a.last.Block() }
 func (sources) Display() string                    { return "unknown" }
-func (sources) Session() (session.Info, error)     { return session.Info{}, errNoSession }
 func (sources) IdleSeconds() (int64, bool)         { return 0, false }
-func (sources) Battery() status.Battery            { return status.Battery{Percent: -1} }
+
+// Session is the graphical session's lock state (logind's LockedHint,
+// which the desktop's screen locker sets) and user, as the Windows client
+// reports its WTS session; errNoSession on a server.
+func (s sources) Session() (session.Info, error) {
+	sess, ok := s.a.desk.current()
+	if !ok {
+		return session.Info{}, errNoSession
+	}
+	return session.Info{Locked: sess.Locked, User: sess.User}, nil
+}
+func (sources) Battery() status.Battery { return status.Battery{Percent: -1} }
 func (sources) Activity(config.Config) status.Activity {
 	return status.Activity{Apps: []status.ActivityApp{}}
 }
@@ -410,7 +490,7 @@ func (s sources) WoLScan() status.WoLStatus {
 // stCommands is the catalogue on behalf of SmartThings.
 type stCommands struct{ a *agent }
 
-func (c stCommands) Known(name string) bool { return c.a.engine.Known(name) }
+func (c stCommands) Known(name string) bool { return c.a.offered(name) }
 func (c stCommands) Dispatch(name, from string, mode stapi.Mode) time.Duration {
 	m := core.ModeDefault
 	switch mode {
@@ -435,9 +515,12 @@ func (c stCommands) Cancel(by string) bool {
 // for a confirmation (or a delay) already.
 type tgCommands struct{ a *agent }
 
-func (c tgCommands) Known(name string) bool  { return c.a.engine.Known(name) }
+func (c tgCommands) Known(name string) bool  { return c.a.offered(name) }
 func (c tgCommands) GraceCommands() []string { return c.a.graceCommands() }
 func (c tgCommands) RunNow(name string) bool {
+	if !c.a.offered(name) {
+		return false
+	}
 	_, ok := c.a.engine.Dispatch(name, "telegram", power.OriginTelegram, core.ModeImmediate)
 	return ok
 }
@@ -454,6 +537,9 @@ func (c tgCommands) GraceSeq(command string) (uint64, bool) {
 type uiCommands struct{ a *agent }
 
 func (c uiCommands) RunNow(name, by string) bool {
+	if !c.a.offered(name) {
+		return false
+	}
 	_, ok := c.a.engine.Dispatch(name, by, power.OriginUI, core.ModeImmediate)
 	return ok
 }
@@ -469,15 +555,6 @@ func (c uiCommands) CancelSchedule(by string) bool {
 }
 
 // ---- what a server does not have -------------------------------------------------
-
-type noAwake struct{}
-
-func (noAwake) View() status.AwakeView               { return status.AwakeView{} }
-func (noAwake) TurnOn(int) (status.AwakeView, error) { return status.AwakeView{}, errUnsupported }
-func (noAwake) TurnOff() (status.AwakeView, bool, error) {
-	return status.AwakeView{}, false, errUnsupported
-}
-func (noAwake) Now() time.Time { return time.Now() }
 
 type noMedia struct{}
 

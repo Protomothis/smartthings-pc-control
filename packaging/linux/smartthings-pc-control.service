@@ -39,7 +39,13 @@ ReadWritePaths=/etc/smartthings-pc-control
 #  - AF_UNIX for the system D-Bus (logind via systemctl/busctl) and for
 #    sd_notify; AF_NETLINK for ethtool (Wake-on-LAN state) and interface
 #    addresses.
-#  - Starting systemctl, busctl and ethtool as children.
+#  - Starting systemctl, busctl, ethtool and loginctl as children, and on a
+#    desktop systemd-inhibit (keep-awake's idle inhibitor, which logind
+#    grants to anyone by default). Locking (LockSessions) is not covered by
+#    CAP_SYS_BOOT: logind wants CAP_SYS_ADMIN or polkit. CAP_SYS_ADMIN is
+#    deliberately not kept; root passes polkit, which every desktop has, so
+#    lock works there and stays 501 on a polkit-less server anyway (it has
+#    no graphical session).
 NoNewPrivileges=yes
 CapabilityBoundingSet=CAP_SYS_BOOT
 AmbientCapabilities=

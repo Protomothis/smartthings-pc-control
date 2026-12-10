@@ -27,6 +27,20 @@ func (*sysPlatform) NotifyReady() error          { return linuxsys.NotifyReady()
 func (*sysPlatform) NotifyStopping() error       { return linuxsys.NotifyStopping() }
 func (*sysPlatform) NotifyStatus(s string) error { return linuxsys.NotifyStatus(s) }
 
+func (*sysPlatform) GraphicalSession(ctx context.Context) (linuxsys.Session, bool, error) {
+	return linuxsys.GraphicalSession(ctx, linuxsys.ExecRunner)
+}
+func (*sysPlatform) LockSessions(ctx context.Context) error {
+	return linuxsys.LockSessions(ctx, linuxsys.ExecRunner)
+}
+func (*sysPlatform) HoldIdle() (inhibition, error) {
+	h, err := linuxsys.HoldIdle("SmartThings PC Control", "keep-awake asked for from SmartThings, Telegram or the WebUI")
+	if err != nil {
+		return nil, err
+	}
+	return h, nil
+}
+
 func (*sysPlatform) Addrs(name string) []string {
 	ifi, err := net.InterfaceByName(name)
 	if err != nil {
