@@ -11,8 +11,6 @@ import (
 	"github.com/Protomothis/smartthings-pc-control/service/status"
 	"github.com/Protomothis/smartthings-pc-control/service/telegram"
 	"github.com/Protomothis/smartthings-pc-control/useraction"
-
-	"golang.org/x/sys/windows"
 )
 
 // Deps is everything the WebUI and /api read and drive. The root service
@@ -34,7 +32,7 @@ type Deps struct {
 	Logins *ratelimit.Lockout
 	// UserToken is WTSQueryUserToken: who is logged on to a session, for
 	// the local login's "is it that session's own user" check (#131).
-	UserToken func(session uint32) (windows.Token, error)
+	UserToken func(session uint32) (Token, error)
 
 	Status    Status
 	Hub       Hub

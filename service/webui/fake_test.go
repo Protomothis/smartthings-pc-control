@@ -17,8 +17,6 @@ import (
 	"github.com/Protomothis/smartthings-pc-control/service/status"
 	"github.com/Protomothis/smartthings-pc-control/service/telegram"
 	"github.com/Protomothis/smartthings-pc-control/useraction"
-
-	"golang.org/x/sys/windows"
 )
 
 // testServer is a Server whose live config is cfg.
@@ -123,7 +121,7 @@ func newTestServer(t *testing.T, cfg config.Config) *testServer {
 		Emit:       func(string, string, map[string]string) {},
 		Restart:    func() {},
 		Logins:     ratelimit.NewLockout(5, time.Minute, nil),
-		UserToken: func(uint32) (windows.Token, error) {
+		UserToken: func(uint32) (Token, error) {
 			return 0, errors.New("WTSQueryUserToken needs LocalSystem")
 		},
 		Status:    fakeStatus{ts},
