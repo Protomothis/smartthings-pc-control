@@ -29,8 +29,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"golang.org/x/sys/windows"
 )
 
 // Keep is how many real crash records Prune leaves per prefix.
@@ -321,11 +319,7 @@ func header(prefix, version string, start time.Time) string {
 		version = "unknown"
 	}
 	exe, _ := os.Executable()
-	var session uint32
-	sessionText := "?"
-	if windows.ProcessIdToSessionId(uint32(pid()), &session) == nil {
-		sessionText = fmt.Sprint(session)
-	}
+	sessionText := sessionOf(pid())
 	var b strings.Builder
 	fmt.Fprintf(&b, "SmartThings PC Control crash record (%s)\r\n", prefix)
 	fmt.Fprintf(&b, "version: %s\r\n", version)
