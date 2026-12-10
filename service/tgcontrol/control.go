@@ -372,12 +372,28 @@ func (c *Control) confirmKeyboard(name string) *telegram.InlineKeyboard {
 // power commands go through confirm:, and the last row cancels a schedule.
 // cancel:menu (rather than the grace message's bare cancel:) tells
 // HandleCallback the press came from the menu, which stays usable.
+//
+// A button whose command the catalogue does not have (the Linux client has
+// no lock, screen or sleep there, #185) is left out, and the rest close up
+// two to a row.
 func (c *Control) menuKeyboard() *telegram.InlineKeyboard {
-	return &telegram.InlineKeyboard{InlineKeyboard: [][]telegram.InlineButton{
-		{c.button("btn_lock", "cmd:lock"), c.button("btn_screenoff", "cmd:turnscreenoff")},
-		{c.button("btn_sleep", "confirm:suspend"), c.button("btn_restart", "confirm:restart")},
-		{c.button("btn_shutdown", "confirm:shutdown"), c.button("btn_cancel_sch", "cancel:menu")},
-	}}
+	all := []telegram.InlineButton{
+		c.button("btn_lock", "cmd:lock"), c.button("btn_screenoff", "cmd:turnscreenoff"),
+		c.button("btn_sleep", "confirm:suspend"), c.button("btn_restart", "confirm:restart"),
+		c.button("btn_shutdown", "confirm:shutdown"), c.button("btn_cancel_sch", "cancel:menu"),
+	}
+	var keep []telegram.InlineButton
+	for _, b := range all {
+		_, name, _ := strings.Cut(b.CallbackData, ":")
+		if strings.HasPrefix(b.CallbackData, "cancel:") || c.d.Commands.Known(name) {
+			keep = append(keep, b)
+		}
+	}
+	var rows [][]telegram.InlineButton
+	for i := 0; i < len(keep); i += 2 {
+		rows = append(rows, keep[i:min(i+2, len(keep))])
+	}
+	return &telegram.InlineKeyboard{InlineKeyboard: rows}
 }
 
 // ---- actions ------------------------------------------------------------------
