@@ -1,0 +1,42 @@
+#!/bin/sh
+# .deb postinst: enable and start the service on a fresh install (or a
+# reinstall after "apt remove"), restart it on an upgrade if it is running.
+# The unit runs as root; "smartthings-pc-control setup" writes the config.
+set -e
+
+NAME=smartthings-pc-control
+CONF_DIR=/etc/$NAME
+STATE_DIR=/var/lib/$NAME
+MARK=$STATE_DIR/.deb-removed
+
+if [ "$1" = configure ]; then
+	[ -d "$CONF_DIR" ] || install -d -m 0700 "$CONF_DIR"
+	[ -d "$STATE_DIR" ] || install -d -m 0700 "$STATE_DIR"
+
+	if [ -e "/etc/systemd/system/$NAME.service" ]; then
+		echo "warning: /etc/systemd/system/$NAME.service from a tar.gz install" >&2
+		echo "  overrides this package's unit; remove it with that uninstall.sh" >&2
+		echo "  (without --purge the config stays)." >&2
+	fi
+
+	fresh=0
+	if [ -z "${2:-}" ] || [ -e "$MARK" ]; then
+		fresh=1
+		rm -f "$MARK"
+		systemctl enable "$NAME.service" >/dev/null 2>&1 || true
+	fi
+	if [ -d /run/systemd/system ]; then
+		systemctl daemon-reload || true
+		if [ "$fresh" -eq 1 ]; then
+			systemctl start "$NAME.service" || true
+		else
+			systemctl try-restart "$NAME.service" || true
+		fi
+	fi
+
+	if [ ! -f "$CONF_DIR/config.json" ]; then
+		echo "next: sudo $NAME setup"
+	fi
+fi
+
+exit 0

@@ -1,0 +1,20 @@
+#!/bin/sh
+# .deb prerm: stop and disable the service when the package is removed.
+# An upgrade leaves it running; postinst restarts it with the new binary.
+set -e
+
+NAME=smartthings-pc-control
+STATE_DIR=/var/lib/$NAME
+
+if [ "$1" = remove ]; then
+	if [ -d /run/systemd/system ]; then
+		systemctl stop "$NAME.service" || true
+	fi
+	systemctl disable "$NAME.service" >/dev/null 2>&1 || true
+	# Tells postinst to enable it again if the package is reinstalled.
+	if [ -d "$STATE_DIR" ]; then
+		touch "$STATE_DIR/.deb-removed" || true
+	fi
+fi
+
+exit 0
