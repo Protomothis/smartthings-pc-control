@@ -123,6 +123,24 @@ end
 --   * nothing that reads aloud: the app labels `notification` "텍스트 표시"
 --     and `speechSynthesis` "음성 합성" and a device configuration cannot
 --     override that; read-aloud and pcMessage were dropped for pcToast.
+-- #185: the server profile is main alone, with exactly the capabilities
+-- `emit` lets through on it (`profiles.SERVER_MAIN`, in screen order), and
+-- none of the desktop preferences or off actions.
+function T.test_the_server_profile_is_main_alone_with_the_server_capabilities()
+  local text = profile_text(profiles.SERVER)
+  h.assert_deep_equal(component_capabilities(text, "main"), profiles.SERVER_MAIN)
+  h.assert_contains(text, "\n      - name: " .. profiles.CATEGORY .. "\n", "category")
+  local components = 0
+  for _ in text:gmatch("\n  %- id: ") do
+    components = components + 1
+  end
+  h.assert_equal(components, 1, "main is the only component")
+  for _, gone in ipairs({ "awakeMinutes", "lock:", "turnscreenoff:", "__" }) do
+    h.assert_nil(text:find(gone, 1, true), "the server profile still has " .. gone)
+  end
+  h.assert_contains(text, "\n        shutdown: ", "the off action keeps shutdown")
+end
+
 function T.test_every_current_profile_keeps_the_layout_rules()
   local media_group = { "audioTrackData", "mediaPlayback", "mediaTrackControl", "audioVolume", "audioMute" }
   for _, battery in ipairs({ false, true }) do
