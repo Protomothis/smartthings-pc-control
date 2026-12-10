@@ -1,8 +1,10 @@
 // SmartThings PC Control: let the service user "stpc" power the host off,
 // reboot, suspend and hibernate through logind, also while other users are
 // logged in or an inhibitor lock is held. Nothing else.
-// Installed by install.sh to /etc/polkit-1/rules.d/ (needs polkit >= 0.106,
-// the JavaScript rules engine: Debian 12 / Proxmox VE 8 and later).
+// Installed by "install.sh --user <name>" to /etc/polkit-1/rules.d/, with
+// "stpc" replaced by that name; not needed when the service runs as root
+// (the default). Needs polkit >= 0.106 with the JavaScript rules engine
+// (Debian 12 / Proxmox VE 8 and later); install.sh checks for it.
 polkit.addRule(function (action, subject) {
     var allowed = [
         "org.freedesktop.login1.power-off",

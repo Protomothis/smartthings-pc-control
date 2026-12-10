@@ -1,5 +1,10 @@
 # SmartThings PC Control, headless Linux client (docs/design/linux-agent.md section 4.3).
-# Installed by install.sh to /etc/systemd/system/.
+# install.sh puts it in /etc/systemd/system/ (binary /usr/local/bin), the .deb
+# in /usr/lib/systemd/system/ (binary /usr/bin); both rewrite ExecStart= to
+# their binary. Runs as root by default: Proxmox VE hosts often have no
+# polkitd, and the polkit of PVE 7 cannot read JavaScript rules. install.sh
+# --user stpc adds a drop-in (smartthings-pc-control.service.d/user.conf)
+# that runs it as a dedicated user with a polkit rule instead.
 [Unit]
 Description=SmartThings PC Control
 Documentation=https://github.com/Protomothis/smartthings-pc-control
@@ -8,18 +13,16 @@ After=network-online.target
 
 [Service]
 Type=notify
-User=stpc
-Group=stpc
-ExecStart=/usr/bin/smartthings-pc-control run
+ExecStart=/usr/local/bin/smartthings-pc-control run
 Restart=on-failure
 RestartSec=5s
 UMask=0077
 
 # /etc/smartthings-pc-control (config.json, 0600) and
-# /var/lib/smartthings-pc-control (state.json). install.sh creates both
-# owned by stpc; systemd only creates them if they are missing. The config
-# directory is written at runtime (WebUI settings), and ProtectSystem=strict
-# does not open ConfigurationDirectory= for writing, hence ReadWritePaths=.
+# /var/lib/smartthings-pc-control (state.json). The installers create both;
+# systemd only creates them if they are missing. The config directory is
+# written at runtime (WebUI settings), and ProtectSystem=strict does not
+# open ConfigurationDirectory= for writing, hence ReadWritePaths=.
 ConfigurationDirectory=smartthings-pc-control
 ConfigurationDirectoryMode=0700
 StateDirectory=smartthings-pc-control
@@ -27,14 +30,18 @@ StateDirectoryMode=0700
 ReadWritePaths=/etc/smartthings-pc-control
 
 # Hardening. What the service still needs:
-#  - TCP 5001 (hub API) and UDP 1900 + multicast 239.255.255.250 (SSDP):
-#    unprivileged ports and group joins, no capability.
+#  - CAP_SYS_BOOT: logind allows PowerOff/Reboot/Suspend/Hibernate to a
+#    caller holding it without asking polkit, so power works on hosts
+#    without polkitd. It is the only capability root keeps; without
+#    CAP_DAC_OVERRIDE root can still write the root-owned 0700 config and
+#    state directories (install.sh hands them back to root).
+#  - TCP 5001 (hub API) and UDP 1900 + multicast 239.255.255.250 (SSDP).
 #  - AF_UNIX for the system D-Bus (logind via systemctl/busctl) and for
 #    sd_notify; AF_NETLINK for ethtool (Wake-on-LAN state) and interface
 #    addresses.
 #  - Starting systemctl, busctl and ethtool as children.
 NoNewPrivileges=yes
-CapabilityBoundingSet=
+CapabilityBoundingSet=CAP_SYS_BOOT
 AmbientCapabilities=
 ProtectSystem=strict
 ProtectHome=yes
@@ -53,16 +60,15 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
-RemoveIPC=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
 # Left out on purpose:
 #  - PrivateNetwork=, IPAddressDeny=: the service is a LAN server.
 #  - ProcSubset=pid: hides /proc/uptime, which the status reports.
-#  - PrivateUsers=: logind and polkit must see the real stpc user; a user
-#    namespace adds nothing here that CapabilityBoundingSet= does not.
-#  - DynamicUser=: the polkit rule names a fixed user.
+#  - PrivateUsers=: logind must see the real caller (root and its
+#    CAP_SYS_BOOT, or the --user account for polkit).
+#  - RemoveIPC=: no effect for root; the --user drop-in sets it.
 
 [Install]
 WantedBy=multi-user.target
