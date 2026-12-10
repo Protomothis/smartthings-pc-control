@@ -1,0 +1,173 @@
+# Linux 클라이언트 설계 (v1.4.0)
+
+Windows 전용인 PC Control을 **Windows 클라이언트**와 **Linux 클라이언트**로 나눈다.
+Linux 클라이언트는 화면 없는 서버(Proxmox 호스트, 홈 서버, NAS 등)를 위한 헤드리스
+에이전트다. Proxmox 연동은 Linux 클라이언트의 **확장 기능**으로 따로 둔다.
+
+- 이슈: #185 (Linux 클라이언트), #186 (Proxmox 확장)
+- 관련 문서: [`edge-driver.md`](edge-driver.md) (`/st/v1` 계약), [`hub-agent.md`](hub-agent.md), [`update-signing.md`](update-signing.md)
+
+## 1. 목표와 비목표
+
+목표
+
+1. **클라이언트를 OS별로 확실히 나눈다.** 공용 코어(허브 API, 텔레그램, 예약, 설정 모델)는 한 벌, OS에 닿는 부분은 `windows`·`linux` 구현으로 갈라 각자 바이너리를 만든다. 한쪽을 고치다 다른 쪽이 깨지지 않게 빌드 태그와 CI로 강제한다.
+2. **Linux 서버의 전원을 SmartThings·텔레그램에서 다룬다.** 끄기 · 재시작 · 절전 · 최대 절전, 유예와 취소, 예약, Wake-on-LAN, 상태와 알림.
+3. **드라이버와 계약은 그대로.** 같은 Edge 드라이버, 같은 `/st/v1`, 같은 SSDP 검색. 드라이버는 `status.platform`과 `features`를 보고 서버에 없는 기능을 숨긴다.
+4. **Proxmox는 확장으로.** 코어와 Linux 클라이언트는 Proxmox를 몰라야 한다. 확장은 설정으로 켤 때만 동작한다(§7).
+
+비목표
+
+- Linux 데스크톱 지원(트레이, 화면 잠금, 볼륨 · 미디어, 화면 알림, 앱 감지). 서버에는 사용자 세션이 없다.
+- macOS.
+- 1단계의 Linux 자체 업데이트(§6.4).
+
+## 2. 지금 구조와 Windows 결합도
+
+`GOOS=linux go build ./service/...`는 첫 줄에서 막힌다(`x/sys/windows`, `registry`, `svc`, `svc/mgr`).
+비테스트 Go 파일 214개 중 59개가 Windows API를 직접 쓴다.
+
+| 묶음 | Windows 결합 | Linux 클라이언트에서 |
+|---|---|---|
+| `service/stapi` (허브 API·푸시·SSDP·WoL 선택) | `ssdp.go`, `status.go` 일부 | 재사용. OS 부분만 분리 |
+| `service/telegram`, `tgcontrol`, `notify`, `action`, `wolscan`, `status` | 없음 | 그대로 재사용 |
+| `service/power` | `windows.go`, `awake.go`, `displayidle.go`, `screenhold.go` | 예약(`schedule.go`)·`caps.go`는 재사용, 실행부는 Linux 구현 |
+| `service/session` | WTS 전부 | 쓰지 않음(사용자 세션 없음) |
+| `service/webui` | `peer*.go`(트레이 신뢰), `server.go`, `deps.go` 일부 | 재사용. 트레이 신뢰 경로는 빼고 LAN WebUI가 설정 화면을 대신 |
+| `service` 루트 | 서비스 관리자, 방화벽, `machine.go`(MachineGuid) 등 6/37 | OS 계층으로 분리 |
+| `internal/secureacl`, `crashdump`, `systool`, `health` 일부 | Windows ACL·덤프·프로세스 | Linux는 파일 권한 0600, journald, `/proc` |
+| `gui`, `ui`, `useraction`, `trayexec` | 트레이·사용자 세션 | Windows 클라이언트에만 |
+
+## 3. 목표 구조
+
+```
+            ┌──────────────── 공용 코어 (OS 무관) ────────────────┐
+            │ stapi · telegram · tgcontrol · notify · action      │
+            │ power/schedule · config 모델 · webui · release      │
+            └───────────────▲────────────────────▲────────────────┘
+                            │ platform 인터페이스 │
+          ┌─────────────────┴───┐         ┌──────┴───────────────────┐
+          │ Windows 클라이언트   │         │ Linux 클라이언트          │
+          │ platform/windows    │         │ platform/linux            │
+          │ SCM 서비스 + 트레이  │         │ systemd 데몬 (헤드리스)    │
+          │ gui · ui · session  │         │ └ ext/proxmox (선택, §7)  │
+          └─────────────────────┘         └──────────────────────────┘
+```
+
+- **진입점 분리**: 지금 `main.go`는 Windows 클라이언트로 `cmd/windows`(또는 루트 유지)에 두고, Linux는 `cmd/linux/main.go`. 두 `main`은 공용 코어를 조립만 한다.
+- **platform 인터페이스**: 코어가 OS에 묻는 것은 인터페이스 하나로 모은다. 코어 패키지는 `x/sys/windows`를 import하지 않는다(lint로 강제, §8).
+
+```go
+// 이름은 착수 때 확정
+type Platform interface {
+    Identity() Identity          // machine_id, 호스트 이름, OS 이름·버전
+    Power() Power                // Shutdown/Reboot/Suspend/Hibernate, 지원 여부(Can*)
+    Uptime() (boot time.Time, err error)
+    Network() Network            // 주소, WoL 준비 상태
+    Secrets() SecretStore        // Windows=DPAPI, Linux=0600 파일
+    Firewall() Firewall          // Windows=규칙 생성, Linux=안내만(no-op)
+    Features() []string          // status.features 에 실을 OS 기능
+}
+```
+
+- **파일 규칙**: OS 구현은 `_windows.go` / `_linux.go`, 공용은 접미사 없이. Windows 전용 패키지(`gui`, `ui`, `session` 등)는 패키지 전체에 `//go:build windows`.
+
+## 4. Linux 클라이언트
+
+### 4.1 전원
+
+| 명령 | 구현 | 비고 |
+|---|---|---|
+| 끄기 · 재시작 | logind D-Bus `org.freedesktop.login1.Manager.PowerOff/Reboot` | 실패 시 `systemctl poweroff/reboot` |
+| 절전 · 최대 절전 | `Suspend` / `Hibernate` | `CanSuspend`/`CanHibernate`가 `yes`일 때만 `features`에 싣는다 |
+| 유예 · 취소 · 예약 | 공용 `power/schedule` | 그대로 |
+| 잠금 · 화면 · 볼륨 · 미디어 · 알림 · 앱 감지 | 없음 | `features`에서 빠지므로 드라이버가 숨기거나 "이 PC에서 지원 안 함" |
+
+Proxmox 호스트는 `poweroff` 때 게스트를 스스로 정리하고 끈다(`pve-guests.service`). 클라이언트는 따로 하지 않는다.
+
+### 4.2 신원과 상태
+
+- `machine_id`: `/etc/machine-id`를 그대로 내보내지 않고 앱 전용 값으로 바꾼다(systemd 권고, `sd_id128_get_machine_app_specific`과 같은 HMAC). 드라이버는 Windows와 똑같이 이 값으로 장치를 구분한다.
+- 업타임·부팅 시각: `/proc/uptime`. 호스트 이름·OS: `os.Hostname`, `/etc/os-release`.
+- WoL 준비: `/sys/class/net/<if>`와 ethtool(`wol g`). 꺼져 있으면 상태에 그렇게 말하고 켜는 방법을 안내한다(영구 설정은 배포판마다 달라 자동으로 바꾸지 않는다).
+- 배터리: `/sys/class/power_supply`가 있으면 Windows와 같은 블록(1단계에선 선택).
+
+### 4.3 실행 · 권한 · 파일
+
+| 항목 | 값 |
+|---|---|
+| 서비스 | systemd 유닛 `smartthings-pc-control.service`, `Type=notify`(sd_notify), `Restart=on-failure` |
+| 실행 사용자 | 전용 시스템 사용자 + polkit 규칙(login1 전원 동작만 허용). root 실행은 선택지로만 |
+| 설정 | `/etc/smartthings-pc-control/config.json` (0600, 서비스 사용자 소유). 키는 Windows와 같은 스키마, OS 전용 키만 다름 |
+| 상태 | `/var/lib/smartthings-pc-control/state.json` |
+| 로그 | journald (`journalctl -u smartthings-pc-control`), 파일 로그는 선택 |
+| 포트 | TCP 5001(허브 API), UDP 1900(SSDP). 방화벽은 건드리지 않고 안내만 |
+
+### 4.4 설정 화면
+
+트레이가 없으므로 첫 설정은 CLI, 그다음은 기존 브라우저 WebUI.
+
+- `smartthings-pc-control setup`: 시크릿 정하기, WebUI 원격 접속 켜기, 텔레그램 토큰(선택).
+- `smartthings-pc-control status`: 서비스·허브 연결·WoL 상태를 한 화면에.
+- WebUI는 지금처럼 시크릿이 있고 원격 접속을 켰을 때만 LAN에 연다.
+
+## 5. Edge 드라이버
+
+- `status`에 `platform`(`"windows"` | `"linux"`)을 더한다. 없으면 `windows`로 본다(옛 서비스 호환).
+- 서버용 프로필 `pc-server`(전원 · 상태 · 예약 · WoL만)를 추가하고, `platform`이 `linux`면 그 프로필로 바꾼다(`try_update_metadata`). 기존 프로필 32개의 조합에 OS 축을 곱하지 않도록, 서버 프로필은 모니터·배터리 변형 없이 최소로 시작한다.
+- 명령 가드는 지금의 `features.refusal`을 그대로 쓴다.
+- 드라이버 변경은 `edge-v1.4.0` 마일스톤으로 따로 낸다.
+
+## 6. 빌드 · 배포
+
+### 6.1 CI
+
+- `GOOS=linux` 빌드와 테스트를 `ubuntu-latest`에 추가. 코어 패키지 테스트는 두 OS에서 모두 돈다.
+- lint: 코어 패키지가 `x/sys/windows`·`gui`를 import하면 실패(depguard).
+
+### 6.2 릴리스 산출물
+
+| 클라이언트 | 파일 |
+|---|---|
+| Windows | 지금 그대로 (`SmartThingsPCControl-Setup-<버전>.exe`, `smartthings-pc-control.exe`) |
+| Linux | `smartthings-pc-control_<버전>_linux_amd64.tar.gz`, `_arm64.tar.gz`, `.deb`(amd64·arm64) |
+
+tar.gz에는 바이너리, systemd 유닛, polkit 규칙, `install.sh`가 들어간다. 버전은 두 클라이언트가 같은 태그를 공유한다.
+
+### 6.3 서명
+
+Linux 산출물도 기존 Ed25519 매니페스트(`update.json`)에 해시를 싣는다.
+
+### 6.4 업데이트
+
+1단계는 자체 업데이트 없음. 새 버전 알림(기존 업데이트 확인)만 하고 `install.sh` 재실행 또는 `.deb` 재설치로 올린다. 자체 업데이트는 수요를 보고 2단계에서.
+
+## 7. Proxmox 확장 (`ext/proxmox`)
+
+Linux 클라이언트 위에 얹는 선택 기능. 코어와 Linux 클라이언트는 이 패키지를 모른다. 확장은 `Platform`이 아니라 확장 등록 지점(상태 블록 · 명령 · 텔레그램 명령을 더하는 훅)으로 붙는다.
+
+- **켜는 조건**: `/etc/pve`가 있고, 설정에 API 토큰(`PVEAPIToken`)이 있을 때만. 기본은 꺼짐.
+- **연결**: `https://127.0.0.1:8006/api2/json`, 권한은 `VM.Audit`(목록) + 필요하면 `VM.PowerMgmt`(켜기 · 끄기).
+- **1차 기능 후보**
+  - 상태에 게스트 요약(실행 중 n / 전체 m), 텔레그램 `/guests`
+  - 게스트 켜기 · 끄기(텔레그램, WebUI)
+  - 호스트 끄기 전 실행 중 게스트를 알림에 적기
+- **나중 후보**: 게스트별 SmartThings 자식 장치, 백업 · 스토리지 경고. 드라이버 변경이 커서 수요를 본 뒤.
+
+## 8. 단계
+
+| 단계 | 내용 | 끝났다는 기준 |
+|---|---|---|
+| P0 | Windows 코드에 platform 인터페이스 도입, `_windows.go` 분리, 진입점 정리 | Windows 동작 변화 없음, 코어 패키지가 `GOOS=linux`로 빌드됨, depguard 통과 |
+| P1 | Linux 클라이언트 MVP: 전원 · 상태 · WoL · SSDP · 텔레그램 · `setup`/`status` CLI | Proxmox 호스트 한 대에서 SmartThings 검색 → 장치 생성 → 끄기 · 재시작 · WoL 깨우기 |
+| P2 | 패키징(tar.gz · deb · systemd · polkit), CI · 릴리스, 드라이버 `pc-server` 프로필, README | 릴리스 산출물로 새 서버에 설치 가능 |
+| P3 | Proxmox 확장 1차 기능 | 별도 이슈 |
+
+P0만으로도 Windows 코드의 경계가 분명해지므로, P1 이후가 미뤄져도 손해가 작다.
+
+## 9. 미정
+
+- 바이너리 · 패키지 이름(같은 이름 `smartthings-pc-control`로 갈지)
+- arm64(라즈베리 파이) 1단계 포함 여부
+- 실행 사용자: 전용 사용자 + polkit을 기본으로 할지, root 기본으로 단순하게 갈지
+- Linux 자체 업데이트를 할지
