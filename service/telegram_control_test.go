@@ -172,9 +172,7 @@ func TestTelegramStatusLines(t *testing.T) {
 			origVersion := Version
 			Version = "v9.9.9-test"
 			t.Cleanup(func() { Version = origVersion })
-			lastRemoteMu.Lock()
-			lastRemote = remoteRecord{}
-			lastRemoteMu.Unlock()
+			lastRemote.Swap(remoteRecord{})
 			stubAwake(t)
 			onBattery(systemPowerStatus{ACLineStatus: 1, BatteryFlag: 128, BatteryLifePercent: 255})(t, &cfg)
 			if tc.setup != nil {

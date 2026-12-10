@@ -107,6 +107,9 @@ func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	from := httpx.RemoteHost(r.RemoteAddr)
 	name := strings.ToLower(strings.TrimSpace(body.Command))
+	if s.unsupported(w, name, from) {
+		return
+	}
 	switch name {
 	case "awake", "awakeoff":
 		s.handleAwake(w, name, body, from)
@@ -250,6 +253,17 @@ func (s *Server) handlePreset(w http.ResponseWriter, r *http.Request, body Comma
 	})
 }
 
+// unsupported answers 501 unsupported for a command this client cannot
+// run (Deps.Supports) and reports whether it did.
+func (s *Server) unsupported(w http.ResponseWriter, name, from string) bool {
+	if s.d.Supports == nil || name == "" || s.d.Supports(name) {
+		return false
+	}
+	logx.Printf("ST API: %s from %s: not supported on this client", name, from)
+	httpx.WriteJSON(w, http.StatusNotImplemented, map[string]string{"error": "unsupported", "message": "not supported on this PC"})
+	return true
+}
+
 // ---- schedule (§3.4) -------------------------------------------------------
 
 // handleSchedule serves DELETE /st/v1/schedule.
@@ -289,6 +303,9 @@ func (s *Server) handleNotify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	from := httpx.RemoteHost(r.RemoteAddr)
+	if s.unsupported(w, "notify", from) {
+		return
+	}
 	res, err := s.d.Notify.Send(r.Context(), s.d.Config().NotifyPC, "ip "+from, body.Title, body.Text)
 	if err != nil {
 		action.WriteError(w, err)

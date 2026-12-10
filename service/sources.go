@@ -55,22 +55,7 @@ func (s *serviceSources) TrayConnected() bool            { return s.tray() }
 
 // lastCommandBlock is the last remote command as the status reports it,
 // nil before one.
-func lastCommandBlock() *status.LastCommand {
-	lr := getLastRemote()
-	if lr.Command == "" {
-		return nil
-	}
-	out := &status.LastCommand{
-		Command: lr.Command,
-		Origin:  lr.Origin,
-		At:      lr.At.Format(time.RFC3339),
-	}
-	if p := lr.Preset; p != nil {
-		out.Preset = &status.PresetRef{Slot: p.Slot, Name: p.Name}
-		out.Result = p.Result
-	}
-	return out
-}
+func lastCommandBlock() *status.LastCommand { return lastRemote.Block() }
 
 // awakeControl is the keep-awake controller of the moment (currentAwake:
 // the tests swap it).

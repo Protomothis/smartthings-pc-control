@@ -89,6 +89,14 @@ func features(b status.Battery, cfg config.Config) []string {
 	return out
 }
 
+// features is Deps.Features, or the Windows set without one.
+func (s *Server) features(b status.Battery, cfg config.Config) []string {
+	if s.d.Features != nil {
+		return s.d.Features(b, cfg)
+	}
+	return features(b, cfg)
+}
+
 // mediaFeatures are the §3 features entries media.enabled turns on, plus
 // "nowplaying" with the media.now_playing opt-in (#117).
 func mediaFeatures(cfg config.Config) []string {
@@ -387,7 +395,7 @@ func (s *Server) buildStatus(cfg config.Config, fromCache bool) Status {
 		WoL:               block,
 		Display:           src.Display(),
 		Session:           s.sessionInfo(cfg.SmartThings, fromCache),
-		Features:          features(bat, cfg),
+		Features:          s.features(bat, cfg),
 		Awake:             s.d.Awake.View().Wire(),
 		Battery:           bat,
 		Activity:          src.Activity(cfg),

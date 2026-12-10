@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Protomothis/smartthings-pc-control/service/core"
 )
 
 // --- system.updated (state.json version comparison) ----------------------
@@ -135,9 +137,9 @@ func TestUpdateCheckerNotifiesOncePerTag(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	events := captureNotifications(t)
 	c := newUpdateChecker(path, "v0.3.4")
-	c.url = srv.URL
+	c.URL = srv.URL
 
-	if !c.check(context.Background()) {
+	if !c.Check(context.Background()) {
 		t.Fatalf("first check with a newer tag did not emit")
 	}
 	ev := expectNotification(t, events, "system.update_available")
@@ -152,27 +154,27 @@ func TestUpdateCheckerNotifiesOncePerTag(t *testing.T) {
 	}
 
 	// Same tag on the next check: silent, even though it is still newer.
-	if c.check(context.Background()) {
+	if c.Check(context.Background()) {
 		t.Errorf("second check for the same tag emitted")
 	}
 	expectNoNotification(t, events)
 
 	// A newer tag is announced again, once.
 	srv.tag.Store("v0.4.1")
-	if !c.check(context.Background()) {
+	if !c.Check(context.Background()) {
 		t.Errorf("newer tag did not emit")
 	}
 	if ev := expectNotification(t, events, "system.update_available"); ev.Fields["version"] != "v0.4.1" {
 		t.Errorf("version = %q, want v0.4.1", ev.Fields["version"])
 	}
-	c.check(context.Background())
+	c.Check(context.Background())
 	expectNoNotification(t, events)
 
 	// An older or equal tag never notifies and does not touch the state,
 	// and neither does a newer rc tag (only plain vX.Y.Z is offered, #119).
 	for _, tag := range []string{"v0.3.4", "v0.3.0", "garbage", "v0.9.0-rc1"} {
 		srv.tag.Store(tag)
-		if c.check(context.Background()) {
+		if c.Check(context.Background()) {
 			t.Errorf("tag %q emitted", tag)
 		}
 	}
@@ -187,8 +189,8 @@ func TestUpdateCheckerOffersReleaseToRC(t *testing.T) {
 	srv := newFakeReleaseServer(t, "v0.4.0")
 	events := captureNotifications(t)
 	c := newUpdateChecker(filepath.Join(t.TempDir(), "state.json"), "v0.4.0-rc3")
-	c.url = srv.URL
-	if !c.check(context.Background()) {
+	c.URL = srv.URL
+	if !c.Check(context.Background()) {
 		t.Fatalf("v0.4.0 not offered to v0.4.0-rc3")
 	}
 	if ev := expectNotification(t, events, "system.update_available"); ev.Fields["version"] != "v0.4.0" || ev.Fields["current"] != "v0.4.0-rc3" {
@@ -201,17 +203,17 @@ func TestUpdateCheckerSkipsDevBuildAndErrors(t *testing.T) {
 	events := captureNotifications(t)
 	for _, v := range []string{"dev", ""} {
 		c := newUpdateChecker(filepath.Join(t.TempDir(), "state.json"), v)
-		c.url = srv.URL
-		if c.check(context.Background()) {
+		c.URL = srv.URL
+		if c.Check(context.Background()) {
 			t.Errorf("version %q emitted", v)
 		}
 		// run must return immediately for dev builds without scheduling.
 		done := make(chan struct{})
-		c.after = func(time.Duration) <-chan time.Time {
+		c.After = func(time.Duration) <-chan time.Time {
 			t.Errorf("run(%q) scheduled a check", v)
 			return nil
 		}
-		go func() { c.run(make(chan struct{})); close(done) }()
+		go func() { c.Run(make(chan struct{})); close(done) }()
 		select {
 		case <-done:
 		case <-time.After(2 * time.Second):
@@ -229,8 +231,8 @@ func TestUpdateCheckerSkipsDevBuildAndErrors(t *testing.T) {
 	defer bad.Close()
 	path := filepath.Join(t.TempDir(), "state.json")
 	c := newUpdateChecker(path, "v0.3.4")
-	c.url = bad.URL
-	if c.check(context.Background()) {
+	c.URL = bad.URL
+	if c.Check(context.Background()) {
 		t.Errorf("HTTP 403 emitted")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -244,13 +246,13 @@ func TestUpdateCheckerRunSchedule(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	events := captureNotifications(t)
 	c := newUpdateChecker(path, "v0.3.4")
-	c.url = srv.URL
+	c.URL = srv.URL
 
 	// Fake clock: run asks for a wait, the test releases it.
 	var mu sync.Mutex
 	var waits []time.Duration
 	ticks := make(chan chan time.Time, 4)
-	c.after = func(d time.Duration) <-chan time.Time {
+	c.After = func(d time.Duration) <-chan time.Time {
 		mu.Lock()
 		waits = append(waits, d)
 		mu.Unlock()
@@ -260,7 +262,7 @@ func TestUpdateCheckerRunSchedule(t *testing.T) {
 	}
 	stop := make(chan struct{})
 	done := make(chan struct{})
-	go func() { c.run(stop); close(done) }()
+	go func() { c.Run(stop); close(done) }()
 
 	fire := func() {
 		select {
@@ -296,7 +298,7 @@ func TestUpdateCheckerRunSchedule(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
-	if len(waits) != 4 || waits[0] != updateCheckFirst || waits[1] != updateCheckEvery || waits[3] != updateCheckEvery {
+	if len(waits) != 4 || waits[0] != core.UpdateCheckFirst || waits[1] != core.UpdateCheckEvery || waits[3] != core.UpdateCheckEvery {
 		t.Errorf("waits = %v, want [10m 24h 24h 24h]", waits)
 	}
 	if srv.hits.Load() != 3 {

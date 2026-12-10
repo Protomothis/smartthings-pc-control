@@ -1,0 +1,71 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/Protomothis/smartthings-pc-control/internal/linuxsys"
+)
+
+// fakePlatform is a machine for the tests: the power calls land on a
+// channel, nothing touches the system.
+type fakePlatform struct {
+	canSuspend, canHibernate bool
+	ifaces                   []linuxsys.NetInterface
+	addrs                    map[string][]string
+	jobs                     string
+
+	mu       sync.Mutex
+	ran      chan string
+	notified []string
+}
+
+func newFakePlatform() *fakePlatform {
+	return &fakePlatform{canHibernate: true, ran: make(chan string, 8), addrs: map[string][]string{}}
+}
+
+func (f *fakePlatform) MachineID() (string, error) {
+	return "6c3f0e7a-0000-4000-8000-000000000001", nil
+}
+func (f *fakePlatform) Host() (linuxsys.HostInfo, error) {
+	return linuxsys.HostInfo{Hostname: "pve", OSName: "Debian", Boot: time.Now().Add(-time.Hour)}, nil
+}
+func (f *fakePlatform) Interfaces(context.Context) ([]linuxsys.NetInterface, error) {
+	return f.ifaces, nil
+}
+func (f *fakePlatform) Addrs(name string) []string           { return f.addrs[name] }
+func (f *fakePlatform) Power() powerControl                  { return fakePower{f} }
+func (f *fakePlatform) Jobs(context.Context) ([]byte, error) { return []byte(f.jobs), nil }
+func (f *fakePlatform) NotifyReady() error                   { f.note("READY=1"); return nil }
+func (f *fakePlatform) NotifyStopping() error                { f.note("STOPPING=1"); return nil }
+func (f *fakePlatform) NotifyStatus(s string) error          { f.note("STATUS=" + s); return nil }
+
+func (f *fakePlatform) note(s string) {
+	f.mu.Lock()
+	f.notified = append(f.notified, s)
+	f.mu.Unlock()
+}
+
+func (f *fakePlatform) notes() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.notified...)
+}
+
+type fakePower struct{ f *fakePlatform }
+
+func (p fakePower) PowerOff(context.Context) error { p.f.ran <- "poweroff"; return nil }
+func (p fakePower) Reboot(context.Context) error   { p.f.ran <- "reboot"; return nil }
+func (p fakePower) Suspend(context.Context) error  { p.f.ran <- "suspend"; return nil }
+func (p fakePower) Hibernate(context.Context) error {
+	p.f.ran <- "hibernate"
+	return errors.New("no swap")
+}
+func (p fakePower) CanSuspend(context.Context) (bool, error) {
+	return p.f.canSuspend, nil
+}
+func (p fakePower) CanHibernate(context.Context) (bool, error) {
+	return p.f.canHibernate, nil
+}

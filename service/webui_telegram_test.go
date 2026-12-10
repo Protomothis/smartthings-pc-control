@@ -699,47 +699,6 @@ func TestLiveSinkDropsWhenDisabledAndSendsWhenEnabled(t *testing.T) {
 	}
 }
 
-func TestLiveSinkRebuildsOnConfigChange(t *testing.T) {
-	f := useFakeTelegram(t)
-	withLiveConfig(t, telegramCfg(true, testBotToken))
-	s := newLiveSink()
-	ev := notify.Event{Category: "system", Kind: "test", Fields: map[string]string{}}
-
-	if err := s.Send(context.Background(), ev); err != nil {
-		t.Fatal(err)
-	}
-	first := s.inner
-	if err := s.Send(context.Background(), ev); err != nil {
-		t.Fatal(err)
-	}
-	if s.inner != first {
-		t.Error("unchanged config must reuse the inner sink")
-	}
-
-	cfg := telegramCfg(true, "777:rotated")
-	cfg.Telegram.Lang = "en"
-	cfg.Telegram.ChatID = "99"
-	withLiveConfig(t, cfg)
-	var gotEv notify.Event
-	s.SetOnSent(func(e notify.Event, _ int, _ string) { gotEv = e })
-	if err := s.Send(context.Background(), ev); err != nil {
-		t.Fatal(err)
-	}
-	if s.inner == first {
-		t.Error("token change must rebuild the inner sink")
-	}
-	c := f.last(t)
-	if c.token != "777:rotated" || c.body["chat_id"] != "99" {
-		t.Errorf("call = %+v", c)
-	}
-	if text, _ := c.body["text"].(string); !strings.Contains(text, "Test message") {
-		t.Errorf("lang change not applied: %q", text)
-	}
-	if gotEv.Key() != "system.test" {
-		t.Error("OnSent must be re-applied to the rebuilt sink")
-	}
-}
-
 func TestLiveSinkPropagatesRateLimit(t *testing.T) {
 	f := useFakeTelegram(t)
 	f.setReply("sendMessage", `{"ok":false,"error_code":429,"description":"Too Many Requests","parameters":{"retry_after":3}}`)

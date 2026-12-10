@@ -171,3 +171,10 @@ P0만으로도 Windows 코드의 경계가 분명해지므로, P1 이후가 미�
 - arm64(라즈베리 파이) 1단계 포함 여부
 - 실행 사용자: 전용 사용자 + polkit을 기본으로 할지, root 기본으로 단순하게 갈지
 - Linux 자체 업데이트를 할지
+
+## P1 메모
+
+- 공용 코어는 `service/core`(명령 엔진·예약 훅·state.json·알림 버스·텔레그램 싱크·업데이트 확인). §3의 `Platform` 인터페이스는 `cmd/linux/platform.go`의 작은 인터페이스로 대신했다. Windows 루트는 같은 코어를 래퍼로 쓴다.
+- 시크릿이 없으면 `run`은 끝나지 않고 허브 API를 닫은 채 `setup`을 기다린다(시크릿 없는 허브 API는 LAN 누구나 끌 수 있다). Windows의 시크릿 없는 모드는 Linux에 없다.
+- `/st/v1`은 `Deps.Features`·`Deps.Supports`로 클라이언트별 기능을 고른다. Linux는 `features: []`, 데스크톱 명령은 `501 unsupported`. 레거시 `/{secret}/{command}` 경로는 Linux에 없다.
+- 절전 뒤 `power.resumed`는 아직 없다(logind `PrepareForSleep` 구독이 필요).
