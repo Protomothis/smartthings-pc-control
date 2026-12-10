@@ -24,6 +24,18 @@ type Deps struct {
 	// security.unknown_command, remote.received for a preset.
 	Emit func(category, kind string, fields map[string]string)
 
+	// Features lists the status "features" for this client (§3.2); nil is
+	// the Windows client's set. The Linux client (#185) offers none of the
+	// desktop features. Must never return nil.
+	Features func(b status.Battery, cfg config.Config) []string
+	// Supports reports false for a /st/v1/command command (or "notify"
+	// for POST /st/v1/notify) this client knows but cannot run; nil
+	// supports everything. An unsupported one answers 501
+	// {"error":"unsupported"}, which the driver shows as "not supported on
+	// this PC". Names it does not know at all should report true, so they
+	// stay a 400 unknown command.
+	Supports func(command string) bool
+
 	Status   StatusSource
 	Commands Commands
 	Awake    Awake
