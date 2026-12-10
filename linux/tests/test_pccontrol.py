@@ -88,9 +88,7 @@ class ControllerTests(unittest.TestCase):
         reply = self.c.subscribe({'callback':'http://192.168.1.3:12345/pc/evt'}, '192.168.1.3')
         self.assertIn('id', reply)
     def test_upstream_schedule_fixture(self):
-        fixture = Path(__file__).resolve().parent/'fixtures/command.schedule.json'
-        if not fixture.exists():
-            self.skipTest('upstream fixtures not packaged')
+        fixture = Path(__file__).resolve().parents[2] / 'testdata/st-v1/command.schedule.json'
         data = json.loads(fixture.read_text())
         response = self.c.command(data['request'])
         self.assertEqual(response['accepted'], data['response']['body']['accepted'])
