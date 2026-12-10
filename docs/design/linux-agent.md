@@ -18,7 +18,7 @@ Linux 클라이언트는 화면 없는 서버(Proxmox 호스트, 홈 서버, NAS
 
 비목표
 
-- Linux 데스크톱 지원(트레이, 화면 잠금, 볼륨 · 미디어, 화면 알림, 앱 감지). 서버에는 사용자 세션이 없다.
+- Linux 데스크톱 지원(트레이, 볼륨 · 미디어, 화면 알림, 앱 감지). 서버에는 사용자 세션이 없다. 단 그래픽 세션이 있으면 잠금과 잠들지 않기는 한다(P1 메모).
 - macOS.
 - 1단계의 Linux 자체 업데이트(§6.4).
 
@@ -81,7 +81,8 @@ type Platform interface {
 | 끄기 · 재시작 | logind D-Bus `org.freedesktop.login1.Manager.PowerOff/Reboot` | 실패 시 `systemctl poweroff/reboot` |
 | 절전 · 최대 절전 | `Suspend` / `Hibernate` | `CanSuspend`/`CanHibernate`가 `yes`일 때만 `features`에 싣는다 |
 | 유예 · 취소 · 예약 | 공용 `power/schedule` | 그대로 |
-| 잠금 · 화면 · 볼륨 · 미디어 · 알림 · 앱 감지 | 없음 | `features`에서 빠지므로 드라이버가 숨기거나 "이 PC에서 지원 안 함" |
+| 잠금 · 잠들지 않기 | 그래픽 세션이 있을 때만 `loginctl lock-sessions` · `systemd-inhibit --what=idle` | 없으면 `features`에서 빠진다(P1 메모) |
+| 화면 · 볼륨 · 미디어 · 알림 · 앱 감지 | 없음 | `features`에서 빠지므로 드라이버가 숨기거나 "이 PC에서 지원 안 함" |
 
 Proxmox 호스트는 `poweroff` 때 게스트를 스스로 정리하고 끈다(`pve-guests.service`). 클라이언트는 따로 하지 않는다.
 
@@ -178,3 +179,5 @@ P0만으로도 Windows 코드의 경계가 분명해지므로, P1 이후가 미�
 - 시크릿이 없으면 `run`은 끝나지 않고 허브 API를 닫은 채 `setup`을 기다린다(시크릿 없는 허브 API는 LAN 누구나 끌 수 있다). Windows의 시크릿 없는 모드는 Linux에 없다.
 - `/st/v1`은 `Deps.Features`·`Deps.Supports`로 클라이언트별 기능을 고른다. Linux는 `features: []`, 데스크톱 명령은 `501 unsupported`. 레거시 `/{secret}/{command}` 경로는 Linux에 없다.
 - 절전 뒤 `power.resumed`는 아직 없다(logind `PrepareForSleep` 구독이 필요).
+- 데스크톱(#187 아이디어): logind에 로컬 그래픽 세션(Type x11/wayland, Active, 좌석 있음, 원격 아님, user 클래스)이 있으면 `features: ["awake","lock"]`이고 `lock`(`loginctl lock-sessions`)·`awake`/`awakeoff`(`systemd-inhibit --what=idle --mode=block … sleep infinity` 자식, Windows와 같은 분·기간·푸시)가 돈다. 세션은 5초 캐시로 상태마다·30초마다 다시 보므로 로그인·로그아웃을 따라가고, 세션이 사라지면 잠들지 않기를 끈다. 없으면 지금처럼 `features: []`와 501. `session` 블록은 logind `LockedHint`.
+- 잠금 권한: logind `LockSessions`는 `CAP_SYS_ADMIN` 또는 polkit `org.freedesktop.login1.lock-sessions`를 본다. 유닛은 `CAP_SYS_BOOT`만 남기고 `CAP_SYS_ADMIN`은 넣지 않는다(너무 넓다). root는 polkit이 늘 허용하고 데스크톱엔 polkitd가 있으니 충분하다. `--user`면 polkit 규칙에 `lock-sessions`를 더했다. idle 억제는 기본 정책이 누구에게나 허용이다.

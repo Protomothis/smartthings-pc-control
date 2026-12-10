@@ -12,7 +12,7 @@ covering all of them.
 |---|---|---|
 | `smartthings-pc-control` | `/usr/local/bin/` (tar.gz), `/usr/bin/` (.deb) | the client |
 | `smartthings-pc-control.service` | `/etc/systemd/system/` (tar.gz), `/usr/lib/systemd/system/` (.deb) | systemd unit (`Type=notify`, root, hardened) |
-| `50-smartthings-pc-control.rules` | `/etc/polkit-1/rules.d/`, only with `--user` | lets that user power off, reboot, suspend and hibernate via logind |
+| `50-smartthings-pc-control.rules` | `/etc/polkit-1/rules.d/`, only with `--user` | lets that user power off, reboot, suspend and hibernate via logind, and lock the sessions on a desktop |
 | `install.sh` / `uninstall.sh` | — | tar.gz install or upgrade / remove (`--purge` also removes config, state and the `--user` account) |
 | `get.sh` | — | one-line installer: newest non-prerelease (or `--version`), SHA-256 checked against `SHA256SUMS`, .deb via apt-get on Debian-family, else tar.gz + `install.sh`; `--user` forces the tar.gz |
 | `build-tar.sh` / `build-deb.sh`, `debian/` | — | build the release files (`release.yml`); `debian/` holds the .deb maintainer scripts |
@@ -41,6 +41,12 @@ sudo smartthings-pc-control setup          # secret, WebUI remote access, Telegr
   rule and the drop-in `/etc/systemd/system/smartthings-pc-control.service.d/user.conf`
   (`User=`, `Group=`, no capabilities); it refuses to run without polkit
   0.106+. A re-run without `--user`/`--root` keeps the current mode.
+- **Desktops.** With a local graphical session (x11/wayland, on a seat) the
+  client also locks (`loginctl lock-sessions`) and keeps the machine awake
+  (a `systemd-inhibit --what=idle` child). Lock depends on polkit: logind
+  asks it unless the caller has `CAP_SYS_ADMIN`, which the unit does not
+  keep. polkit always allows root, and desktops ship polkitd; with `--user`
+  the rule above allows it. Keep-awake needs no extra right.
 - Config: `/etc/smartthings-pc-control/config.json`, state:
   `/var/lib/smartthings-pc-control/` (both 0700, owned by the service user).
 - Ports: **5001/tcp** (hub API), **1900/udp** (SSDP discovery, multicast
