@@ -5,15 +5,13 @@ import (
 	"errors"
 
 	"github.com/Protomothis/smartthings-pc-control/internal/systool"
+	"github.com/Protomothis/smartthings-pc-control/service/core"
 	"github.com/Protomothis/smartthings-pc-control/service/power"
 	"github.com/Protomothis/smartthings-pc-control/useraction"
 )
 
-// Command represents a PC control command
-type Command struct {
-	Response string // HTTP response message
-	Execute  func()
-}
+// Command represents a PC control command (core.Command).
+type Command = core.Command
 
 // Display state (edge-driver doc §3.2 "display"). The service cannot ask the
 // monitor what it is doing, so this is simply the last screen command it
@@ -144,15 +142,6 @@ func setScreen(state string) {
 		return
 	}
 	setDisplayState(state)
-}
-
-// graceCommands are deferred by the grace period. forceshutdown is the
-// escape hatch and always runs immediately; lock/screen-off are harmless.
-var graceCommands = map[string]bool{
-	"shutdown":  true,
-	"restart":   true,
-	"suspend":   true,
-	"hibernate": true,
 }
 
 // Commands is the registry of all supported commands

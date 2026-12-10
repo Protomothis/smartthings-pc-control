@@ -422,16 +422,9 @@ func goldenWorld(t *testing.T, cfg Config, opts worldOpts) *fakeAwake {
 	noteMediaSampleChange(goldenTrack, goldenNow.Add(-20*time.Second))
 
 	// last_command: a preset run from SmartThings five minutes ago.
-	lastRemoteMu.Lock()
-	savedRemote := lastRemote
-	lastRemote = remoteRecord{Command: "preset", From: goldenHub, Origin: "smartthings", At: goldenNow.Add(-5 * time.Minute),
-		Preset: &presetRecord{Slot: 3, Name: "게임 모드", Result: "started"}}
-	lastRemoteMu.Unlock()
-	t.Cleanup(func() {
-		lastRemoteMu.Lock()
-		lastRemote = savedRemote
-		lastRemoteMu.Unlock()
-	})
+	savedRemote := lastRemote.Swap(remoteRecord{Command: "preset", From: goldenHub, Origin: "smartthings", At: goldenNow.Add(-5 * time.Minute),
+		Preset: &presetRecord{Slot: 3, Name: "게임 모드", Result: "started"}})
+	t.Cleanup(func() { lastRemote.Swap(savedRemote) })
 
 	if opts.schedule {
 		// The stub is the safety net: the timer is cancelled at cleanup,
@@ -529,15 +522,8 @@ func offWorld(t *testing.T) {
 	sources.tray = func() bool { return false }
 	t.Cleanup(func() { sys.sessionPresent, sources.tray = savedPresent, savedTray })
 
-	lastRemoteMu.Lock()
-	savedRemote := lastRemote
-	lastRemote = remoteRecord{}
-	lastRemoteMu.Unlock()
-	t.Cleanup(func() {
-		lastRemoteMu.Lock()
-		lastRemote = savedRemote
-		lastRemoteMu.Unlock()
-	})
+	savedRemote := lastRemote.Swap(remoteRecord{})
+	t.Cleanup(func() { lastRemote.Swap(savedRemote) })
 }
 
 // TestContractStatusOff pins the other end from status.full.json: what a

@@ -7,7 +7,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/Protomothis/smartthings-pc-control/internal/release"
+	"github.com/Protomothis/smartthings-pc-control/service/core"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -61,14 +61,9 @@ func hostname() string {
 // first check the only thing on record is the tag state.json says was
 // announced with system.update_available (#60).
 func stUpdateInfo() stUpdate {
-	if tag := latestReleaseTag(); tag != "" {
-		return stUpdate{Available: release.IsNewer(Version, tag), Latest: tag}
-	}
-	stateMu.Lock()
-	st := loadState(statePath())
-	stateMu.Unlock()
-	if tag := st.LastNotifiedTag; tag != "" && release.IsNewer(Version, tag) {
-		return stUpdate{Available: true, Latest: tag}
-	}
-	return stUpdate{Available: false, Latest: ""}
+	return core.UpdateInfo(Version, latestReleaseTag(), func() string {
+		stateFile.Lock()
+		defer stateFile.Unlock()
+		return loadState(statePath()).LastNotifiedTag
+	})
 }

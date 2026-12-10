@@ -24,8 +24,8 @@ func keepStateFile(t *testing.T) {
 	path := statePath()
 	orig, err := os.ReadFile(path)
 	t.Cleanup(func() {
-		stateMu.Lock()
-		defer stateMu.Unlock()
+		stateFile.Lock()
+		defer stateFile.Unlock()
 		if err != nil {
 			os.Remove(path)
 			return

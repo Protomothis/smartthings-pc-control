@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/Protomothis/smartthings-pc-control/service/core"
 	"github.com/Protomothis/smartthings-pc-control/service/power"
 )
 
@@ -28,17 +29,10 @@ const (
 )
 
 // savedDisplayIdle is the plan's display timeouts before a screen off
-// changed them, in state.json until they are written back.
-type savedDisplayIdle struct {
-	Scheme   string              `json:"scheme"`
-	Settings []savedDisplayValue `json:"settings"`
-}
+// changed them, in state.json until they are written back (core.DisplayIdle).
+type savedDisplayIdle = core.DisplayIdle
 
-type savedDisplayValue struct {
-	Setting string `json:"setting"`
-	AC      uint32 `json:"ac"`
-	DC      uint32 `json:"dc"`
-}
+type savedDisplayValue = core.DisplayValue
 
 // displayIdleOps is the power-plan calls; the tests fake them.
 var displayIdleOps = struct {
@@ -171,8 +165,8 @@ func saveDisplayIdleState(v *savedDisplayIdle) error {
 	if path == "" {
 		return fmt.Errorf("no state file")
 	}
-	stateMu.Lock()
-	defer stateMu.Unlock()
+	stateFile.Lock()
+	defer stateFile.Unlock()
 	st := loadState(path)
 	if v == nil && st.DisplayIdle == nil {
 		return nil
@@ -187,7 +181,7 @@ func loadDisplayIdleState() *savedDisplayIdle {
 	if path == "" {
 		return nil
 	}
-	stateMu.Lock()
-	defer stateMu.Unlock()
+	stateFile.Lock()
+	defer stateFile.Unlock()
 	return loadState(path).DisplayIdle
 }
