@@ -113,6 +113,16 @@ exe 하나로 설치하고, 로그인하지 않아도 항상 대기해요.
 
 [@BotFather](https://t.me/BotFather)에서 봇을 만들고, 앱 홈의 **연결 → 텔레그램**에 토큰을 넣은 뒤 **[Chat ID 찾기]** 로 채팅을 고르세요. 봇 하나에 PC 하나를 쓰세요. 명령 목록은 위키 [텔레그램](https://github.com/Protomothis/smartthings-pc-control/wiki/텔레그램)에 있어요.
 
+### Linux 서버 (베타)
+
+화면 없는 Linux 서버(amd64 · arm64, systemd)용 클라이언트도 있어요. 끄기 · 재시작 · 절전, 유예 · 예약, WoL, 상태, 텔레그램, WebUI가 되고 화면 잠금 · 볼륨 · 미디어 · 알림 같은 데스크톱 기능은 없어요. Proxmox VE 호스트는 시험할 예정이에요.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Protomothis/smartthings-pc-control/main/packaging/linux/get.sh | sudo sh
+```
+
+또는 `.deb`를 직접 받거나(`wget https://github.com/Protomothis/smartthings-pc-control/releases/latest/download/smartthings-pc-control_linux_amd64.deb && sudo apt install ./smartthings-pc-control_linux_amd64.deb`), tar.gz를 풀어 `sudo ./install.sh`를 실행하세요. 그다음 `sudo smartthings-pc-control setup`으로 시크릿을 정하고 위의 3단계로 연결하면 돼요. 로그는 `journalctl -u smartthings-pc-control`에서 봐요. 서비스는 root로 돌고, 전용 사용자로 돌리려면 tar.gz에서 `sudo ./install.sh --user stpc`(polkit 필요)를 쓰세요.
+
 <br>
 
 ## 자주 묻는 질문
