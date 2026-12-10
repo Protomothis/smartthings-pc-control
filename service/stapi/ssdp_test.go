@@ -168,7 +168,7 @@ func TestSSDPResponseText(t *testing.T) {
 	if want := "http://192.168.1.77:5001/st/v1/description"; h["LOCATION"] != want {
 		t.Errorf("LOCATION = %q, want %q", h["LOCATION"], want)
 	}
-	if !strings.HasPrefix(h["SERVER"], "Windows/") || !strings.Contains(h["SERVER"], "smartthings-pc-control/v1.1.0-test") {
+	if !strings.HasPrefix(h["SERVER"], osVersion()+" ") || !strings.Contains(h["SERVER"], "smartthings-pc-control/v1.1.0-test") {
 		t.Errorf("SERVER = %q", h["SERVER"])
 	}
 	if _, err := time.Parse(http.TimeFormat, h["DATE"]); err != nil {

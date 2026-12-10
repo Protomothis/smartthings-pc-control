@@ -11,8 +11,6 @@ import (
 	"github.com/Protomothis/smartthings-pc-control/internal/logx"
 	"github.com/Protomothis/smartthings-pc-control/service/session"
 	"github.com/Protomothis/smartthings-pc-control/service/status"
-
-	"golang.org/x/sys/windows"
 )
 
 // ---- status (§3.2) ---------------------------------------------------------
@@ -379,7 +377,7 @@ func (s *Server) buildStatus(cfg config.Config, fromCache bool) Status {
 		Power: "on",
 		// Uptime describes the PC, not this process: the driver shows it
 		// next to the power state.
-		UptimeSeconds:     int64(windows.DurationSinceBoot() / time.Second),
+		UptimeSeconds:     int64(sinceBoot() / time.Second),
 		LastShutdownClean: src.LastShutdownClean(),
 		SecretSet:         cfg.Secret != "",
 		Grace:             status.Grace{Enabled: cfg.ShutdownGrace, Seconds: int(cfg.GraceDuration() / time.Second)},
