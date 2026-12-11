@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"sort"
@@ -86,23 +87,7 @@ func Fetch(ctx context.Context, client *http.Client, url string) (*Info, error) 
 // it (Edge driver releases, drafts and all). rel points into list; both
 // are nil when err is set.
 func FetchWithList(ctx context.Context, client *http.Client, url string) (rel *Info, list []Info, err error) {
-	if client == nil {
-		client = http.DefaultClient
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, nil, err
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, nil, fmt.Errorf("GitHub API: HTTP %d", resp.StatusCode)
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+	if err := getJSON(ctx, client, url, &list); err != nil {
 		return nil, nil, err
 	}
 	rel = Newest(list)
@@ -110,6 +95,82 @@ func FetchWithList(ctx context.Context, client *http.Client, url string) (rel *I
 		return nil, nil, ErrNoRelease
 	}
 	return rel, list, nil
+}
+
+// FetchList returns the release list at url as GitHub sent it, unfiltered
+// (see Newest and NewestPre).
+func FetchList(ctx context.Context, client *http.Client, url string) ([]Info, error) {
+	var list []Info
+	if err := getJSON(ctx, client, url, &list); err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+// TagAPI is the GitHub API URL of one release by tag; append the tag.
+const TagAPI = "https://api.github.com/repos/Protomothis/smartthings-pc-control/releases/tags/"
+
+// FetchTag returns the release tagged tag from base (TagAPI in
+// production). A draft, or a tag that is not an app release, is an error.
+func FetchTag(ctx context.Context, client *http.Client, base, tag string) (*Info, error) {
+	if !appTag.MatchString(tag) {
+		return nil, fmt.Errorf("%q is not an app release tag like v1.2.3", tag)
+	}
+	var rel Info
+	if err := getJSON(ctx, client, base+tag, &rel); err != nil {
+		return nil, err
+	}
+	if rel.Draft || rel.TagName != tag {
+		return nil, ErrNoRelease
+	}
+	return &rel, nil
+}
+
+// getJSON GETs url from the GitHub API and decodes the body into v.
+func getJSON(ctx context.Context, client *http.Client, url string, v any) error {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("GitHub API: HTTP %d", resp.StatusCode)
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(v)
+}
+
+// appTag is any app release tag, prereleases included: v1.2.3 or
+// v1.2.3-rc1, never edge-v1.2.3.
+var appTag = regexp.MustCompile(`^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`)
+
+// NewestPre is Newest counting prereleases too (an rc tag, or a release
+// marked prerelease): the highest published app release by version. Drafts
+// and Edge driver releases are still skipped; nil when there is none.
+func NewestPre(list []Info) *Info {
+	var best *Info
+	var bestV Version
+	for i := range list {
+		r := &list[i]
+		if r.Draft || !appTag.MatchString(r.TagName) {
+			continue
+		}
+		v, ok := ParseVersion(r.TagName)
+		if !ok {
+			continue
+		}
+		if best == nil || v.Compare(bestV) > 0 {
+			best, bestV = r, v
+		}
+	}
+	return best
 }
 
 // stableTag is an app release tag with no suffix: v1.2.3, never
