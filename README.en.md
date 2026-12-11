@@ -123,6 +123,8 @@ curl -fsSL https://raw.githubusercontent.com/Protomothis/smartthings-pc-control/
 
 Or take the `.deb` yourself (`wget https://github.com/Protomothis/smartthings-pc-control/releases/latest/download/smartthings-pc-control_linux_amd64.deb && sudo apt install ./smartthings-pc-control_linux_amd64.deb`), or unpack the tar.gz and run `sudo ./install.sh`. Then set a secret with `sudo smartthings-pc-control setup` and connect it as in step 3. Logs: `journalctl -u smartthings-pc-control`. The service runs as root; to use a dedicated user, install the tar.gz with `sudo ./install.sh --user stpc` (needs polkit). To show CPU/GPU usage and power on the device card, run `sudo smartthings-pc-control setup --telemetry on` (off by default).
 
+Update with `sudo smartthings-pc-control update` (checks the signed manifest and SHA-256, installs and restarts; `--check` only looks).
+
 Once a secret is set, open the WebUI on that machine from **SmartThings PC Control** in the app menu or at `http://127.0.0.1:5002` (port + 1).
 
 <br>

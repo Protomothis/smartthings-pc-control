@@ -33,6 +33,7 @@ sudo apt install ./smartthings-pc-control_<version>_<arch>.deb
 sudo apt remove smartthings-pc-control     # apt purge also removes config and state
 
 sudo smartthings-pc-control setup          # secret, WebUI remote access, Telegram
+sudo smartthings-pc-control update         # upgrade, signature-checked (update-linux.json); --check, --pre, --version, --force
 ```
 
 - **Root by default.** Power goes through logind; the unit keeps only
