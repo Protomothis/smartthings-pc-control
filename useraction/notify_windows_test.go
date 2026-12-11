@@ -52,6 +52,11 @@ func TestToastDocumentWithActions(t *testing.T) {
 	if got != want {
 		t.Errorf("toastDocument =\n%s\nwant\n%s", got, want)
 	}
+	// A system action (the update toast's [나중에]) is left to Windows.
+	sys := toastDocument("t", "x", []ToastAction{{Label: "나중에 <곧>", Arguments: "dismiss", ActivationType: "system"}})
+	if !strings.Contains(sys, `<action activationType="system" content="나중에 &lt;곧&gt;" arguments="dismiss"/>`) {
+		t.Errorf("system action: %s", sys)
+	}
 	if toastDocument("t", "x", nil) != toastXML("t", "x") {
 		t.Error("without actions toastDocument must be the PC notification's document")
 	}
