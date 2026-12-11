@@ -20,6 +20,14 @@
 -- power, schedule, Wake-on-LAN and connection only (`SERVER_MAIN`). A device
 -- moves there when its statuses say `platform: "linux"` (`apply_platform`).
 --
+-- #188 (v17): every current name has a `-load` twin with the load card
+-- (component `load`, CPU · GPU · 전력) - `pc-load.vN`, `pc-battery-load.vN`,
+-- `pc-server-load.vN`. The card is there only while the PC has telemetry on
+-- (`apply_load`): a PC with it off (the Linux default) or a client too old to
+-- send it carries no card of dashes. Three axes, one name: `target` composes
+-- server, battery and load, and each `apply_*` changes its own axis and keeps
+-- the other two off the name the device is on.
+--
 -- Everything here is pure except `remember`, `ensure`, `apply_battery`,
 -- `apply_platform`, `remove_child` and `remove_children`, which touch the
 -- device or the driver, and all of them are guarded: a hub that refuses
@@ -31,8 +39,14 @@ local fields = require "device.fields"
 
 local profiles = {}
 
--- The profile generation every current name carries (`pc.v13`, …).
-profiles.VERSION = 13
+-- The profile generation every current name carries (`pc.v17`, …).
+profiles.VERSION = 17
+
+-- The last generation with the `iconStyle` axis (#100, `KNOWN`), and the
+-- published one before the load card: `pc.v13`, `pc-battery.v13` and
+-- #185's `pc-server.v13`.
+profiles.LAST_STYLED = 12
+profiles.PREVIOUS = 13
 
 -- #136: the category of every current profile. The app's own "change icon"
 -- option exists only for a few categories with an icon set (Switch,
@@ -86,8 +100,9 @@ profiles.CATEGORIES = {
 --- `pc.v10`, `pc-tv.v10`, `pc-battery.v10`, `pc-tv-battery.v10`. The
 --- style the bare name stands for is the default of that generation (#136):
 --- `pc.v10` is Others, `pc.v11` SmartMonitor, `pc.v12` on Switch. From
---- v13 there is no style: `name_for(nil, battery)`.
-function profiles.name_for(style, battery, version)
+--- v13 there is no style: `name_for(nil, battery)`. #188: `load` adds the
+--- `-load` suffix (v17 on).
+function profiles.name_for(style, battery, version, load)
   version = version or profiles.VERSION
   local default = profiles.default_style_at(version)
   local name = "pc"
@@ -97,21 +112,59 @@ function profiles.name_for(style, battery, version)
   if battery == true then
     name = name .. "-battery"
   end
+  if load == true then
+    name = name .. "-load"
+  end
   return string.format("%s.v%d", name, version)
 end
 
--- What new devices are created with: no battery. A laptop moves to
--- `pc-battery.v13` once its status says so (#116).
-profiles.PC = profiles.name_for(nil, false)
+-- #188: the current name for three axes: `pc[-server|-battery][-load].vN`.
+local function compose(server, battery, load)
+  local name = "pc"
+  if server == true then
+    name = name .. "-server"
+  elseif battery == true then
+    name = name .. "-battery"
+  end
+  if load == true then
+    name = name .. "-load"
+  end
+  return string.format("%s.v%d", name, profiles.VERSION)
+end
+
+--- #188: THE current profile for the three axes - the one function every
+--- move asks. A server has no battery twin (#185), so `battery` is ignored
+--- for one. Reads the constants below, so a test that stands in other names
+--- for them moves devices there.
+function profiles.target(server, battery, load)
+  load = load == true
+  if server == true then
+    return load and profiles.SERVER_LOAD or profiles.SERVER
+  end
+  if battery == true then
+    return load and profiles.BATTERY_LOAD or profiles.BATTERY
+  end
+  return load and profiles.PC_LOAD or profiles.PC
+end
+
+-- What new devices are created with: no battery, no load card. A laptop
+-- moves to `pc-battery.vN` once its status says so (#116), a PC with
+-- telemetry on to `pc[-battery]-load.vN` (#188).
+profiles.PC = compose(false, false, false)
 
 -- #107: the battery twin of `PC`.
-profiles.BATTERY = profiles.name_for(nil, true)
+profiles.BATTERY = compose(false, true, false)
 
 -- #185: the headless Linux server's profile, generated from the same
 -- template (tools/gen-profiles.js) without the desktop-only lines. It carries
 -- the generation number, so a screen change renames it with the other two.
 -- No battery twin yet; one would be `pc-server-battery.vN`.
-profiles.SERVER = string.format("pc-server.v%d", profiles.VERSION)
+profiles.SERVER = compose(true, false, false)
+
+-- #188: the three with the load card.
+profiles.PC_LOAD = compose(false, false, true)
+profiles.BATTERY_LOAD = compose(false, true, true)
+profiles.SERVER_LOAD = compose(true, false, true)
 
 -- #185: the capabilities of the server profile's main component - the only
 -- component it has. `emit` drops a main record outside this set on a server
@@ -127,27 +180,31 @@ end
 
 -- Every name a device may sit on without being migrated. A set,
 -- `CURRENT[name] == true`.
-profiles.CURRENT = { [profiles.PC] = true, [profiles.BATTERY] = true, [profiles.SERVER] = true }
+profiles.CURRENT = {
+  [profiles.PC] = true, [profiles.BATTERY] = true, [profiles.SERVER] = true,
+  [profiles.PC_LOAD] = true, [profiles.BATTERY_LOAD] = true, [profiles.SERVER_LOAD] = true,
+}
 
 -- Every profile name this driver has ever shipped, oldest first. A name that
 -- is not in here belongs to another driver, or to a version newer than this
 -- one, and is left alone. #107: the ten v1 names (the default and the nine
 -- icon variants of #100), then twenty names per generation up to v12 (every
--- style with and without the battery, #116), then the two current ones (#136).
+-- style with and without the battery, #116), then v13's two (#136) and
+-- #185's server, then the ROLLBACK names, then the six current ones (#188).
 profiles.KNOWN = {}
 for _, style in ipairs(profiles.STYLES) do
   profiles.KNOWN[#profiles.KNOWN + 1] = profiles.name_for(style, false, 1)
 end
-for version = 2, profiles.VERSION - 1 do
+for version = 2, profiles.LAST_STYLED do
   for _, battery in ipairs({ false, true }) do
     for _, style in ipairs(profiles.STYLES) do
       profiles.KNOWN[#profiles.KNOWN + 1] = profiles.name_for(style, battery, version)
     end
   end
 end
-profiles.KNOWN[#profiles.KNOWN + 1] = profiles.PC
-profiles.KNOWN[#profiles.KNOWN + 1] = profiles.BATTERY
-profiles.KNOWN[#profiles.KNOWN + 1] = profiles.SERVER
+profiles.KNOWN[#profiles.KNOWN + 1] = string.format("pc.v%d", profiles.PREVIOUS)
+profiles.KNOWN[#profiles.KNOWN + 1] = string.format("pc-battery.v%d", profiles.PREVIOUS)
+profiles.KNOWN[#profiles.KNOWN + 1] = string.format("pc-server.v%d", profiles.PREVIOUS)
 
 -- edge 1.2.1: the profiles of the edge-v1.3.0 work that only
 -- the Dev channel saw - v14 (two names), v15 (`pc[-monitor][-watch][-battery]`)
@@ -167,6 +224,10 @@ for _, monitor in ipairs({ "", "-monitor" }) do
   end
 end
 for _, name in ipairs(profiles.ROLLBACK) do
+  profiles.KNOWN[#profiles.KNOWN + 1] = name
+end
+for _, name in ipairs({ profiles.PC, profiles.BATTERY, profiles.SERVER,
+    profiles.PC_LOAD, profiles.BATTERY_LOAD, profiles.SERVER_LOAD }) do
   profiles.KNOWN[#profiles.KNOWN + 1] = name
 end
 
@@ -222,7 +283,8 @@ function profiles.known()
 end
 
 --- True when `name` is one of the profiles a device is created on or moved
---- between now - `PC`, its battery twin or `SERVER`.
+--- between now - `PC`, its battery twin or `SERVER`, each with or without
+--- the load card (#188).
 function profiles.is_current(name)
   if type(name) ~= "string" or name == "" then
     return false
@@ -230,12 +292,10 @@ function profiles.is_current(name)
   return name == profiles.PC or profiles.CURRENT[name] == true
 end
 
---- #116: the current profile with or without the battery component.
-function profiles.for_battery(battery)
-  if battery == true then
-    return profiles.BATTERY
-  end
-  return profiles.PC
+--- #116: the current desktop profile with or without the battery component;
+--- #188: and with or without the load card.
+function profiles.for_battery(battery, load)
+  return profiles.target(false, battery == true, load == true)
 end
 
 --- #185: true for a server profile name (`pc-server.vN`, and the
@@ -251,18 +311,24 @@ function profiles.battery_of(name)
   if not profiles.is_current(name) or profiles.is_server(name) then
     return nil
   end
-  return name:match("%-battery%.v%d+$") ~= nil
+  return name:match("%-battery[%-%.]") ~= nil
+end
+
+--- #188: true when a current profile name carries the load card, false when
+--- it does not, nil for a name that is not current.
+function profiles.load_of(name)
+  if not profiles.is_current(name) then
+    return nil
+  end
+  return name:match("%-load%.v%d+$") ~= nil
 end
 
 --- #185: the current profile for `platform` (`features.platform`): `SERVER`
 --- for a headless "linux", else - Windows, or a Linux `desktop` (one that has
 --- shown desktop features, `apply_platform`) - the desktop one with or without
 --- the battery.
-function profiles.for_platform(platform, battery, desktop)
-  if platform == "linux" and not desktop then
-    return profiles.SERVER
-  end
-  return profiles.for_battery(battery)
+function profiles.for_platform(platform, battery, desktop, load)
+  return profiles.target(platform == "linux" and not desktop, battery, load)
 end
 
 --- #185: may a record of capability `cap` go to main on a device on profile
@@ -291,7 +357,10 @@ end
 --   profile whatever the caller passes: the device got there on two statuses
 --   that agreed (#116), which is better evidence than a field a single odd
 --   status may not have written.
-function profiles.migration_for(device_profile_name, battery)
+-- @param load #188: whether the target carries the load card - what the
+--   statuses last settled on (`has_load`). No older name had the card, so a
+--   v13 device lands without it and its first statuses move it on.
+function profiles.migration_for(device_profile_name, battery, load)
   if type(device_profile_name) ~= "string" or device_profile_name == "" then
     return nil
   end
@@ -302,11 +371,11 @@ function profiles.migration_for(device_profile_name, battery)
     if device_profile_name == known then
       -- #185: an older server name stays a server.
       if profiles.is_server(device_profile_name) then
-        return profiles.SERVER
+        return profiles.target(true, false, load == true)
       end
       local on_battery = battery == true
         or device_profile_name:match("%-battery%.v%d+$") ~= nil
-      return profiles.for_battery(on_battery)
+      return profiles.for_battery(on_battery, load == true)
     end
   end
   return nil
@@ -444,7 +513,7 @@ function profiles.ensure(device)
   -- `fields.HAS_BATTERY`, which a v1 device never wrote), so it lands on the plain
   -- one and the first statuses move a laptop on (`apply_battery`). A v2 device
   -- keeps its battery half (`migration_for`).
-  local target = profiles.migration_for(name, profiles.has_battery(device))
+  local target = profiles.migration_for(name, profiles.has_battery(device), profiles.has_load(device))
   if not target then
     -- Nothing to do, but keep the field in step with reality when the device
     -- is already on a current profile.
@@ -529,7 +598,7 @@ function profiles.apply_battery(device, present)
   if votes.count < profiles.BATTERY_VOTES then
     return nil
   end
-  local target = profiles.for_battery(present)
+  local target = profiles.for_battery(present, profiles.load_of(name))
   if refused[key] == target then
     return nil
   end
@@ -614,7 +683,8 @@ function profiles.apply_platform(device, platform, desktop)
   if votes.count < profiles.PLATFORM_VOTES then
     return nil
   end
-  local target = profiles.for_platform(platform, profiles.has_battery(device), desktop)
+  local target = profiles.for_platform(platform, profiles.has_battery(device), desktop,
+    profiles.load_of(name))
   if refused[key] == target then
     return nil
   end
@@ -634,6 +704,86 @@ function profiles.apply_platform(device, platform, desktop)
   profiles.remember(device, target)
   logger().info(string.format("switched %s from %s to %s (platform %s)",
     tostring(device.id), name, target, tostring(platform)))
+  return target
+end
+
+-- #188: consecutive statuses that disagreed with the device's profile about
+-- the load card, per device: `{ load = bool, count = n }`.
+local load_votes = {}
+
+-- #188: as `PLATFORM_VOTES`: a client switching telemetry on or off costs
+-- one move each way, and one odd body none.
+profiles.LOAD_VOTES = 2
+
+--- #188: whether the last settled statuses had telemetry on (the persisted
+--- `fields.HAS_LOAD`), false when none has.
+function profiles.has_load(device)
+  return fields.get(device, fields.HAS_LOAD) == true
+end
+
+local function remember_load(device, on)
+  if profiles.has_load(device) ~= on then
+    fields.set(device, fields.HAS_LOAD, on)
+  end
+end
+
+--- #188: move `device` between a current profile and its `-load` twin when
+--- the status's telemetry (`features.telemetry_on`) disagrees with the one it
+--- is on. Server and battery stay what the name says (`target`).
+--
+-- Returns the new profile name, or nil when nothing was done. The caller
+-- asks only with a status from a PC that is on (`poll.follow_battery`): a PC
+-- that is off or unreachable keeps its card, with dashes. As in
+-- `apply_battery`: `LOAD_VOTES` statuses in a row, a device not on a
+-- current profile is left to `ensure`, a refused target is not asked for
+-- again in this run.
+function profiles.apply_load(device, on)
+  if type(device) ~= "table" then
+    return nil
+  end
+  on = on == true
+  local key = attempt_key(device)
+  local name = profiles.current_name(device)
+  local has = profiles.load_of(name)
+  if has == nil then
+    load_votes[key] = nil
+    return nil
+  end
+  if has == on then
+    load_votes[key] = nil
+    remember_load(device, on)
+    return nil
+  end
+  local votes = load_votes[key]
+  if votes and votes.load == on then
+    votes.count = votes.count + 1
+  else
+    votes = { load = on, count = 1 }
+    load_votes[key] = votes
+  end
+  if votes.count < profiles.LOAD_VOTES then
+    return nil
+  end
+  local target = profiles.target(profiles.is_server(name), profiles.battery_of(name), on)
+  if refused[key] == target then
+    return nil
+  end
+  local ok, err = pcall(function()
+    return device:try_update_metadata({ profile = target })
+  end)
+  if not ok then
+    refused[key] = target
+    logger().warn(string.format("could not switch %s to %s: %s",
+      tostring(device.id), target, tostring(err)))
+    return nil
+  end
+  load_votes[key] = nil
+  switched[key] = target
+  refused[key] = nil
+  profiles.remember(device, target)
+  remember_load(device, on)
+  logger().info(string.format("switched %s from %s to %s (telemetry %s)",
+    tostring(device.id), name, target, on and "on" or "off"))
   return target
 end
 
@@ -693,6 +843,7 @@ function profiles.reset()
   refused = {}
   battery_votes = {}
   platform_votes = {}
+  load_votes = {}
 end
 
 return profiles

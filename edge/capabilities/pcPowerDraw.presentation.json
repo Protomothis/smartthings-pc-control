@@ -1,0 +1,21 @@
+{
+  "id": "numbersystem53811.pcpowerdraw",
+  "version": 1,
+  "dashboard": {
+    "states": [],
+    "actions": []
+  },
+  "detailView": [
+    {
+      "label": "{{i18n.attributes.draw.label}}",
+      "displayType": "state",
+      "state": {
+        "label": "{{draw.value}}"
+      }
+    }
+  ],
+  "automation": {
+    "conditions": [],
+    "actions": []
+  }
+}

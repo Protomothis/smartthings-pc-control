@@ -22,7 +22,8 @@
 --                      is not sent at all, because the platform counts dropped
 --                      events against the device's budget too; on a restart a
 --                      row whose value equals the hub's state cache counts as
---                      sent (`seeding`)
+--                      sent (`seeding`); a `DAMPED` row (#188, the load
+--                      card) only once its value moved by a step
 
 local caps = require "caps"
 local clock = require "device.clock"
@@ -485,6 +486,16 @@ end
 -- the funnel
 --------------------------------------------------------------------------------
 
+-- #188: rows whose ordinary (unforced) update waits until the value moved
+-- far enough - row key -> `fn(last_sent, new)`, true to send. The load card
+-- jitters by a point every poll; sending each would cost three events a poll.
+-- A forced emit (answer, paint, rotate) carries the latest value regardless.
+emit.DAMPED = {}
+for _, row in ipairs(features.LOAD_ROWS) do
+  emit.DAMPED[emit.row_key({ cap = row.cap, attr = row.attr, component = features.LOAD_COMPONENT })] =
+    features.load_moved
+end
+
 --- Send `records` on `device` for `opts.reason` (the table at the top).
 -- `opts.answer`: row keys forced within a "poll" (a command's answer poll).
 -- A record's own `force = true` forces that record whatever the reason.
@@ -517,9 +528,14 @@ function emit.rows(device, records, opts)
           sent[key] = last
         end
       end
+      local damp = emit.DAMPED[key]
+      local settled = not forced and last ~= nil and last.sig ~= sig and damp ~= nil
+        and not damp(last.value, e.value)
       if queue and not forced and not last then
         -- This row's batch has not gone yet: it carries the latest value.
         enqueue(queue, key, e)
+      elseif settled then
+        -- #188: moved less than a step - the row keeps what it shows.
       elseif forced or not last or last.sig ~= sig then
         if queue then
           queue.rows[key] = nil

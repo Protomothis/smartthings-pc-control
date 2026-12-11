@@ -1,0 +1,10 @@
+{
+  "tag": "ko",
+  "label": "소비 전력",
+  "attributes": {
+    "draw": {
+      "label": "전력"
+    }
+  },
+  "commands": {}
+}

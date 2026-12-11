@@ -1,0 +1,10 @@
+{
+  "tag": "en",
+  "label": "Power draw",
+  "attributes": {
+    "draw": {
+      "label": "Power"
+    }
+  },
+  "commands": {}
+}

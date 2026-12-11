@@ -930,7 +930,7 @@ local function migrate(pc, minutes, landing)
   local d = clocked(Driver("budget", {}), pc)
   local start = pc.now
   init_driver.lifecycle_handlers.init(d, device)
-  h.assert_equal(device:get_field(fields.PROFILE_NAME), "pc.v13")
+  h.assert_equal(device:get_field(fields.PROFILE_NAME), "pc.v17")
   if landing then
     run_until(d, pc, start + landing)
     init_driver.lifecycle_handlers.infoChanged(d, device, "infoChanged",
@@ -1103,7 +1103,7 @@ function T.test_a_preference_change_that_moves_no_profile_does_not_repaint()
   -- change says whether its profile moved.
   with_pc(function()
     local device = new_device()
-    device.profile = { id = "profile-1", name = "pc.v13", components = h.components_for("pc.v13") }
+    device.profile = { id = "profile-1", name = "pc.v17", components = h.components_for("pc.v17") }
     local d = Driver("budget", {})
     poll.once(d, device)
     local mark = #device.emitted

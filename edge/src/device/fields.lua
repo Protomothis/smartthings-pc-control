@@ -48,6 +48,8 @@ fields.PROFILE_NAME = "profile_name"
 fields.HAS_BATTERY = "has_battery"
 -- #185: a Linux client that has listed desktop features (profiles.apply_platform).
 fields.LINUX_DESKTOP = "linux_desktop"
+-- #188: whether the last settled statuses had telemetry on (profiles.apply_load).
+fields.HAS_LOAD = "has_load"
 -- The row generation the device was last painted for (poll.ROWS_VERSION).
 fields.ROWS_PAINTED = "rows_painted"
 
@@ -100,6 +102,7 @@ fields.PERSISTED = {
   [fields.PROFILE_NAME] = true,
   [fields.HAS_BATTERY] = true,
   [fields.LINUX_DESKTOP] = true,
+  [fields.HAS_LOAD] = true,
   [fields.ROWS_PAINTED] = true,
   [fields.LAST_ACTION] = true,
   [fields.PLAN_COMMAND] = true,

@@ -1,8 +1,9 @@
 # The ONE hand-written device profile (design doc §6.6, media-notify.md §14).
 #
-# tools/gen-profiles.js turns this file into the three current profiles in
+# tools/gen-profiles.js turns this file into the six current profiles in
 # profiles/: without and with the battery component (#116), and the headless
-# Linux server's (#185), all in the Switch category (#136 - the user picks
+# Linux server's (#185), each without and with the load card (#188), all in
+# the Switch category (#136 - the user picks
 # the icon in the app; the `iconStyle` preference of #100 and its variants
 # are gone). Edit this file, run
 #
@@ -12,7 +13,8 @@
 # while a file in profiles/ differs from what this template makes. The
 # placeholders are filled per profile:
 #
-#   __NAME__       the profile name - pc.v13, pc-battery.v13, pc-server.v13
+#   __NAME__       the profile name - pc.v17, pc-battery.v17, pc-server.v17,
+#                  pc-load.v17, pc-battery-load.v17, pc-server-load.v17
 #   __CATEGORY__   the main component's category (profiles.CATEGORY)
 #   @battery-begin … @battery-end
 #                  kept only in the -battery profiles; the marker lines go
@@ -21,6 +23,9 @@
 #                  Linux server cannot do (session, media, presets, message,
 #                  watch list, keep-awake, lock and screen). The main
 #                  capabilities left must match profiles.SERVER_MAIN.
+#   @load-begin … @load-end
+#                  #188: kept only in the -load profiles - the load card a
+#                  PC with telemetry off must not carry (profiles.apply_load).
 #   @media-begin … @media-end, @media-component
 #                  #118: the media group. By default it stays where it is, in
 #                  main, and the three marker lines go. With
@@ -111,6 +116,21 @@ components:
     categories:
       - name: __CATEGORY__
 # @media-component
+# @load-begin
+  # #188: the load card - CPU · GPU · 전력, one state row per capability and
+  # exactly three, so the main screen's preview of the card (its first three
+  # state rows side by side, platform notes "화면 배치") shows all of them.
+  # Outside @desktop: a server wants it most.
+  - id: load
+    label: 사용률
+    capabilities:
+      - id: numbersystem53811.pccpuload
+        version: 1
+      - id: numbersystem53811.pcgpuload
+        version: 1
+      - id: numbersystem53811.pcpowerdraw
+        version: 1
+# @load-end
 # @desktop-begin
   # #123: the watch card - what runs on the PC (the opt-in watch list): a
   # summary row ("Steam 실행 중 · 외 1개"), the names row ("1 Steam · 3 OBS")

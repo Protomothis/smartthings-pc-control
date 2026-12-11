@@ -203,11 +203,15 @@ end
 
 --- #107: the component table of a profile, keyed by id like
 --- `device.profile.components` on the hub: `main` always, `awake` on every v2
---- profile, `battery` on the `-battery` ones.
+--- profile, `battery` on the `-battery` ones, `load` on the `-load` ones.
 function h.components_for(profile_name)
   local components = { main = { id = "main" }, awake = { id = "awake" } }
-  if type(profile_name) == "string" and profile_name:find("%-battery%.v%d+$") then
+  if type(profile_name) == "string" and profile_name:find("%-battery[%-%.]") then
     components.battery = { id = "battery" }
+  end
+  -- #188: the load card, on the `-load` twins (server ones included).
+  if type(profile_name) == "string" and profile_name:find("%-load%.v%d+$") then
+    components.load = { id = "load" }
   end
   -- #185: the server profile is main alone (and its battery, once it has one).
   if type(profile_name) == "string" and profile_name:find("^pc%-server[%-%.]") then
