@@ -6,6 +6,8 @@
   "ui.sharing.user.hint": "로그인한 Windows 계정 이름도 보내요",
   "ui.sharing.nowplaying.hint": "제목·아티스트·앱을 보내요. 끄면 재생 여부만",
   "ui.sharing.activity.hint": "목록에 넣은 프로그램이 실행 중인지만 보내요",
+  "ui.sharing.telemetry": "사용률 공유 (CPU·GPU·전력)",
+  "ui.sharing.telemetry.hint": "PC 장치 카드에 CPU·GPU 사용률과 전력을 보여요",
   "ui.sharing.watch.priority": "번호가 작을수록 우선해요. 루틴에서는 PC 장치의 '감시 1~5'로 골라요",
   "ui.sharing.watch.hint": "파일 이름만(경로 없이). 빼면 그 칸을 쓰던 루틴은 안 맞아요",
   "ui.sharing.watch.full": "다섯 칸을 모두 썼어요. 하나를 빼야 더 넣을 수 있어요",

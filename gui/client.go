@@ -35,6 +35,9 @@ type Config struct {
 	Activity ActivityConfig `json:"activity"`
 	// Media is the "media" object (#104): volume and media-key commands.
 	Media MediaConfig `json:"media"`
+	// Telemetry is the "telemetry" object (#188): CPU/GPU usage and power
+	// in the status, the sharing tab's switch.
+	Telemetry TelemetryConfig `json:"telemetry"`
 	// NotifyPC is the "notify_pc" object (#106); Presets the "presets"
 	// list (#109): the settings tab's 미디어·알림 section (notify_section.go)
 	// and the presets tab (presets_tab.go) edit them.
@@ -52,6 +55,11 @@ type Config struct {
 
 // NotifyPCConfig mirrors service.NotifyPCConfig.
 type NotifyPCConfig struct {
+	Enabled bool `json:"enabled"`
+}
+
+// TelemetryConfig mirrors config.TelemetryConfig (#188).
+type TelemetryConfig struct {
 	Enabled bool `json:"enabled"`
 }
 

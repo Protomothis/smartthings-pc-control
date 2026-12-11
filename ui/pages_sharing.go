@@ -2,8 +2,11 @@ package ui
 
 // 공유: what this PC may tell SmartThings (and Telegram) about the people
 // using it (#128) — the session's lock and idle state and who is signed in,
-// what is playing (#117) and which watched programs run (#110, #123). All
-// of it is opt-in. The model is gui.ShareForm (gui/export_sharing.go).
+// what is playing (#117) and which watched programs run (#110, #123), and
+// the machine's CPU/GPU usage and power (#188). All but the last are
+// opt-in; telemetry is on by default because it says nothing about people,
+// and so it is not counted in the hero's "N가지". The model is
+// gui.ShareForm (gui/export_sharing.go).
 //
 // The watch list: up to five entries, each in a numbered slot (the
 // priority, and the routine condition "감시 N" on the PC device). A row's
@@ -32,6 +35,7 @@ import (
 func init() {
 	iconData["apps"] = icons.NavigationApps
 	iconData["person"] = icons.SocialPerson
+	iconData["memory"] = icons.HardwareMemory
 }
 
 // pickerShown caps the picker's rows; the search narrows the rest.
@@ -45,7 +49,7 @@ type sharePage struct {
 	// of body; fill, dirty and apply work on it only.
 	form gui.ShareForm
 
-	session, user, nowPlaying, activity widget.Bool
+	session, user, nowPlaying, activity, telemetry widget.Bool
 
 	// watch is the edited list in slot order; the editors hold its texts
 	// (read back each frame) and are re-synced when rows move.
@@ -93,6 +97,7 @@ func (p *sharePage) fill(_ *UI, cfg gui.Config) {
 	p.session.Value = p.form.ExposeSession
 	p.user.Value = p.form.ExposeSessionUser
 	p.nowPlaying.Value = p.form.NowPlaying
+	p.telemetry.Value = p.form.Telemetry
 	p.activity.Value = p.form.Activity.Enabled
 	p.watch = gui.SortActivity(p.form.Activity.Watch)
 	p.slotOpen = -1
@@ -137,6 +142,7 @@ func (p *sharePage) read() {
 	p.form.ExposeSession = p.session.Value
 	p.form.ExposeSessionUser = p.user.Value
 	p.form.NowPlaying = p.nowPlaying.Value
+	p.form.Telemetry = p.telemetry.Value
 	p.form.Activity = gui.ActivityConfig{Enabled: p.activity.Value, Watch: slices.Clone(p.watch)}
 }
 
@@ -161,6 +167,7 @@ func (p *sharePage) update(gtx C, u *UI, locked bool) {
 		p.user.Value = !p.user.Value // greyed while session info is off
 	}
 	p.nowPlaying.Update(gtx)
+	p.telemetry.Update(gtx)
 	p.activity.Update(gtx)
 	if p.webui.Clicked(gtx) {
 		u.open(pageService)
@@ -298,6 +305,9 @@ func (p *sharePage) body(gtx C, u *UI, s snapshot) D {
 		}),
 		section(th, u.t("share.media"), func(gtx C) D {
 			return toggleRowIcon(gtx, th, &p.nowPlaying, "music", toneAccent, u.t("settings.nowplaying"), u.t("ui.sharing.nowplaying.hint"))
+		}),
+		section(th, u.t("share.telemetry"), func(gtx C) D {
+			return toggleRowIcon(gtx, th, &p.telemetry, "memory", toneAccent, u.t("ui.sharing.telemetry"), u.t("ui.sharing.telemetry.hint"))
 		}),
 		section(th, u.t("share.activity"), func(gtx C) D {
 			return toggleRowIcon(gtx, th, &p.activity, "apps", toneAccent, u.t("activity.toggle"), u.t("ui.sharing.activity.hint"))
