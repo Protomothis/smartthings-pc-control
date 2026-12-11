@@ -84,6 +84,15 @@ func (s *Server) Handler(port int, remote bool) http.Handler {
 	return hostGuard(s.Routes(remote), port, remote)
 }
 
+// LoopbackHandler is the WebUI for a client that serves the pages on
+// loopback only, with no desktop app in front of them (the Linux client,
+// #185): the pages are on, behind the secret login, and the Host check
+// stays the loopback one (127.0.0.1, localhost, ::1 on port), as for
+// Handler(port, false). Handler itself is unchanged.
+func (s *Server) LoopbackHandler(port int) http.Handler {
+	return hostGuard(s.Routes(true), port, false)
+}
+
 // SetSessionToken replaces the browser login's session token and returns
 // the one before (tests).
 func (s *Server) SetSessionToken(token string) (prev string) {
