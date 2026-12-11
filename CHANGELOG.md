@@ -8,7 +8,7 @@ Windows 서비스·트레이 앱의 변경 이력입니다. SmartThings Edge 드
 
 - Linux 서버용 헤드리스 클라이언트(베타): 전원 · 유예 · 예약 · WoL · 상태 · 텔레그램 · WebUI(127.0.0.1 · 앱 메뉴), 데스크톱 세션이 있으면 잠금 · 잠들지 않기, 한 줄 설치 · tar.gz · .deb(amd64 · arm64) (#185, #187)
 - SmartThings 사용률 카드(CPU · GPU · 전력): 공유 탭에서 끌 수 있고, Linux는 `setup --telemetry on`으로 켭니다 (#188)
-- Linux 클라이언트 `sudo smartthings-pc-control update`: 서명을 확인하고 새 버전을 설치합니다 (#185)
+- Linux 클라이언트 `sudo smartthings-pc-control update`: 서명을 확인하고 새 버전을 설치합니다. 새 버전이 있으면 SSH 로그인 화면에도 알립니다 (#185)
 
 ## [v1.2.8] - 2026-12-09
 

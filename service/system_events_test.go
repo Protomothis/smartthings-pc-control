@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -138,6 +139,8 @@ func TestUpdateCheckerNotifiesOncePerTag(t *testing.T) {
 	events := captureNotifications(t)
 	c := newUpdateChecker(path, "v0.3.4")
 	c.URL = srv.URL
+	var results []string
+	c.Result = func(latest string, newer bool) { results = append(results, fmt.Sprintf("%s %v", latest, newer)) }
 
 	if !c.Check(context.Background()) {
 		t.Fatalf("first check with a newer tag did not emit")
@@ -184,6 +187,10 @@ func TestUpdateCheckerNotifiesOncePerTag(t *testing.T) {
 	expectNoNotification(t, events)
 	if st := loadState(path); st.LastNotifiedTag != "v0.4.1" {
 		t.Errorf("last_notified_tag after older tags = %q", st.LastNotifiedTag)
+	}
+	// Result hears every lookup, newer or not (Linux login notice, #185).
+	if want := `["v0.4.0 true" "v0.4.0 true" "v0.4.1 true" "v0.4.1 true" "v0.3.4 false" "v0.3.0 false"]`; fmt.Sprintf("%q", results) != want {
+		t.Errorf("results = %q, want %s", results, want)
 	}
 }
 

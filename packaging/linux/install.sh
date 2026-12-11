@@ -13,7 +13,8 @@
 # Safe to run again: an upgrade replaces the binary, unit, drop-in and polkit
 # rule, keeps the config and state, and restarts the service. It also puts
 # an app-menu entry (SmartThings PC Control: opens the local WebUI) and its
-# icon under /usr/local/share.
+# icon under /usr/local/share, and the SSH login notice of a new release in
+# /etc/update-motd.d where that folder exists.
 set -eu
 
 NAME=smartthings-pc-control
@@ -31,6 +32,10 @@ APPS_DIR=/usr/local/share/applications
 DESKTOP=$APPS_DIR/$NAME.desktop
 ICON_DIR=/usr/local/share/icons/hicolor
 ICONS="scalable/apps/$NAME.svg 48x48/apps/$NAME.png 128x128/apps/$NAME.png 256x256/apps/$NAME.png"
+# SSH login notice of a new release (update-motd: Debian, Ubuntu); skipped
+# where the folder does not exist.
+MOTD_DIR=/etc/update-motd.d
+MOTD=$MOTD_DIR/90-$NAME
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
@@ -155,6 +160,10 @@ if command -v update-desktop-database >/dev/null 2>&1; then
 fi
 if [ -f "$ICON_DIR/icon-theme.cache" ] && command -v gtk-update-icon-cache >/dev/null 2>&1; then
 	gtk-update-icon-cache -q -t "$ICON_DIR" || true
+fi
+if [ -d "$MOTD_DIR" ] && [ -f "$HERE/motd/90-$NAME" ]; then
+	install -m 0755 -o root -g root "$HERE/motd/90-$NAME" "$MOTD.new"
+	mv -f "$MOTD.new" "$MOTD"
 fi
 
 if [ "$want" = root ]; then

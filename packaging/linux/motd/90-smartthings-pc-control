@@ -1,0 +1,31 @@
+#!/bin/sh
+# SSH login banner (update-motd.d): a new SmartThings PC Control release.
+#
+# The service's daily release check writes the file below while a newer
+# release is out and removes it otherwise; "smartthings-pc-control update"
+# removes it after installing. This script only reads it: no network, no
+# slow commands, and it always exits 0. STPC_UPDATE_FILE and STPC_BIN
+# override the paths (tests).
+
+file=${STPC_UPDATE_FILE:-/var/lib/smartthings-pc-control/update-available}
+bin=${STPC_BIN:-}
+
+[ -r "$file" ] || exit 0
+# Removed but not purged (apt remove keeps this conffile and the state):
+# nothing to update.
+if [ -z "$bin" ]; then
+	for b in /usr/bin/smartthings-pc-control /usr/local/bin/smartthings-pc-control; do
+		[ -x "$b" ] && bin=$b && break
+	done
+fi
+[ -n "$bin" ] && [ -f "$bin" ] || exit 0
+
+# Only version-like values (v1.3.1, v1.3.0-rc2); anything else is ignored.
+latest=$(sed -n 's/^latest=\([A-Za-z0-9.+~-]\{1,40\}\)$/\1/p' "$file" 2>/dev/null | head -n 1)
+current=$(sed -n 's/^current=\([A-Za-z0-9.+~-]\{1,40\}\)$/\1/p' "$file" 2>/dev/null | head -n 1)
+
+# The service writes the file only while latest is newer than current.
+if [ -n "$latest" ] && [ -n "$current" ] && [ "$latest" != "$current" ]; then
+	printf '\n SmartThings PC Control: 새 버전 %s (지금 %s)\n   업데이트: sudo smartthings-pc-control update\n' "$latest" "$current"
+fi
+exit 0

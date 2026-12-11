@@ -20,6 +20,7 @@ APPS_DIR=/usr/local/share/applications
 DESKTOP=$APPS_DIR/$NAME.desktop
 ICON_DIR=/usr/local/share/icons/hicolor
 ICONS="scalable/apps/$NAME.svg 48x48/apps/$NAME.png 128x128/apps/$NAME.png 256x256/apps/$NAME.png"
+MOTD=/etc/update-motd.d/90-$NAME
 GECOS="SmartThings PC Control"
 
 die() {
@@ -56,7 +57,7 @@ if [ -f "$UNIT" ] && command -v systemctl >/dev/null 2>&1; then
 fi
 rm -f "$UNIT" "$DROPIN" "$RULES" "$BIN" "$BIN.new"
 rmdir "$DROPIN_DIR" 2>/dev/null || true
-rm -f "$DESKTOP" "$DESKTOP.new"
+rm -f "$DESKTOP" "$DESKTOP.new" "$MOTD" "$MOTD.new"
 for icon in $ICONS; do
 	rm -f "$ICON_DIR/$icon"
 done

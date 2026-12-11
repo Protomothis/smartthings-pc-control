@@ -12,9 +12,11 @@
 # /usr/lib/systemd/system (ExecStart= rewritten to /usr/bin), docs and the
 # polkit rule (unused: the package runs the service as root) in
 # /usr/share/doc/smartthings-pc-control, the app-menu entry in
-# /usr/share/applications with its icon in /usr/share/icons/hicolor. No
-# conffiles: the only file in /etc is config.json, which
-# "smartthings-pc-control setup" writes.
+# /usr/share/applications with its icon in /usr/share/icons/hicolor, and
+# the SSH login update notice in /etc/update-motd.d. That script is the one
+# conffile (dpkg keeps it on remove, deletes it on purge; it prints nothing
+# once the binary is gone). config.json is not packaged:
+# "smartthings-pc-control setup" writes it.
 set -eu
 
 NAME=smartthings-pc-control
@@ -75,6 +77,13 @@ sed "s|^Exec=[^ ]*|Exec=/usr/bin/$NAME|" "$HERE/$NAME.desktop" \
 	>"$root/usr/share/applications/$NAME.desktop"
 chmod 0644 "$root/usr/share/applications/$NAME.desktop"
 sh "$HERE/stage-icons.sh" "$REPO" "$root/usr/share/icons/hicolor"
+
+# SSH login update notice, run by update-motd (pam_motd) where installed.
+mkdir -p "$root/etc/update-motd.d"
+cp "$HERE/motd/90-$NAME" "$root/etc/update-motd.d/90-$NAME"
+chmod 0755 "$root/etc/update-motd.d/90-$NAME"
+echo "/etc/update-motd.d/90-$NAME" >"$root/DEBIAN/conffiles"
+chmod 0644 "$root/DEBIAN/conffiles"
 
 for s in postinst prerm postrm; do
 	cp "$HERE/debian/$s" "$root/DEBIAN/$s"
