@@ -1,0 +1,24 @@
+{
+  "id": "numbersystem53811.pcgpuload",
+  "version": 1,
+  "status": "proposed",
+  "name": "pcGpuLoad",
+  "ephemeral": false,
+  "attributes": {
+    "usage": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "maxLength": 16
+          }
+        },
+        "additionalProperties": false,
+        "required": ["value"]
+      },
+      "enumCommands": []
+    }
+  },
+  "commands": {}
+}

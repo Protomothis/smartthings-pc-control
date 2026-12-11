@@ -142,6 +142,11 @@ function rows.offline_rows(device, s)
     track.value = { title = text }
     records[#records + 1] = track
   end
+  -- #188: a PC that is not there has no load to show. The card stays (the
+  -- profile never moves while the PC is away, poll.follow_battery).
+  for _, e in ipairs(features.load_records({})) do
+    records[#records + 1] = e
+  end
   return records
 end
 

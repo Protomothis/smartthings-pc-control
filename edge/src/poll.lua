@@ -125,11 +125,21 @@ function poll.repaint_soon(driver, device, opts)
   fields.set(device, fields.REPAINT_LATE_TIMERS, timers)
 end
 
+--- #188: true while the runtime state says the PC is on and its app answers.
+--- The load card never moves otherwise - a PC that is off, asleep, leaving
+--- or unreachable keeps the card it had (with dashes, `rows.offline_rows`).
+function poll.pc_present(device)
+  local s = fields.state(device)
+  return s.power_state == state.ON and s.app_down ~= true
+end
+
 --- Follow the status onto the profile it calls for: #185 `status.platform`
 --- and its desktop features onto the server profile and back
 --- (`profiles.apply_platform`), then
 --- `status.battery.present` onto the plain or the `-battery` profile
---- (`profiles.apply_battery`). A switch is repainted one second later, so the
+--- (`profiles.apply_battery`), then #188 its telemetry onto the `-load` twin
+--- or off it (`profiles.apply_load`) - one move per status, the next axis
+--- on a later one. A switch is repainted one second later, so the
 --- poll or push that got here finishes first. Returns the new profile name.
 function poll.follow_battery(driver, device, status)
   local why = "platform-profile"
@@ -139,6 +149,10 @@ function poll.follow_battery(driver, device, status)
   if not moved then
     why = "battery-profile"
     moved = profiles.apply_battery(device, features.battery_present(status))
+  end
+  if not moved and type(status) == "table" and poll.pc_present(device) then
+    why = "load-profile"
+    moved = profiles.apply_load(device, features.telemetry_on(status))
   end
   if moved and driver then
     pcall(function()

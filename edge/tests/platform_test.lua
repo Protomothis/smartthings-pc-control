@@ -47,19 +47,19 @@ function T.test_the_platform_a_body_names_and_windows_without_one()
   }) do
     h.assert_equal(features.platform(case[1]), case[2], tostring(case[1] and case[1].platform))
   end
-  h.assert_equal(profiles.for_platform("linux"), "pc-server.v13")
-  h.assert_equal(profiles.for_platform("windows", true), "pc-battery.v13")
-  h.assert_equal(profiles.for_platform(features.platform(nil)), "pc.v13")
+  h.assert_equal(profiles.for_platform("linux"), "pc-server.v17")
+  h.assert_equal(profiles.for_platform("windows", true), "pc-battery.v17")
+  h.assert_equal(profiles.for_platform(features.platform(nil)), "pc.v17")
 end
 
 function T.test_two_linux_statuses_move_a_desktop_profile_to_the_server_one()
-  for _, name in ipairs({ "pc.v13", "pc-battery.v13" }) do
+  for _, name in ipairs({ "pc.v17", "pc-battery.v17" }) do
     profiles.reset()
     local device = device_on(name)
     h.assert_nil(profiles.apply_platform(device, "linux"), name .. ": one status is not enough")
-    h.assert_equal(profiles.apply_platform(device, "linux"), "pc-server.v13", name)
-    h.assert_deep_equal(device.metadata_updates, { { profile = "pc-server.v13" } }, name)
-    h.assert_equal(device:get_field(fields.PROFILE_NAME), "pc-server.v13", name .. " remembered")
+    h.assert_equal(profiles.apply_platform(device, "linux"), "pc-server.v17", name)
+    h.assert_deep_equal(device.metadata_updates, { { profile = "pc-server.v17" } }, name)
+    h.assert_equal(device:get_field(fields.PROFILE_NAME), "pc-server.v17", name .. " remembered")
     -- Settled: more of the same asks for nothing.
     h.assert_nil(profiles.apply_platform(device, "linux"))
     h.assert_equal(#device.metadata_updates, 1)
@@ -68,7 +68,7 @@ end
 
 function T.test_a_windows_device_is_never_moved()
   -- A Windows service, and one too old to send `platform` at all.
-  for _, name in ipairs({ "pc.v13", "pc-battery.v13" }) do
+  for _, name in ipairs({ "pc.v17", "pc-battery.v17" }) do
     for _, platform in ipairs({ "windows", features.platform({}) }) do
       profiles.reset()
       local device = device_on(name)
@@ -82,7 +82,7 @@ end
 
 function T.test_a_flapping_platform_moves_nothing_and_a_server_stays_put()
   profiles.reset()
-  local device = device_on("pc.v13", "flapping")
+  local device = device_on("pc.v17", "flapping")
   for _, platform in ipairs({ "linux", "windows", "linux", "windows", "linux" }) do
     h.assert_nil(profiles.apply_platform(device, platform))
   end
@@ -91,7 +91,7 @@ function T.test_a_flapping_platform_moves_nothing_and_a_server_stays_put()
   -- On the server profile: a battery reading moves nothing (no battery twin),
   -- and neither does a lone status that says otherwise between linux ones.
   profiles.reset()
-  local server = device_on("pc-server.v13", "server")
+  local server = device_on("pc-server.v17", "server")
   for _ = 1, 3 do
     h.assert_nil(profiles.apply_battery(server, true))
   end
@@ -112,7 +112,7 @@ function T.test_an_old_or_rolled_back_profile_is_left_to_ensure()
     h.assert_equal(#device.metadata_updates, 0, name)
     h.assert_true(profiles.is_current(profiles.ensure(device)), name .. " still migrates")
     profiles.apply_platform(device, "linux")
-    h.assert_equal(profiles.apply_platform(device, "linux"), "pc-server.v13", name)
+    h.assert_equal(profiles.apply_platform(device, "linux"), "pc-server.v17", name)
   end
   -- The server name itself is current: nothing to migrate.
   h.assert_nil(profiles.migration_for(profiles.SERVER))
@@ -120,26 +120,26 @@ end
 
 function T.test_a_poll_follows_the_platform_and_repaints_after()
   profiles.reset()
-  local device = device_on("pc.v13", "polled-server")
+  local device = device_on("pc.v17", "polled-server")
   local fake = { timers = {} }
   function fake:call_with_delay(delay, fn, name)
     self.timers[#self.timers + 1] = { delay = delay, fn = fn, name = name }
   end
   local linux = body("linux", { battery = { present = true, percent = 80, ac = true } })
   h.assert_nil(poll.follow_battery(fake, device, linux))
-  h.assert_equal(poll.follow_battery(fake, device, linux), "pc-server.v13")
+  h.assert_equal(poll.follow_battery(fake, device, linux), "pc-server.v17")
   h.assert_equal(#fake.timers, 1)
   h.assert_equal(fake.timers[1].name, "platform-profile")
   -- No body is no word on the platform: a push without one moves nothing.
   for _ = 1, 3 do
     h.assert_nil(poll.follow_battery(fake, device, nil))
   end
-  h.assert_deep_equal(device.metadata_updates, { { profile = "pc-server.v13" } })
+  h.assert_deep_equal(device.metadata_updates, { { profile = "pc-server.v17" } })
 end
 
 function T.test_the_server_profile_gets_only_its_own_rows()
   profiles.reset()
-  local device = device_on("pc-server.v13", "server-rows")
+  local device = device_on("pc-server.v17", "server-rows")
   local s = state.new(state.ON)
   features.remember(s, body("linux"))
   local records = state.apply_status(s, body("linux", {
@@ -162,7 +162,7 @@ function T.test_the_server_profile_gets_only_its_own_rows()
   end
   h.assert_equal(h.event_value(sent, caps.POWER_STATE, "powerState"), "on")
   -- A desktop device still gets the same records in full.
-  local desktop = device_on("pc.v13", "desktop-rows")
+  local desktop = device_on("pc.v17", "desktop-rows")
   emit.rows(desktop, records)
   h.assert_true(h.has_capability(h.emitted(desktop), caps.SESSION))
   h.assert_true(h.has_capability(h.emitted(desktop), "audioVolume"))
@@ -211,12 +211,12 @@ function T.test_desktop_features_are_lock_or_awake()
   -- A service older than v1.2.0 sends no `features` at all.
   h.assert_false(features.offers_desktop({ platform = "linux" }))
   h.assert_false(features.offers_desktop(nil))
-  h.assert_equal(profiles.for_platform("linux", false, true), "pc.v13")
-  h.assert_equal(profiles.for_platform("linux", true, true), "pc-battery.v13")
+  h.assert_equal(profiles.for_platform("linux", false, true), "pc.v17")
+  h.assert_equal(profiles.for_platform("linux", true, true), "pc-battery.v17")
 end
 
 function T.test_a_linux_desktop_is_never_moved_to_the_server_profile()
-  for _, name in ipairs({ "pc.v13", "pc-battery.v13" }) do
+  for _, name in ipairs({ "pc.v17", "pc-battery.v17" }) do
     profiles.reset()
     local device = device_on(name, "linux-desktop-" .. name)
     for _ = 1, 4 do
@@ -235,9 +235,9 @@ end
 function T.test_two_linux_desktop_statuses_bring_a_server_device_back()
   -- SSDP put it on the server profile (the description has no features);
   -- the first desktop statuses move it to the desktop half HAS_BATTERY says.
-  for _, case in ipairs({ { false, "pc.v13" }, { true, "pc-battery.v13" } }) do
+  for _, case in ipairs({ { false, "pc.v17" }, { true, "pc-battery.v17" } }) do
     profiles.reset()
-    local device = device_on("pc-server.v13", "back-" .. tostring(case[1]))
+    local device = device_on("pc-server.v17", "back-" .. tostring(case[1]))
     device:set_field(fields.HAS_BATTERY, case[1])
     h.assert_nil(profiles.apply_platform(device, "linux", true), "one status is not enough")
     h.assert_equal(profiles.apply_platform(device, "linux", true), case[2])
@@ -254,7 +254,7 @@ function T.test_a_headless_linux_still_moves_and_a_lone_desktop_status_flips_it(
   -- Two headless statuses in a row still move a desktop device; a desktop
   -- status between them resets the count and marks it a desktop for good.
   profiles.reset()
-  local device = device_on("pc.v13", "headless-then-desktop")
+  local device = device_on("pc.v17", "headless-then-desktop")
   h.assert_nil(profiles.apply_platform(device, "linux", false))
   h.assert_nil(profiles.apply_platform(device, "linux", true))
   for _ = 1, 3 do
@@ -263,27 +263,27 @@ function T.test_a_headless_linux_still_moves_and_a_lone_desktop_status_flips_it(
   h.assert_equal(#device.metadata_updates, 0)
 
   profiles.reset()
-  local server = device_on("pc.v13", "plain-headless")
+  local server = device_on("pc.v17", "plain-headless")
   profiles.apply_platform(server, "linux", false)
-  h.assert_equal(profiles.apply_platform(server, "linux", false), "pc-server.v13")
+  h.assert_equal(profiles.apply_platform(server, "linux", false), "pc-server.v17")
   h.assert_false(profiles.is_linux_desktop(server))
 end
 
 function T.test_a_poll_follows_a_linux_desktop_back_to_the_desktop_profile()
   profiles.reset()
-  local device = device_on("pc-server.v13", "polled-desktop")
+  local device = device_on("pc-server.v17", "polled-desktop")
   local fake = { timers = {} }
   function fake:call_with_delay(delay, fn, name)
     self.timers[#self.timers + 1] = { delay = delay, fn = fn, name = name }
   end
   h.assert_nil(poll.follow_battery(fake, device, desktop_body()))
-  h.assert_equal(poll.follow_battery(fake, device, desktop_body()), "pc.v13")
+  h.assert_equal(poll.follow_battery(fake, device, desktop_body()), "pc.v17")
   h.assert_equal(fake.timers[1].name, "platform-profile")
   -- Logged out afterwards: no move back.
   for _ = 1, 3 do
     h.assert_nil(poll.follow_battery(fake, device, body("linux")))
   end
-  h.assert_deep_equal(device.metadata_updates, { { profile = "pc.v13" } })
+  h.assert_deep_equal(device.metadata_updates, { { profile = "pc.v17" } })
 end
 
 function T.test_a_linux_desktop_menu_keeps_lock_but_not_the_screen()
@@ -321,10 +321,10 @@ function T.test_a_linux_description_creates_the_device_on_the_server_profile()
   end
   discovery.create(fake, { ip = "192.168.1.30", hostname = "pve", machine_id = "linux-guid", platform = "linux" })
   discovery.create(fake, { ip = "192.168.1.31", hostname = "DESKTOP", machine_id = "win-guid" })
-  h.assert_equal(created[1].profile, "pc-server.v13")
-  h.assert_equal(created[2].profile, "pc.v13")
-  h.assert_equal(discovery.created_profile("pc-control-linux-guid"), "pc-server.v13")
-  h.assert_equal(discovery.created_profile("pc-control-win-guid"), "pc.v13")
+  h.assert_equal(created[1].profile, "pc-server.v17")
+  h.assert_equal(created[2].profile, "pc.v17")
+  h.assert_equal(discovery.created_profile("pc-control-linux-guid"), "pc-server.v17")
+  h.assert_equal(discovery.created_profile("pc-control-win-guid"), "pc.v17")
   h.assert_nil(discovery.created_profile("pc-control-nobody"))
   discovery.take("pc-control-linux-guid")
   discovery.take("pc-control-win-guid")

@@ -55,6 +55,10 @@ local ATTRIBUTES = {
     slotOne = true, slotTwo = true, slotThree = true, slotFour = true, slotFive = true,
   },
   [caps.TOAST] = { lastMessage = true },
+  -- #188: the load card (component `load`).
+  [caps.LOAD_CPU] = { usage = true },
+  [caps.LOAD_GPU] = { usage = true },
+  [caps.LOAD_POWER] = { draw = true },
   [features.CAP_BATTERY] = { battery = true },
   [features.CAP_POWER_SOURCE] = { powerSource = true },
 }

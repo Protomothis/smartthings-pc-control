@@ -1068,6 +1068,155 @@ function features.battery_events(status)
   return events
 end
 
+--------------------------------------------------------------------------------
+-- #188: the load card (CPU · GPU · 전력)
+--------------------------------------------------------------------------------
+
+-- `status.features` lists it when the client reads at least one value.
+features.TELEMETRY = "telemetry"
+-- The component only the `-load` profiles carry (profiles.apply_load).
+features.LOAD_COMPONENT = "load"
+features.CAP_LOAD_CPU = caps.LOAD_CPU
+features.CAP_LOAD_GPU = caps.LOAD_GPU
+features.CAP_LOAD_POWER = caps.LOAD_POWER
+-- The card's three rows in screen order: the main screen previews exactly
+-- these three, a third of the width each, so a value is one short token.
+features.LOAD_ROWS = {
+  { cap = caps.LOAD_CPU, attr = "usage" },
+  { cap = caps.LOAD_GPU, attr = "usage" },
+  { cap = caps.LOAD_POWER, attr = "draw" },
+}
+-- No value to show: the client cannot read this one, sends no telemetry
+-- (older than v1.3.0), or the PC is not there. Never "" - an empty row is "-"
+-- and the app warns that the device did not report everything.
+features.LOAD_UNKNOWN = "—"
+-- How far a value has to move before an ordinary poll sends it (`load_moved`):
+-- the readings jitter by a point or a watt every poll, and each event costs
+-- the device's budget (platform notes "이벤트 예산").
+features.LOAD_PERCENT_STEP = 5
+features.LOAD_WATT_STEP = 5
+-- And how long since the row last went out: on a busy PC a value moves by a
+-- step almost every poll, so at a 10 s interval the card alone would cost
+-- three events a poll. A move to or from `LOAD_UNKNOWN` does not wait.
+features.LOAD_MIN_SECONDS = 60
+
+--- #188: true when the status says telemetry is on: `telemetry.enabled` when
+--- the client sends it, else `features` listing "telemetry". A client older
+--- than v1.3.0 sends neither - off.
+function features.telemetry_on(status)
+  if type(status) ~= "table" then
+    return false
+  end
+  local telemetry = status.telemetry
+  if type(telemetry) == "table" and type(telemetry.enabled) == "boolean" then
+    return telemetry.enabled
+  end
+  local set = features.parse(status)
+  return set ~= false and set[features.TELEMETRY] == true
+end
+
+-- A usable reading: a finite number not below zero, else nil (null, missing,
+-- a string, NaN).
+local function reading(telemetry, key)
+  local value = telemetry[key]
+  if type(value) ~= "number" or value ~= value or value == math.huge or value < 0 then
+    return nil
+  end
+  return value
+end
+
+--- #188: "37%" (rounded, at most 100), or `LOAD_UNKNOWN` for nil.
+function features.percent_text(value)
+  if value == nil then
+    return features.LOAD_UNKNOWN
+  end
+  value = math.floor(value + 0.5)
+  if value > 100 then
+    value = 100
+  end
+  return string.format("%d%%", value)
+end
+
+--- #188: "85 W", the sum of the readings that are there (rounded), or
+--- `LOAD_UNKNOWN` when neither is.
+function features.watts_text(cpu, gpu)
+  if cpu == nil and gpu == nil then
+    return features.LOAD_UNKNOWN
+  end
+  return string.format("%d W", math.floor((cpu or 0) + (gpu or 0) + 0.5))
+end
+
+--- #188: the three row values of a status: CPU, GPU and power text. Every one
+--- is `LOAD_UNKNOWN` without a `telemetry` block, or while it says disabled
+--- (the profile follows in two statuses; until then the rows say nothing).
+function features.load_values(status)
+  local telemetry = type(status) == "table" and status.telemetry or nil
+  if type(telemetry) ~= "table" or telemetry.enabled == false then
+    return features.LOAD_UNKNOWN, features.LOAD_UNKNOWN, features.LOAD_UNKNOWN
+  end
+  return features.percent_text(reading(telemetry, "cpu_percent")),
+    features.percent_text(reading(telemetry, "gpu_percent")),
+    features.watts_text(reading(telemetry, "cpu_watts"), reading(telemetry, "gpu_watts"))
+end
+
+--- #188: the load card's records with `values` (three texts, in `LOAD_ROWS`
+--- order). On a profile without the component they are skipped by emit.
+function features.load_records(values)
+  local events = {}
+  for i, row in ipairs(features.LOAD_ROWS) do
+    ev(events, row.cap, row.attr, values[i] or features.LOAD_UNKNOWN, features.LOAD_COMPONENT)
+  end
+  return events
+end
+
+--- #188: the load card's records for a status - none from a client that
+--- sends no `telemetry` block (older than v1.3.0): its device is never on a
+--- `-load` profile, and a device still moving off one keeps what it showed.
+function features.load_events(status)
+  if type(status) ~= "table" or type(status.telemetry) ~= "table" then
+    return {}
+  end
+  return features.load_records({ features.load_values(status) })
+end
+
+-- "37%" -> 37, "%"; "85 W" -> 85, "W"; anything else nil.
+local function load_number(text)
+  if type(text) ~= "string" then
+    return nil
+  end
+  local percent = text:match("^(%d+)%%$")
+  if percent then
+    return tonumber(percent), "%"
+  end
+  local watts = text:match("^(%d+) W$")
+  if watts then
+    return tonumber(watts), "W"
+  end
+  return nil
+end
+
+--- #188: may an ordinary poll replace the load row value `old` with `new`,
+--- `elapsed` seconds after the row last went out (nil: not known, no wait)?
+--- A different text that is not a number of the same unit (to or from
+--- `LOAD_UNKNOWN`) always; a number only once it moved by the step and
+--- `LOAD_MIN_SECONDS` have passed. emit's funnel asks (`emit.DAMPED`); a
+--- forced emit does not.
+function features.load_moved(old, new, elapsed)
+  if old == new then
+    return false
+  end
+  local a, unit_a = load_number(old)
+  local b, unit_b = load_number(new)
+  if a == nil or b == nil or unit_a ~= unit_b then
+    return true
+  end
+  if elapsed ~= nil and elapsed >= 0 and elapsed < features.LOAD_MIN_SECONDS then
+    return false
+  end
+  local step = unit_a == "W" and features.LOAD_WATT_STEP or features.LOAD_PERCENT_STEP
+  return math.abs(a - b) >= step
+end
+
 local function append(into, list)
   for _, e in ipairs(list) do
     into[#into + 1] = e
@@ -1089,6 +1238,7 @@ function features.apply_status(status, opts)
   append(events, features.watch_events(status, lang, opts.watch, opts.fill))
   append(events, features.awake_events(status))
   append(events, features.battery_events(status))
+  append(events, features.load_events(status))
   return events
 end
 
@@ -1110,6 +1260,8 @@ function features.initial_rows(lang, watch)
   -- #115: a service that has just started has keep-awake off (it does not
   -- carry the period over a restart, §12), so "off" is the honest default.
   ev(events, features.CAP_SWITCH, "switch", "off", features.AWAKE_COMPONENT)
+  -- #188: nothing read yet.
+  append(events, features.load_records({}))
   return events
 end
 

@@ -44,6 +44,14 @@ caps.WATCH = NAMESPACE .. ".pcwatchlist"
 -- one with Samsung's words (platform notes "표준 capability"), bound to
 -- `lastMessage` because a row bound to no attribute never gets its event.
 caps.TOAST = NAMESPACE .. ".pctoast"
+-- #188: the load card (component `load`, "사용률") - one state row each, so
+-- the main screen's preview of a component card (its first three state rows,
+-- a third of the width each; platform notes "화면 배치") reads CPU · GPU ·
+-- 전력. State only, no commands: a hub without the definitions yet only skips
+-- the rows (`caps.load`, emit's capability lookup).
+caps.LOAD_CPU = NAMESPACE .. ".pccpuload"
+caps.LOAD_GPU = NAMESPACE .. ".pcgpuload"
+caps.LOAD_POWER = NAMESPACE .. ".pcpowerdraw"
 
 -- Stable short keys -> capability id. `caps.load` returns the same keys.
 caps.ids = {
@@ -56,6 +64,9 @@ caps.ids = {
   preset = caps.PRESET,
   watch = caps.WATCH,
   toast = caps.TOAST,
+  load_cpu = caps.LOAD_CPU,
+  load_gpu = caps.LOAD_GPU,
+  load_power = caps.LOAD_POWER,
 }
 
 --- Resolve the custom capability objects from `st.capabilities`.
