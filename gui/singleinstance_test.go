@@ -30,8 +30,10 @@ func stubActivationUI(t *testing.T) *atomic.Int32 {
 }
 
 func closeInstance(inst guiInstance) {
-	if inst.activate != 0 {
-		windows.CloseHandle(inst.activate)
+	for _, h := range []windows.Handle{inst.activate, inst.update} {
+		if h != 0 {
+			windows.CloseHandle(h)
+		}
 	}
 }
 
@@ -140,4 +142,61 @@ func TestStopEndsWatcher(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Errorf("activated %d times after stop", n)
 	}
+}
+
+// The update toast's button reaches the running instance through the
+// update-page event, not the plain activation.
+func TestUpdateRequestReachesRunningInstance(t *testing.T) {
+	byTitle := stubActivationUI(t)
+	m, e := instanceNames(t)
+	running := claimInstance(m, e)
+	defer closeInstance(running)
+	if running.update == 0 || running.updateExisted {
+		t.Fatalf("first launch: %+v, want a new update event", running)
+	}
+	activated := make(chan struct{}, 4)
+	updates := make(chan struct{}, 4)
+	stopA := watchActivation(running.activate, func() { activated <- struct{}{} })
+	defer stopA()
+	stopU := watchActivation(running.update, func() { updates <- struct{}{} })
+	defer stopU()
+
+	later := claimInstance(m, e)
+	requestUpdatePage(later)
+	closeInstance(later)
+	waitSignal(t, updates, "update request")
+	select {
+	case <-activated:
+		t.Error("the update request also sent a plain activation")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if n := byTitle.Load(); n != 0 {
+		t.Errorf("looked for the window by title %d times", n)
+	}
+}
+
+// A running version older than the update event only has the activation
+// event: the request still opens its window.
+func TestUpdateRequestFallsBackOnActivation(t *testing.T) {
+	stubActivationUI(t)
+	m, e := instanceNames(t)
+	mutex, _ := windows.UTF16PtrFromString(m)
+	old, err := windows.CreateMutex(nil, false, mutex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(old)
+	oldEvent, _ := openEvent(e) // the old app: mutex and activation event only
+	defer windows.CloseHandle(oldEvent)
+	activated := make(chan struct{}, 1)
+	stop := watchActivation(oldEvent, func() { activated <- struct{}{} })
+	defer stop()
+
+	later := claimInstance(m, e)
+	defer closeInstance(later)
+	if later.first || later.updateExisted {
+		t.Fatalf("launch against an old instance: %+v", later)
+	}
+	requestUpdatePage(later)
+	waitSignal(t, activated, "fallback activation")
 }

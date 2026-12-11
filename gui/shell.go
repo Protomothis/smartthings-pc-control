@@ -35,6 +35,17 @@ func (i Instance) WatchActivation(fn func()) (stop func()) {
 	return watchActivation(i.inst.activate, fn)
 }
 
+// RequestUpdatePage asks the running app to open its window on the update
+// page with the update question (the update toast's button); an older
+// running version just opens its window.
+func (i Instance) RequestUpdatePage() { requestUpdatePage(i.inst) }
+
+// WatchUpdateRequest calls fn (on a goroutine of its own) each time a
+// later process asks for the update page, until stop is called.
+func (i Instance) WatchUpdateRequest(fn func()) (stop func()) {
+	return watchActivation(i.inst.update, fn)
+}
+
 // --- start-up chores and the log -----------------------------------------
 
 // PrepareStart does what every app start does before the window: the

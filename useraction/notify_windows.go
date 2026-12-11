@@ -75,11 +75,15 @@ func toastXML(title, text string) string {
 	return toastDocument(title, text, nil)
 }
 
-// ToastAction is a toast button that launches a protocol URI, such as the
-// grace toast's stpc://runnow.
+// ToastAction is a toast button. By default it launches a protocol URI,
+// such as the grace toast's stpc://runnow; with ActivationType "system"
+// Windows handles it itself (Arguments "dismiss" closes the toast, as the
+// update toast's [나중에] does).
 type ToastAction struct {
 	Label     string
 	Arguments string
+	// ActivationType is the action's activationType; "" means "protocol".
+	ActivationType string
 }
 
 // toastDocument is toastXML with buttons. Buttons make it a protocol
@@ -101,7 +105,11 @@ func toastDocument(title, text string, actions []ToastAction) string {
 	if len(actions) > 0 {
 		b.WriteString("<actions>")
 		for _, a := range actions {
-			b.WriteString(`<action activationType="protocol" content="` + xmlText(a.Label) + `" arguments="` + xmlText(a.Arguments) + `"/>`)
+			kind := a.ActivationType
+			if kind == "" {
+				kind = "protocol"
+			}
+			b.WriteString(`<action activationType="` + xmlText(kind) + `" content="` + xmlText(a.Label) + `" arguments="` + xmlText(a.Arguments) + `"/>`)
 		}
 		b.WriteString("</actions>")
 	}

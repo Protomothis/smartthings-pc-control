@@ -97,6 +97,10 @@ type updatePage struct {
 	running  bool
 	prog     gui.UpdateProgress
 	stopping context.CancelFunc
+
+	// askPending: the update toast's button opened the page, so the update
+	// question comes up once the release and its plan are known.
+	askPending bool
 }
 
 func newUpdatePage() screen { return &updatePage{upd: pickUpdater(gui.InstalledByInstaller())} }
@@ -106,6 +110,7 @@ func (p *updatePage) title(u *UI) string { return u.t("update.manual") }
 // shown takes the shell's answer and checks again when the page knows
 // nothing recent.
 func (p *updatePage) shown(u *UI, s snapshot) {
+	p.askPending = false // a request the user walked away from does not come back
 	p.adopt(s)
 	if !p.checking && !p.running && (!p.latest.Valid() || (!p.checkedAt.IsZero() && time.Since(p.checkedAt) > recheckAfter)) {
 		p.startCheck(u)
@@ -209,6 +214,51 @@ func (p *updatePage) askUpdate(u *UI) {
 	})
 }
 
+// requestUpdatePage is the update toast's [지금 업데이트] reaching this app
+// (gui.Instance.WatchUpdateRequest): the window comes up on the update
+// page and asks to update. Safe from any goroutine.
+func (u *UI) requestUpdatePage() {
+	u.Show()
+	u.onWindow(u.openUpdateAsk)
+}
+
+// openUpdateAsk puts the update page in front and has it ask as soon as
+// it can (askWhenReady). The question is the page's own, so the toast
+// never installs anything by itself. Window goroutine.
+func (u *UI) openUpdateAsk() {
+	p, ok := u.pages[pageUpdate].(*updatePage)
+	if !ok {
+		return
+	}
+	if u.nav.top() != p {
+		u.open(pageUpdate)
+	}
+	p.askPending = !p.running // after open: shown drops an old request
+	u.invalidate()
+}
+
+// askWhenReady asks the pending update question once the page knows what
+// it can do: it waits for the check and the plan, asks when the update can
+// be applied, and otherwise drops the request — the page itself then shows
+// why not (up to date, a dev build, an unsigned release, a failed check).
+// Window goroutine.
+func (p *updatePage) askWhenReady(u *UI, planned bool) {
+	if !p.askPending {
+		return
+	}
+	switch {
+	case p.running:
+	case p.checking && !p.latest.Valid():
+		return // still finding out
+	case !p.offered(u):
+	case !planned:
+		return // the plan is on its way (syncPlan)
+	case p.plan.CanApply():
+		p.askUpdate(u)
+	}
+	p.askPending = false
+}
+
 // startUpdate runs the update with its progress on the page. On success
 // the installer waits for this process: the app quits. Window goroutine.
 func (p *updatePage) startUpdate(u *UI) {
@@ -292,6 +342,7 @@ func (p *updatePage) body(gtx C, u *UI, s snapshot) D {
 			_ = openURL(p.plan.Page)
 		}
 	}
+	p.askWhenReady(u, planned)
 	if p.page.Clicked(gtx) && p.latest.Valid() {
 		_ = openURL(p.latest.Page())
 	}
