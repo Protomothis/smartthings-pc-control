@@ -71,8 +71,11 @@ type UpdateChecker struct {
 	// (Linux: "sudo smartthings-pc-control update"); it goes into the event
 	// as "command". Windows leaves it empty and its event stays as it was.
 	Command string
-	Emit    EmitFunc
-	Log     func(format string, args ...any)
+	// Result, when set, hears every successful lookup: the newest tag and
+	// whether it is newer than Version (Linux keeps its login notice by it).
+	Result func(latest string, newer bool)
+	Emit   EmitFunc
+	Log    func(format string, args ...any)
 }
 
 // NewUpdateChecker returns the production checker for version.
@@ -124,7 +127,11 @@ func (c *UpdateChecker) Check(ctx context.Context) bool {
 	// Cache it either way: the status reports update.latest even when
 	// this build is already the newest.
 	c.Latest.Note(rel.TagName)
-	if !release.IsNewer(c.Version, rel.TagName) {
+	newer := release.IsNewer(c.Version, rel.TagName)
+	if c.Result != nil {
+		c.Result(rel.TagName, newer)
+	}
+	if !newer {
 		return false
 	}
 	emitted := false

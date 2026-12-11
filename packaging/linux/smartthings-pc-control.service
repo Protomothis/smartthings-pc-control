@@ -19,7 +19,8 @@ RestartSec=5s
 UMask=0077
 
 # /etc/smartthings-pc-control (config.json, 0600) and
-# /var/lib/smartthings-pc-control (state.json). The installers create both;
+# /var/lib/smartthings-pc-control (state.json, update-available: the SSH
+# login notice, read by /etc/update-motd.d). The installers create both;
 # systemd only creates them if they are missing. The config directory is
 # written at runtime (WebUI settings), and ProtectSystem=strict does not
 # open ConfigurationDirectory= for writing, hence ReadWritePaths=.

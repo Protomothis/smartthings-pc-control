@@ -34,6 +34,7 @@ sudo apt remove smartthings-pc-control     # apt purge also removes config and s
 
 sudo smartthings-pc-control setup          # secret, WebUI remote access, Telegram
 sudo smartthings-pc-control update         # upgrade, signature-checked (update-linux.json); --check, --pre, --version, --force
+# a newer release also shows at SSH login (/etc/update-motd.d/90-smartthings-pc-control, where update-motd exists)
 ```
 
 - **Root by default.** Power goes through logind; the unit keeps only

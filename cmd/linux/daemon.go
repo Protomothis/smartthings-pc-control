@@ -127,6 +127,9 @@ func (d *daemon) run(ctx context.Context) int {
 	// (linux-agent.md §6.4); the event names the command that does.
 	checker := core.NewUpdateChecker(a.state, statePath, d.version, &a.latest, a.notifier.Emit, logx.Printf)
 	checker.Command = updateCommand
+	// The SSH login banner's notice (motd.go) follows every lookup.
+	pruneUpdateNotice(d.dirs.State, d.version)
+	checker.Result = func(latest string, newer bool) { syncUpdateNotice(d.dirs.State, d.version, latest, newer) }
 	go checker.Run(stop)
 	go a.watchDesktop(stop, awakeCheckEvery)
 	// CPU/GPU usage and power (#188); idle while telemetry.enabled is off.

@@ -75,6 +75,7 @@ func releaseTarGz(t *testing.T) []byte {
 		{name: top + "smartthings-pc-control.desktop", body: "[Desktop Entry]\nExec=smartthings-pc-control open\nNEW DESKTOP\n"},
 		{name: top + "icons/hicolor/scalable/apps/smartthings-pc-control.svg", body: "<svg/>"},
 		{name: top + "icons/hicolor/48x48/apps/smartthings-pc-control.png", body: "PNG48"},
+		{name: top + "motd/90-smartthings-pc-control", body: "#!/bin/sh\nNEW MOTD\n", mode: 0o755},
 	})
 }
 
@@ -249,6 +250,7 @@ func tarRoot(t *testing.T) string {
 	write(tarBinPath, "OLD BINARY", 0o755)
 	write(tarUnitPath, "[Service]\nExecStart=/usr/local/bin/smartthings-pc-control run\nOLD UNIT\n", 0o644)
 	write(tarDesktopPath, "Exec=/usr/local/bin/smartthings-pc-control open\nOLD\n", 0o644)
+	os.MkdirAll(filepath.Join(root, filepath.FromSlash(motdDir)), 0o755) // update-motd, no notice yet
 	return root
 }
 
@@ -361,8 +363,17 @@ func TestUpdateTar(t *testing.T) {
 	root := tarRoot(t)
 	cmds := &fakeCmds{} // dpkg-query fails: not a .deb install
 	u, out, errOut := testUpdater(t, g, cmds, root)
+	u.stateDir = defaultPaths.State
+	notice := u.path(u.stateDir)
+	os.MkdirAll(notice, 0o700)
+	if err := writeUpdateNotice(notice, "v1.3.1", "v1.3.0"); err != nil {
+		t.Fatal(err)
+	}
 	if code := runUpdate(context.Background(), u, nil); code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	if noticeExists(notice) {
+		t.Error("the login update notice survived the update")
 	}
 	if got := readRoot(t, root, tarBinPath); got != "NEW BINARY" {
 		t.Errorf("binary = %q", got)
@@ -372,6 +383,9 @@ func TestUpdateTar(t *testing.T) {
 	}
 	if got := readRoot(t, root, tarDesktopPath); !strings.Contains(got, "Exec=/usr/local/bin/smartthings-pc-control open\nNEW DESKTOP") {
 		t.Errorf("desktop = %q", got)
+	}
+	if got := readRoot(t, root, tarMOTDPath); got != "#!/bin/sh\nNEW MOTD\n" {
+		t.Errorf("login notice script = %q", got)
 	}
 	if got := readRoot(t, root, tarIconDir+"/48x48/apps/smartthings-pc-control.png"); got != "PNG48" {
 		t.Errorf("icon = %q", got)

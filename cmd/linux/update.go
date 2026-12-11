@@ -62,6 +62,10 @@ const (
 	tarUnitPath    = "/etc/systemd/system/" + serviceName + ".service"
 	tarDesktopPath = "/usr/local/share/applications/" + binName + ".desktop"
 	tarIconDir     = "/usr/local/share/icons/hicolor"
+	// The SSH login update notice (packaging/linux/motd), where the
+	// distribution has update-motd.
+	motdDir     = "/etc/update-motd.d"
+	tarMOTDPath = motdDir + "/90-" + binName
 )
 
 // tarIcons are the icons install.sh copies under tarIconDir (the same list
@@ -103,6 +107,9 @@ type updater struct {
 	root string
 	// tmpDir holds the download while it is checked and installed.
 	tmpDir string
+	// stateDir holds the login update notice (motd.go), removed after an
+	// install ("" leaves it).
+	stateDir string
 
 	stdout, stderr io.Writer
 }
@@ -121,6 +128,7 @@ func newUpdater(version string, stdout, stderr io.Writer) *updater {
 		isRoot:     isRoot,
 		executable: os.Executable,
 		tmpDir:     "/var/tmp",
+		stateDir:   defaultPaths.State,
 		stdout:     stdout,
 		stderr:     stderr,
 	}
@@ -317,6 +325,7 @@ func (u *updater) install(ctx context.Context, rel *release.Info, force bool) er
 			return err
 		}
 	}
+	u.clearUpdateNoticeAfterInstall()
 	fmt.Fprintf(u.stdout, "Updated %s -> %s (%s); the service is running the new version.\n", u.version, m.Version, kind)
 	return nil
 }
@@ -400,9 +409,9 @@ func (u *updater) installDeb(ctx context.Context, file string, force bool) error
 // installTar unpacks the tar.gz into xdir and puts its binary in place of
 // the installed one (written next to it, then renamed, so the running
 // service keeps its file until the restart). The systemd unit, app-menu
-// entry and icons are refreshed where install.sh put them; the polkit rule
-// and the --user drop-in are left as they are. unitChanged tells the
-// caller to reload systemd.
+// entry and icons are refreshed where install.sh put them, the login
+// notice wherever update-motd is; the polkit rule and the --user drop-in
+// are left as they are. unitChanged tells the caller to reload systemd.
 func (u *updater) installTar(file, xdir, top string) (unitChanged bool, err error) {
 	if err := extractTarGz(file, xdir); err != nil {
 		return false, fmt.Errorf("unpacking: %w", err)
@@ -444,6 +453,17 @@ func (u *updater) installTar(file, xdir, top string) (unitChanged bool, err erro
 		}
 		if unitChanged {
 			fmt.Fprintf(u.stdout, "Replaced %s\n", tarUnitPath)
+		}
+	}
+	// The login notice came after install.sh's first versions: put it in
+	// wherever install.sh would now (an install.sh unit, update-motd).
+	if exists(u.path(tarUnitPath)) && exists(u.path(motdDir)) {
+		done, err := refresh(tarMOTDPath, filepath.Join(src, "motd", "90-"+binName), 0o755, nil)
+		if err != nil {
+			return unitChanged, err
+		}
+		if done {
+			fmt.Fprintf(u.stdout, "Replaced %s\n", tarMOTDPath)
 		}
 	}
 	if exists(u.path(tarDesktopPath)) {

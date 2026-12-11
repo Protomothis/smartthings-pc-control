@@ -5,7 +5,8 @@
 #
 # Writes <outdir>/smartthings-pc-control_<version>_linux_<arch>.tar.gz
 # (outdir defaults to dist) with one folder of the same name holding the
-# binary, systemd unit, polkit rule, app-menu entry and icons, install.sh,
+# binary, systemd unit, polkit rule, app-menu entry and icons, the login
+# update notice (motd/), install.sh,
 # uninstall.sh, README.md and LICENSE: unpack, cd into it, sudo ./install.sh.
 set -eu
 
@@ -49,6 +50,11 @@ chmod 0644 "$stage/$dir/$NAME.service" "$stage/$dir/50-$NAME.rules" \
 cp "$HERE/$NAME.desktop" "$stage/$dir/"
 chmod 0644 "$stage/$dir/$NAME.desktop"
 sh "$HERE/stage-icons.sh" "$REPO" "$stage/$dir/icons/hicolor"
+
+# SSH login update notice (install.sh puts it in /etc/update-motd.d).
+mkdir -p "$stage/$dir/motd"
+cp "$HERE/motd/90-$NAME" "$stage/$dir/motd/"
+chmod 0755 "$stage/$dir/motd/90-$NAME"
 
 mkdir -p "$out"
 out=$(CDPATH= cd -- "$out" && pwd)
