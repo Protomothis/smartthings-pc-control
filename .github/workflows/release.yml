@@ -2,9 +2,10 @@ name: Build and Release
 
 # A v* tag builds the exe and the setup program (#166), signs the update
 # manifest, builds the Linux client (tar.gz and .deb, amd64 and arm64, #185)
-# and publishes a GitHub release whose notes are the tag's CHANGELOG.md
-# section. v1.2.3 is a release (Latest, offered to every app); v1.2.3-rc1 is
-# a prerelease, which the updater never offers (#119).
+# with its own signed manifest (update-linux.json) and publishes a GitHub
+# release whose notes are the tag's CHANGELOG.md section. v1.2.3 is a
+# release (Latest, offered to every app); v1.2.3-rc1 is a prerelease, which
+# the updater never offers (#119).
 #
 #   build (windows) ─┐
 #                    ├─ release (tag push only)
@@ -117,9 +118,10 @@ jobs:
             update.json.sig
           if-no-files-found: error
 
-  # Headless Linux client (#185, docs/design/linux-agent.md §6.2). Not in the
-  # signed update.json: the Windows updater must only ever see Windows files,
-  # and the Linux client has no self-update yet (§6.4).
+  # Headless Linux client (#185, docs/design/linux-agent.md §6.2). Never in
+  # update.json: the Windows updater must only ever see Windows files. Its
+  # files go into update-linux.json instead, signed with the same key, which
+  # `smartthings-pc-control update` verifies (§6.4).
   linux:
     runs-on: ubuntu-latest
     steps:
@@ -172,6 +174,23 @@ jobs:
           cat dist/linux/SHA256SUMS
           for deb in dist/linux/*.deb; do dpkg-deb --info "$deb"; done
 
+      # The Linux update manifest (#185): the four versioned files with
+      # their arch and kind (deb, tar.gz), same seed and same handling as
+      # the Windows job's update.json (a missing secret fails the step).
+      - name: Sign Linux update manifest
+        shell: bash
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          go run ./internal/tools/signmanifest sign-linux -key env:UPDATE_SIGNING_KEY -version "$TAG" -out dist/linux/update-linux.json \
+            "dist/linux/smartthings-pc-control_${VERSION}_linux_amd64.tar.gz" \
+            "dist/linux/smartthings-pc-control_${VERSION}_linux_arm64.tar.gz" \
+            "dist/linux/smartthings-pc-control_${VERSION}_amd64.deb" \
+            "dist/linux/smartthings-pc-control_${VERSION}_arm64.deb"
+
+      - name: Verify Linux update manifest against embedded key
+        run: go run ./internal/tools/signmanifest verify dist/linux/update-linux.json dist/linux/update-linux.json.sig
+
       - name: Keep the build
         uses: actions/upload-artifact@v4
         with:
@@ -187,7 +206,7 @@ jobs:
       - uses: actions/checkout@v4 # CHANGELOG.md for the notes
 
       # Both artifacts into one folder: dist/*.exe and update.json* from
-      # build, the tar.gz and .deb files from linux.
+      # build, the tar.gz and .deb files and update-linux.json* from linux.
       - uses: actions/download-artifact@v4
         with:
           path: release-files
@@ -222,6 +241,8 @@ jobs:
             release-files/dist/SmartThingsPCControl-Setup-*.exe
             release-files/update.json
             release-files/update.json.sig
+            release-files/update-linux.json
+            release-files/update-linux.json.sig
             release-files/*.tar.gz
             release-files/*.deb
             release-files/SHA256SUMS
