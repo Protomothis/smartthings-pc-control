@@ -132,17 +132,37 @@ Proxmox 호스트는 `poweroff` 때 게스트를 스스로 정리하고 끈다(`
 | 클라이언트 | 파일 |
 |---|---|
 | Windows | 지금 그대로 (`SmartThingsPCControl-Setup-<버전>.exe`, `smartthings-pc-control.exe`) |
-| Linux | `smartthings-pc-control_<버전>_linux_<arch>.tar.gz`, `smartthings-pc-control_<버전>_<arch>.deb`(amd64 · arm64), 버전 없는 사본 `smartthings-pc-control_linux_<arch>.tar.gz`/`.deb`(`releases/latest/download/`용), `SHA256SUMS` |
+| Linux | `smartthings-pc-control_<버전>_linux_<arch>.tar.gz`, `smartthings-pc-control_<버전>_<arch>.deb`(amd64 · arm64), 버전 없는 사본 `smartthings-pc-control_linux_<arch>.tar.gz`/`.deb`(`releases/latest/download/`용), `SHA256SUMS`, 서명 매니페스트 `update-linux.json` · `update-linux.json.sig`(§6.3) |
 
 tar.gz에는 바이너리, systemd 유닛, polkit 규칙, `install.sh` · `uninstall.sh`, README가 들어가고 바이너리는 `/usr/local/bin`에 깔린다. .deb는 `/usr/bin`과 `/usr/lib/systemd/system`에 깔고 설치 때 enable --now, 업그레이드 때 try-restart, purge 때 설정 · 상태를 지운다. 한 줄 설치 `packaging/linux/get.sh`는 최신 정식 릴리스(또는 지정 버전)를 받아 `SHA256SUMS`로 확인하고 Debian 계열이면 .deb, 아니면 tar.gz를 깐다. 버전은 두 클라이언트가 같은 태그를 공유한다.
 
 ### 6.3 서명
 
-Linux 산출물은 Ed25519 매니페스트(`update.json`)에 싣지 않는다. Windows 업데이트가 Linux 파일을 보면 안 되고, Linux는 자체 업데이트가 없다(§6.4). 무결성은 릴리스의 `SHA256SUMS`로 확인한다. 자체 업데이트를 하게 되면 Linux 전용 서명 매니페스트를 따로 둔다.
+Linux 산출물은 Windows의 Ed25519 매니페스트(`update.json`)에 싣지 않는다. 거기 실으면 Windows 업데이트의 `AssetFor(arch)`가 같은 arch의 Linux 파일을 고를 수 있다. 대신 Linux 전용 `update-linux.json` + `.sig`를 같은 키(`UPDATE_SIGNING_KEY`)로 서명하고 같은 내장 공개키(`release.PublicKey`)로 확인한다. 형식은 같고 자산마다 `kind`(`deb`, `tar.gz`)가 붙는다(`update.json`에는 없는 키라 Windows 쪽 모양은 그대로). release.yml의 linux 작업이 `signmanifest sign-linux`로 버전 붙은 네 파일을 싣고 내장 키로 다시 확인한다. 시크릿이 없으면 Windows 작업처럼 그 단계에서 실패한다.
+
+```json
+{
+  "version": "v1.3.0",
+  "published_at": "2026-12-11T00:00:00Z",
+  "assets": [
+    { "name": "smartthings-pc-control_1.3.0_linux_amd64.tar.gz", "sha256": "…", "arch": "amd64", "size": 5242880, "kind": "tar.gz" },
+    { "name": "smartthings-pc-control_1.3.0_amd64.deb", "sha256": "…", "arch": "amd64", "size": 5111808, "kind": "deb" }
+  ]
+}
+```
+
+`SHA256SUMS`는 그대로 두고 `get.sh`(서명 확인 수단이 없는 셸)가 쓴다. 서명까지 확인하는 길은 `update` 명령이다.
 
 ### 6.4 업데이트
 
-1단계는 자체 업데이트 없음. 새 버전 알림(기존 업데이트 확인)만 하고 `install.sh` 재실행 또는 `.deb` 재설치로 올린다. 자체 업데이트는 수요를 보고 2단계에서.
+데몬은 스스로 업데이트하지 않는다. 24시간마다 새 버전을 알리고(알림에 `sudo smartthings-pc-control update`를 적는다), `status`도 같은 명령을 안내한다.
+
+`smartthings-pc-control update`:
+
+- `--check`: 설치된 버전과 최신을 보여 주고, 새 버전이 있으면 종료 코드 10(없으면 0). root 불필요.
+- 기본은 GitHub의 정식 릴리스 중 최신, `--pre`는 rc까지 포함한 semver 최신, `--version vX.Y.Z`는 그 릴리스. 새 버전이 아니면 `--force`로만 다시 깐다.
+- 설치(root): `update-linux.json` 서명 확인(실패하면 중단) → 이 arch와 설치 형식의 자산 → `/var/tmp` 임시 폴더에 받아 SHA-256 · 크기 확인 → 설치 → 재시작.
+- 설치 형식: `dpkg-query`가 패키지를 설치됨으로 보면 .deb(`apt-get install -y`, apt가 없으면 `dpkg -i`; postinst가 실행 중인 서비스를 다시 시작하고, 멈춰 있었으면 `systemctl restart`). 아니면 tar.gz: 풀어서 바이너리(유닛의 `ExecStart`, 없으면 `/usr/local/bin`, 없으면 실행 중인 파일)를 옆에 쓰고 rename으로 바꾼다. `install.sh`가 둔 유닛 · 앱 메뉴 항목 · 아이콘이 있으면 함께 바꾸고(`daemon-reload`), polkit 규칙과 `--user` 드롭인은 건드리지 않는다. 그다음 `systemctl restart`.
 
 ## 7. Proxmox 확장 (`ext/proxmox`)
 
@@ -172,7 +192,6 @@ P0만으로도 Windows 코드의 경계가 분명해지므로, P1 이후가 미�
 - 바이너리 · 패키지 이름(같은 이름 `smartthings-pc-control`로 갈지)
 - arm64(라즈베리 파이) 1단계 포함 여부
 - 실행 사용자: 전용 사용자 + polkit을 기본으로 할지, root 기본으로 단순하게 갈지
-- Linux 자체 업데이트를 할지
 
 ## P1 메모
 

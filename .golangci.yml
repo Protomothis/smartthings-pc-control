@@ -143,6 +143,15 @@ linters:
         text: G702
         source: explorer\.exe
 
+      # The Linux updater (#185) only touches paths it builds itself: its
+      # temp dir, the archive it just unpacked (extractTarGz refuses entries
+      # that are not local) and the fixed install paths. Taint analysis
+      # follows the release data (signed manifest, unit file) into all of
+      # them.
+      - path: cmd/linux/update\.go
+        linters: [gosec]
+        text: G703
+
       # ---- errcheck debt inventoried when the linter was introduced (#124).
       # Each rule is pinned to the exact call pattern, so new code in the
       # same file is still checked. Remove a rule once its calls are handled.

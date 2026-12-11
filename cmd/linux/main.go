@@ -8,6 +8,7 @@
 //	smartthings-pc-control setup    secret, WebUI remote access, Telegram
 //	smartthings-pc-control status   daemon, configuration, Wake-on-LAN
 //	smartthings-pc-control open     the local WebUI in the browser (app menu)
+//	smartthings-pc-control update   check for, verify and install a new release
 //	smartthings-pc-control version
 //
 // Built as `go build -ldflags "-X main.Version=<v>" ./cmd/linux` with
@@ -42,6 +43,8 @@ commands:
   setup     set the secret, WebUI remote access and Telegram (sudo)
   status    show whether the service answers, the settings and Wake-on-LAN
   open      open the WebUI on this machine in the browser (the app menu entry)
+  update    install the newest release, signature-checked (sudo; --check, --pre,
+            --version vX.Y.Z, --force)
   version   print the version
 `
 
@@ -71,6 +74,10 @@ func dispatch(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runStatus(defaultPaths.Config, newPlatform(), stdout)
 	case "open":
 		return runOpen(defaultPaths, openBrowser, stdout, stderr)
+	case "update":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runUpdate(ctx, newUpdater(Version, stdout, stderr), args[1:])
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "smartthings-pc-control %s (%s/%s)\n", Version, runtime.GOOS, runtime.GOARCH)
 		return 0

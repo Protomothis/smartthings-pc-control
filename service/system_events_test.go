@@ -149,6 +149,9 @@ func TestUpdateCheckerNotifiesOncePerTag(t *testing.T) {
 			t.Errorf("field %s = %q, want %q", k, ev.Fields[k], v)
 		}
 	}
+	if _, ok := ev.Fields["command"]; ok || len(ev.Fields) != len(want) {
+		t.Errorf("Windows event fields = %v, want exactly %v", ev.Fields, want)
+	}
 	if st := loadState(path); st.LastNotifiedTag != "v0.4.0" {
 		t.Errorf("last_notified_tag = %q", st.LastNotifiedTag)
 	}
@@ -195,6 +198,21 @@ func TestUpdateCheckerOffersReleaseToRC(t *testing.T) {
 	}
 	if ev := expectNotification(t, events, "system.update_available"); ev.Fields["version"] != "v0.4.0" || ev.Fields["current"] != "v0.4.0-rc3" {
 		t.Errorf("fields = %v", ev.Fields)
+	}
+}
+
+// The Linux client names its update command in the event (#185).
+func TestUpdateCheckerCommandField(t *testing.T) {
+	srv := newFakeReleaseServer(t, "v0.4.0")
+	events := captureNotifications(t)
+	c := newUpdateChecker(filepath.Join(t.TempDir(), "state.json"), "v0.3.4")
+	c.URL = srv.URL
+	c.Command = "sudo smartthings-pc-control update"
+	if !c.Check(context.Background()) {
+		t.Fatal("no event")
+	}
+	if ev := expectNotification(t, events, "system.update_available"); ev.Fields["command"] != c.Command {
+		t.Errorf("command = %q", ev.Fields["command"])
 	}
 }
 

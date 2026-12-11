@@ -56,6 +56,8 @@ go run ./internal/tools/signmanifest verify update.json update.json.sig
   맞지 않으면(회전 중 한쪽만 바꾼 경우) 여기서 빌드가 실패하므로, 검증 안 되는 릴리스가
   올라가는 일은 없다.
 - 세 파일 모두 `softprops/action-gh-release` 의 `files:` 에 올린다.
+- Linux 클라이언트는 같은 키로 서명한 `update-linux.json`을 따로 받는다(linux 작업의 `signmanifest
+  sign-linux`, 자산마다 `kind`). 형식과 확인은 [linux-agent.md §6.3](linux-agent.md#63-서명).
 
 ## 3. 검증하는 쪽 — 앱
 

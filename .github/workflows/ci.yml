@@ -105,7 +105,7 @@ jobs:
         ./service/session ./service/stapi ./service/webui ./service/action
         ./service/tgcontrol ./service/wolscan ./service/notify ./service/secret
         ./service/telegram ./service/telemetry ./useraction ./internal/linuxsys ./service/core
-        ./cmd/linux
+        ./cmd/linux ./internal/tools/signmanifest
     steps:
       - uses: actions/checkout@v4
 
