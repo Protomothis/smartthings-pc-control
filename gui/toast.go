@@ -50,12 +50,83 @@ func registerToastProtocol() {
 // to, and without the shortcut toasts still reach the notification center.
 func ensureToastShortcut() { appid.EnsureToastShortcut() }
 
+// The stpc:// actions the toast buttons launch: `exe toast stpc://<action>`.
+const (
+	toastArgRunNow = "runnow" // grace toast: run the scheduled command now
+	toastArgCancel = "cancel" // grace toast: cancel it
+	toastArgUpdate = "update" // update toast: open the update page and ask
+)
+
+// toastURI is the protocol URI of a toast action.
+func toastURI(action string) string { return protocolScheme + "://" + action }
+
+// toastAction is a toast button's request, parsed from its URI.
+type toastAction int
+
+const (
+	toastNone   toastAction = iota // not ours, or an action this version does not know
+	toastRunNow                    // stpc://runnow
+	toastCancel                    // stpc://cancel
+	toastUpdate                    // stpc://update
+)
+
+// parseToastAction reads the action of a toast button's URI. Windows hands
+// it over as written in the toast, at times with a trailing slash
+// ("stpc://runnow/"); case does not matter. Anything else is toastNone.
+func parseToastAction(rawURL string) toastAction {
+	s, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(rawURL)), protocolScheme+":")
+	if !ok {
+		return toastNone
+	}
+	s = strings.TrimLeft(s, "/")
+	if i := strings.IndexAny(s, "/?#"); i >= 0 {
+		s = s[:i]
+	}
+	switch s {
+	case toastArgRunNow:
+		return toastRunNow
+	case toastArgCancel:
+		return toastCancel
+	case toastArgUpdate:
+		return toastUpdate
+	}
+	return toastNone
+}
+
+// IsUpdateToastAction reports whether rawURL is the update toast's
+// [지금 업데이트]. That one is not for the service: the `toast` process
+// hands it to the app (ui.RunUpdateRequest), which opens its update page
+// and asks there.
+func IsUpdateToastAction(rawURL string) bool { return parseToastAction(rawURL) == toastUpdate }
+
 // graceToastActions are the grace-period toast's Run now / Cancel buttons,
 // which launch stpc:// back into this exe (registerToastProtocol).
 func graceToastActions(lang Lang) []useraction.ToastAction {
 	return []useraction.ToastAction{
-		{Label: T(lang, "toast.runnow"), Arguments: protocolScheme + "://runnow"},
-		{Label: T(lang, "toast.cancel"), Arguments: protocolScheme + "://cancel"},
+		{Label: T(lang, "toast.runnow"), Arguments: toastURI(toastArgRunNow)},
+		{Label: T(lang, "toast.cancel"), Arguments: toastURI(toastArgCancel)},
+	}
+}
+
+// updateToastActions are the update toast's buttons. [지금 업데이트]
+// launches stpc://update: the running app's update page with its
+// question, never an install by itself. [나중에] only closes the toast —
+// Windows handles a system "dismiss" without starting anything — and does
+// not skip the version, so the once-per-version notice rule stands.
+func updateToastActions(lang Lang) []useraction.ToastAction {
+	return []useraction.ToastAction{
+		{Label: T(lang, "toast.update"), Arguments: toastURI(toastArgUpdate)},
+		{Label: T(lang, "toast.later"), Arguments: "dismiss", ActivationType: "system"},
+	}
+}
+
+// ShowUpdateNotice pops the update-available toast with its two buttons
+// and, when that fails (PowerShell unavailable, say), the plain
+// notification it used to be. Blocks for the PowerShell run: call it off
+// the UI thread.
+func ShowUpdateNotice(l Lang, title, body string) {
+	if useraction.ShowToast(title, body, updateToastActions(l)) != nil {
+		_ = Notify(title, body)
 	}
 }
 
@@ -144,7 +215,9 @@ func Notify(title, body string) error {
 }
 
 // HandleToastAction is invoked as `exe toast stpc://...` when the user
-// clicks a toast button. It talks to the service API and exits.
+// clicks a grace toast button. It talks to the service API and exits.
+// The update toast's button is the app's, not the service's (main.go
+// checks IsUpdateToastAction first); an unknown action does nothing.
 func HandleToastAction(rawURL string) {
 	// A process of its own (`exe toast …`): Run never set webUIPort here.
 	runToastAction(NewClient(localWebUIPort()), rawURL)
@@ -162,6 +235,10 @@ type toastAPI interface {
 
 // runToastAction carries out one toast button.
 func runToastAction(c toastAPI, rawURL string) {
+	act := parseToastAction(rawURL)
+	if act != toastRunNow && act != toastCancel {
+		return // not a service action: no call, not even the login
+	}
 	// The schedule API needs a session when a secret is configured. This
 	// process is the same exe in the same session as the tray, so the
 	// service vouches for it like for the tray (#131); GetConfig only
@@ -171,10 +248,10 @@ func runToastAction(c toastAPI, rawURL string) {
 		_ = c.LocalLogin() // refused: see above
 	}
 
-	switch {
-	case strings.Contains(rawURL, "cancel"):
+	switch act {
+	case toastCancel:
 		c.CancelSchedule("toast")
-	case strings.Contains(rawURL, "runnow"):
+	case toastRunNow:
 		s, err := c.GetSchedule()
 		if err != nil || !s.Active {
 			return

@@ -24,13 +24,35 @@ import (
 // (trayexec, #164) for as long as the tray runs, the grace toast and the
 // daily update check.
 func Run(version string, minimized bool) {
+	start(version, startMode{minimized: minimized})
+}
+
+// RunUpdateRequest is the update toast's [지금 업데이트] (`exe toast
+// stpc://update`): it asks the running app to open its update page with
+// the update question and returns. With no app running, this process
+// becomes the app, its window open on that page. Either way the update
+// itself still waits for the question's answer.
+func RunUpdateRequest(version string) {
+	start(version, startMode{update: true})
+}
+
+// startMode is how the app was asked to start.
+type startMode struct {
+	minimized bool // tray only, no window
+	update    bool // the window on the update page, asking to update
+}
+
+func start(version string, mode startMode) {
 	inst := gui.ClaimInstance()
 	if !inst.First() {
 		// A minimized launch (login autostart, or the service waking the
 		// tray app for a grace toast) stays silent: the running app has the
 		// tray and shows the toast itself. Any other launch opens its
-		// window.
-		if !minimized {
+		// window, the update toast's on the update page.
+		switch {
+		case mode.update:
+			inst.RequestUpdatePage()
+		case !mode.minimized:
 			inst.ActivateRunning()
 		}
 		return
@@ -51,7 +73,16 @@ func Run(version string, minimized bool) {
 	}
 	stopActivation := inst.WatchActivation(u.Show)
 	defer stopActivation()
-	run(u, background{newTrayExec(client, u), &shellLoops{u: u, startup: !minimized}}, minimized)
+	stopUpdate := inst.WatchUpdateRequest(u.requestUpdatePage)
+	defer stopUpdate()
+	if mode.update {
+		// Queued for the window that run opens below.
+		u.onWindow(u.openUpdateAsk)
+	}
+	// The update toast's start is not a start with the window "for its own
+	// sake": its check must not raise the toast that was just clicked.
+	startup := !mode.minimized && !mode.update
+	run(u, background{newTrayExec(client, u), &shellLoops{u: u, startup: startup}}, mode.minimized)
 }
 
 // run drives the tray with bg started alongside it.

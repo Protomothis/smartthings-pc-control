@@ -363,3 +363,72 @@ func TestPickUpdater(t *testing.T) {
 		t.Errorf("installed with [설치]: %T, want selfUpdater", pickUpdater(false))
 	}
 }
+
+// The update toast's [지금 업데이트] (requestUpdatePage → openUpdateAsk):
+// the update page comes to the front and asks once the plan is known; the
+// question is the page's own, so nothing is applied until it is answered.
+func TestUpdateToastOpensPageAndAsks(t *testing.T) {
+	t.Run("asks when the update can be applied", func(t *testing.T) {
+		f := &fakeUpdater{chk: sampleCheck("v1.2.5"), m: goodManifest("v1.2.5")}
+		u, p, _ := updateUI(t, "v1.2.4", f)
+		u.open(pageLogs) // some other page in front
+		u.openUpdateAsk()
+		if u.nav.top() != p || !p.askPending {
+			t.Fatalf("update page not in front (pending %v)", p.askPending)
+		}
+		settle(t, u, func() bool { return !p.checking })
+		frame(u) // starts the plan
+		if u.sheetW.open != nil {
+			t.Fatal("asked before the plan was known")
+		}
+		settle(t, u, func() bool { return p.planTag == "v1.2.5" })
+		frame(u)
+		if u.sheetW.open == nil || u.sheetW.open.title != u.t("ui.update.ask.title") {
+			t.Fatalf("no update question: %+v", u.sheetW.open)
+		}
+		if p.askPending {
+			t.Error("the request stayed pending after asking")
+		}
+		if _, _, a := f.counts(); a != 0 || p.running {
+			t.Error("the toast started the update without the answer")
+		}
+		// a second request while the page is in front asks again, not pushes
+		depth := len(u.nav.stack)
+		u.sheetW.open = nil
+		u.openUpdateAsk()
+		frame(u)
+		if len(u.nav.stack) != depth || u.sheetW.open == nil {
+			t.Errorf("second request: depth %d→%d, sheet %v", depth, len(u.nav.stack), u.sheetW.open != nil)
+		}
+	})
+
+	for _, tc := range []struct {
+		name, version string
+		f             *fakeUpdater
+	}{
+		{"up to date", "v1.2.5", &fakeUpdater{chk: sampleCheck("v1.2.5")}},
+		{"unsigned release", "v1.2.4", &fakeUpdater{chk: sampleCheck("v1.2.5"), merr: release.ErrBadSignature}},
+		{"check failed", "v1.2.4", &fakeUpdater{err: errors.New("github down")}},
+		{"dev build", "dev", &fakeUpdater{chk: sampleCheck("v1.2.5")}},
+	} {
+		t.Run("no question when "+tc.name, func(t *testing.T) {
+			u, p, _ := updateUI(t, tc.version, tc.f)
+			u.openUpdateAsk()
+			settle(t, u, func() bool { frame(u); return !p.askPending })
+			if u.sheetW.open != nil {
+				t.Errorf("asked: %+v", u.sheetW.open)
+			}
+		})
+	}
+
+	t.Run("a request the user walked away from is dropped", func(t *testing.T) {
+		f := &fakeUpdater{chk: sampleCheck("v1.2.5"), m: goodManifest("v1.2.5")}
+		u, p, _ := updateUI(t, "v1.2.4", f)
+		u.openUpdateAsk()
+		u.nav.back(u, time.Now())
+		u.open(pageUpdate)
+		if p.askPending {
+			t.Error("reopening the page by hand kept the toast's request")
+		}
+	})
+}

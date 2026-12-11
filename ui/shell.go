@@ -191,7 +191,7 @@ func (u *UI) checkUpdates(startup bool) {
 	}
 	u.prefs.Set(gui.PrefUpdateNotified, tag)
 	l := u.language()
-	_ = gui.Notify(gui.T(l, "update.title"), fmt.Sprintf(gui.T(l, "update.body"), tag, u.version))
+	gui.ShowUpdateNotice(l, gui.T(l, "update.title"), fmt.Sprintf(gui.T(l, "update.body"), tag, u.version))
 }
 
 // restartService asks the service to restart itself; the poller picks it
