@@ -73,6 +73,10 @@ type StatusSource interface {
 	Media(cfg config.Config) status.Media
 	// WoLScan is the adapter scan (PowerShell); the Server caches it.
 	WoLScan() status.WoLStatus
+	// Telemetry is the newest load reading (#188, service/telemetry),
+	// Enabled unset: the status gates it with telemetry.enabled. A memory
+	// read, so the power.stopping push may take it too.
+	Telemetry() status.Telemetry
 	// TrayConnected reports whether the tray app of the target session
 	// takes the user-session commands (#164).
 	TrayConnected() bool

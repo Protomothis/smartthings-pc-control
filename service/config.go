@@ -21,6 +21,7 @@ type (
 	ActivityWatch     = config.ActivityWatch
 	MediaConfig       = config.MediaConfig
 	NotifyPCConfig    = config.NotifyPCConfig
+	TelemetryConfig   = config.TelemetryConfig
 	Preset            = config.Preset
 )
 

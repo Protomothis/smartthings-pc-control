@@ -44,7 +44,8 @@
     "media",
     "nowplaying",
     "notify",
-    "presets"
+    "presets",
+    "telemetry"
   ],
   "grace": {
     "enabled": true,
@@ -98,6 +99,13 @@
     "idle_seconds": 754,
     "locked": false,
     "user": "golden"
+  },
+  "telemetry": {
+    "cpu_percent": 37.2,
+    "cpu_watts": null,
+    "enabled": true,
+    "gpu_percent": 12,
+    "gpu_watts": 85.3
   },
   "tray": {
     "connected": true

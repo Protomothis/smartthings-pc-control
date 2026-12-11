@@ -104,5 +104,8 @@
       "start": "22:00"
     }
   },
+  "telemetry": {
+    "enabled": true
+  },
   "webui_remote": false
 }

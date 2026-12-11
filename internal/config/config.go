@@ -67,6 +67,10 @@ type Config struct {
 	// NotifyPC controls PC notifications from SmartThings and Telegram
 	// (#106, service/pc_notify.go).
 	NotifyPC NotifyPCConfig `json:"notify_pc"`
+	// Telemetry gates the CPU/GPU usage and power readings of the status
+	// (#188, service/telemetry). Hot-reloaded: the sampler reads it on
+	// every tick.
+	Telemetry TelemetryConfig `json:"telemetry"`
 	// Presets are the actions SmartThings and Telegram may run by slot
 	// number (#109, presets.go). Invalid entries are refused on save and
 	// dropped (with a log line) on load.
@@ -168,6 +172,8 @@ func Default() Config {
 		Media: MediaConfig{Enabled: true},
 		// A missing "notify_pc" object keeps notifications on (§4).
 		NotifyPC: NotifyPCConfig{Enabled: true},
+		// A missing "telemetry" object keeps the platform default (#188).
+		Telemetry: TelemetryConfig{Enabled: DefaultTelemetry()},
 		// Presets stays nil here, like Notify: WithDefaults gives every copy
 		// its own empty list.
 		// Notify stays nil here (a nil map means "all defaults"); WithDefaults

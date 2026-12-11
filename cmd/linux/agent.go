@@ -29,6 +29,7 @@ import (
 	"github.com/Protomothis/smartthings-pc-control/service/stapi"
 	"github.com/Protomothis/smartthings-pc-control/service/status"
 	"github.com/Protomothis/smartthings-pc-control/service/telegram"
+	"github.com/Protomothis/smartthings-pc-control/service/telemetry"
 	"github.com/Protomothis/smartthings-pc-control/service/tgcontrol"
 	"github.com/Protomothis/smartthings-pc-control/service/webui"
 	"github.com/Protomothis/smartthings-pc-control/service/wolscan"
@@ -123,6 +124,8 @@ type agent struct {
 	machineID func() string
 	desk      *desktop
 	awake     *awakeCtl
+	// tel samples CPU/GPU usage and power while telemetry.enabled (#188).
+	tel *telemetry.Sampler
 
 	commands  map[string]core.Command
 	scheduler *power.Scheduler
@@ -145,6 +148,7 @@ func newAgent(plat platform, version string, dirs paths, cfg config.Config, exts
 	a.notifier = &core.Notifier{Config: a.config, Log: logx.Printf, Debug: os.Getenv("STPC_NOTIFY_DEBUG") != ""}
 	a.state = &core.StateFile{Log: logx.Printf}
 	a.machineID = sync.OnceValue(a.readMachineID)
+	a.tel = telemetry.New(func() bool { return a.config().Telemetry.Enabled })
 	a.logins = ratelimit.NewLockout(maxLoginFailures, loginLockDuration, func(ip string) {
 		logx.Printf("Login rate limit triggered for %s (locked %v)", ip, loginLockDuration)
 		a.notifier.Emit("security", "login_limited", map[string]string{"from": ip})
@@ -467,6 +471,7 @@ func (sources) Activity(config.Config) status.Activity {
 func (sources) Audio(config.Config) status.Audio { return status.Audio{} }
 func (sources) Media(config.Config) status.Media { return status.Media{Status: "none"} }
 func (sources) TrayConnected() bool              { return false }
+func (s sources) Telemetry() status.Telemetry    { return s.a.tel.Latest() }
 func (sources) Processes() ([]string, error)     { return nil, nil }
 func (s sources) LastRemote() tgcontrol.Remote {
 	lr := s.a.last.Get()

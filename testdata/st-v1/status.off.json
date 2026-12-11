@@ -49,6 +49,13 @@
   "session": {
     "exposed": false
   },
+  "telemetry": {
+    "cpu_percent": null,
+    "cpu_watts": null,
+    "enabled": true,
+    "gpu_percent": null,
+    "gpu_watts": null
+  },
   "tray": {
     "connected": false
   },
