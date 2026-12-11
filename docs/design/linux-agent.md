@@ -164,6 +164,8 @@ Linux 산출물은 Windows의 Ed25519 매니페스트(`update.json`)에 싣지 �
 - 설치(root): `update-linux.json` 서명 확인(실패하면 중단) → 이 arch와 설치 형식의 자산 → `/var/tmp` 임시 폴더에 받아 SHA-256 · 크기 확인 → 설치 → 재시작.
 - 설치 형식: `dpkg-query`가 패키지를 설치됨으로 보면 .deb(`apt-get install -y`, apt가 없으면 `dpkg -i`; postinst가 실행 중인 서비스를 다시 시작하고, 멈춰 있었으면 `systemctl restart`). 아니면 tar.gz: 풀어서 바이너리(유닛의 `ExecStart`, 없으면 `/usr/local/bin`, 없으면 실행 중인 파일)를 옆에 쓰고 rename으로 바꾼다. `install.sh`가 둔 유닛 · 앱 메뉴 항목 · 아이콘이 있으면 함께 바꾸고(`daemon-reload`), polkit 규칙과 `--user` 드롭인은 건드리지 않는다. 그다음 `systemctl restart`.
 
+SSH 로그인 알림: 확인 결과 새 버전이 있으면 데몬이 `/var/lib/smartthings-pc-control/update-available`(`latest=` · `current=` 두 줄, 0644)을 쓰고, 없으면 지운다. 시작할 때도 지금 버전이 따라잡았으면 지운다. `update`는 설치가 끝나면 이 파일을 지운다. `/etc/update-motd.d/90-smartthings-pc-control`(POSIX sh, .deb의 conffile, tar.gz는 그 폴더가 있을 때만)은 이 파일만 읽어 두 줄을 찍는다. 네트워크 · 느린 명령 없이 늘 종료 코드 0, 바이너리가 없으면(`apt remove` 뒤) 아무것도 찍지 않는다.
+
 ## 7. Proxmox 확장 (`ext/proxmox`)
 
 Linux 클라이언트 위에 얹는 선택 기능. 코어와 Linux 클라이언트는 이 패키지를 모른다. 확장은 `Platform`이 아니라 확장 등록 지점(상태 블록 · 명령 · 텔레그램 명령을 더하는 훅)으로 붙는다.
