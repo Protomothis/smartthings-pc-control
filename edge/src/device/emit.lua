@@ -535,9 +535,8 @@ function emit.rows(device, records, opts)
       if queue and not forced and not last then
         -- This row's batch has not gone yet: it carries the latest value.
         enqueue(queue, key, e)
-      elseif settled then
-        -- #188: moved less than a step - the row keeps what it shows.
-      elseif forced or not last or last.sig ~= sig then
+      -- #188: a `settled` row moved less than a step - it keeps what it shows.
+      elseif not settled and (forced or not last or last.sig ~= sig) then
         if queue then
           queue.rows[key] = nil
         end
