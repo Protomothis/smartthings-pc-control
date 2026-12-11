@@ -11,7 +11,9 @@
 # option a re-run keeps the current mode.
 #
 # Safe to run again: an upgrade replaces the binary, unit, drop-in and polkit
-# rule, keeps the config and state, and restarts the service.
+# rule, keeps the config and state, and restarts the service. It also puts
+# an app-menu entry (SmartThings PC Control: opens the local WebUI) and its
+# icon under /usr/local/share.
 set -eu
 
 NAME=smartthings-pc-control
@@ -23,6 +25,12 @@ RULES_DIR=/etc/polkit-1/rules.d
 RULES=$RULES_DIR/50-$NAME.rules
 CONF_DIR=/etc/$NAME
 STATE_DIR=/var/lib/$NAME
+# App-menu entry and icon. /usr/local/share, next to the binary in
+# /usr/local/bin, is on the default XDG_DATA_DIRS; the .deb uses /usr/share.
+APPS_DIR=/usr/local/share/applications
+DESKTOP=$APPS_DIR/$NAME.desktop
+ICON_DIR=/usr/local/share/icons/hicolor
+ICONS="scalable/apps/$NAME.svg 48x48/apps/$NAME.png 128x128/apps/$NAME.png 256x256/apps/$NAME.png"
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
@@ -127,6 +135,28 @@ sed "s|^ExecStart=[^ ]*|ExecStart=$BIN|" "$HERE/$NAME.service" >"$UNIT.new"
 chmod 0644 "$UNIT.new"
 mv -f "$UNIT.new" "$UNIT"
 
+# App-menu entry ("smartthings-pc-control open" opens the local WebUI) and
+# its icon: harmless on a server, so not tied to a desktop being there.
+if [ -f "$HERE/$NAME.desktop" ]; then
+	install -d -m 0755 "$APPS_DIR"
+	sed "s|^Exec=[^ ]*|Exec=$BIN|" "$HERE/$NAME.desktop" >"$DESKTOP.new"
+	chmod 0644 "$DESKTOP.new"
+	mv -f "$DESKTOP.new" "$DESKTOP"
+fi
+for icon in $ICONS; do
+	[ -f "$HERE/icons/hicolor/$icon" ] || continue
+	install -d -m 0755 "$(dirname "$ICON_DIR/$icon")"
+	install -m 0644 "$HERE/icons/hicolor/$icon" "$ICON_DIR/$icon"
+done
+# Menu and icon caches, where the tools are there (never required); an icon
+# cache only where one is kept already, else it would hide later icons.
+if command -v update-desktop-database >/dev/null 2>&1; then
+	update-desktop-database -q "$APPS_DIR" || true
+fi
+if [ -f "$ICON_DIR/icon-theme.cache" ] && command -v gtk-update-icon-cache >/dev/null 2>&1; then
+	gtk-update-icon-cache -q -t "$ICON_DIR" || true
+fi
+
 if [ "$want" = root ]; then
 	rm -f "$DROPIN" "$RULES"
 	rmdir "$DROPIN_DIR" 2>/dev/null || true
@@ -169,4 +199,5 @@ fi
 if [ ! -f "$CONF_DIR/config.json" ]; then
 	echo "next: sudo $NAME setup"
 fi
+echo "WebUI: SmartThings PC Control in the app menu, or $NAME open (sign in with the secret)"
 echo "logs: journalctl -u $NAME -f"
