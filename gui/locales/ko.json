@@ -272,6 +272,7 @@
   "share.activity": "실행 중인 앱",
   "share.media": "재생 정보",
   "share.session": "세션",
+  "share.telemetry": "사용률",
   "slotchange.body": "이 칸을 쓰는 SmartThings 루틴이 다른 대상을 가리키게 돼요. 저장할까요?",
   "slotchange.empty": "(비어 있음)",
   "slotchange.preset": "프리셋 %d: %s → %s",

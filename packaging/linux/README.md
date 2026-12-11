@@ -52,7 +52,8 @@ sudo smartthings-pc-control setup          # secret, WebUI remote access, Telegr
   `/var/lib/smartthings-pc-control/` (both 0700, owned by the service user).
 - **WebUI.** Once a secret is set the WebUI listens on
   `http://127.0.0.1:<port+1>` (5002 by default; sign in with the secret);
-  `setup --remote-webui` opens it to the LAN as well. `smartthings-pc-control
+  `setup --remote-webui` opens it to the LAN as well, and `setup --telemetry on`
+  adds CPU/GPU usage and power to the status (off by default). `smartthings-pc-control
   open` (the app-menu entry) reads the address from
   `/run/smartthings-pc-control/webui-url`, which the service writes without
   any secret, and hands it to `xdg-open`.

@@ -109,6 +109,7 @@ Proxmox 호스트는 `poweroff` 때 게스트를 스스로 정리하고 끈다(`
 트레이가 없으므로 첫 설정은 CLI, 그다음은 기존 브라우저 WebUI.
 
 - `smartthings-pc-control setup`: 시크릿 정하기, WebUI 원격 접속 켜기, 텔레그램 토큰(선택).
+- 사용률(#188)은 기본 꺼짐이고 `setup --telemetry on`으로 켠다. CPU는 `/proc/stat`, CPU 전력은 powercap RAPL(root만 읽힘), GPU는 `nvidia-smi`(있을 때 5초마다 실행)와 amdgpu sysfs. 유닛은 이 때문에 `PrivateDevices=` 대신 `DevicePolicy=closed`와 NVIDIA 장치만 허용한다.
 - `smartthings-pc-control status`: 서비스·허브 연결·WoL 상태를 한 화면에.
 - WebUI는 시크릿이 있으면 127.0.0.1에, 원격 접속을 켜면 LAN에도 연다(P1 메모).
 

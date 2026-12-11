@@ -66,6 +66,7 @@ func printConfig(w io.Writer, dir string, cfg config.Config, readable bool) {
 	fmt.Fprintf(w, "  port %d, secret %s, WebUI remote %s\n", cfg.Port, map[bool]string{true: "set", false: "NOT SET"}[cfg.Secret != ""], onOff(cfg.WebUIRemote))
 	fmt.Fprintf(w, "  %s\n", webUISummary(cfg))
 	fmt.Fprintf(w, "  grace period %s (%ds)\n", onOff(cfg.ShutdownGrace), int(cfg.GraceDuration()/time.Second))
+	fmt.Fprintf(w, "  telemetry (CPU/GPU usage and power) %s\n", onOff(cfg.Telemetry.Enabled))
 	tg := cfg.Telegram
 	fmt.Fprintf(w, "  Telegram %s, bot token %s, chat id %s, commands %s\n", onOff(tg.Enabled),
 		map[bool]string{true: "set", false: "not set"}[tg.BotToken != ""],
@@ -90,6 +91,17 @@ func printDaemon(w io.Writer, st stapi.Status, err error, cfg config.Config) {
 	if st.Update.Available {
 		fmt.Fprintf(w, "  update available: %s\n", st.Update.Latest)
 	}
+	if t := st.Telemetry; t.Enabled {
+		fmt.Fprintf(w, "  telemetry: CPU %s %s, GPU %s %s\n", figure(t.CPUPercent, "%"), figure(t.CPUWatts, " W"), figure(t.GPUPercent, "%"), figure(t.GPUWatts, " W"))
+	}
+}
+
+// figure is a telemetry figure with its unit, "-" when unknown.
+func figure(v *float64, unit string) string {
+	if v == nil {
+		return "-"
+	}
+	return strconv.FormatFloat(*v, 'f', 1, 64) + unit
 }
 
 // printWoL is the Wake-on-LAN readiness: the daemon's choice when it

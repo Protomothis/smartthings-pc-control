@@ -127,6 +127,8 @@ func (d *daemon) run(ctx context.Context) int {
 	// (linux-agent.md §6.4).
 	go core.NewUpdateChecker(a.state, statePath, d.version, &a.latest, a.notifier.Emit, logx.Printf).Run(stop)
 	go a.watchDesktop(stop, awakeCheckEvery)
+	// CPU/GPU usage and power (#188); idle while telemetry.enabled is off.
+	go a.tel.Run(stop)
 	for _, ext := range d.exts {
 		logx.Printf("Extension %s starting", ext.Name())
 		go ext.Start(stop)

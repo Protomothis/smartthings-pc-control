@@ -75,6 +75,9 @@
   "notify_pc": {
     "enabled": true
   },
+  "telemetry": {
+    "enabled": true
+  },
   "presets": [],
   "debug": false
 }

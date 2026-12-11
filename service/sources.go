@@ -28,12 +28,16 @@ type serviceSources struct {
 	// tray is whether the target session's tray app takes jobs (#164);
 	// the contract tests fix it.
 	tray func() bool
+	// telemetry is the newest load reading (#188); the contract tests
+	// fix it.
+	telemetry func() status.Telemetry
 }
 
 var sources = &serviceSources{
 	sessionQuery: querySessionInfo,
 	wolScan:      wolscan.Scan,
 	tray:         func() bool { return trayConnected(sessionActiveUser) },
+	telemetry:    telemetrySampler.Latest,
 }
 
 func (*serviceSources) MachineID() string                { return machineID() }
@@ -52,6 +56,7 @@ func (s *serviceSources) WoLScan() WoLStatus             { return s.wolScan() }
 func (*serviceSources) LastCommand() *status.LastCommand { return lastCommandBlock() }
 func (*serviceSources) Processes() ([]string, error)     { return runningProcessNames() }
 func (s *serviceSources) TrayConnected() bool            { return s.tray() }
+func (s *serviceSources) Telemetry() status.Telemetry    { return s.telemetry() }
 
 // lastCommandBlock is the last remote command as the status reports it,
 // nil before one.

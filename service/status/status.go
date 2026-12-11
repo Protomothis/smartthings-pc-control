@@ -204,6 +204,39 @@ type Tray struct {
 	Connected bool `json:"connected"`
 }
 
+// Telemetry is the status "telemetry" block (#188): the machine's load
+// over the last sample interval, from service/telemetry. Each figure is
+// rounded to one decimal, and null when this machine cannot read it (no
+// NVIDIA GPU for gpu_watts, no RAPL counter for cpu_watts), before the
+// first sample, or while telemetry.enabled is off. The block itself is
+// always there.
+type Telemetry struct {
+	Enabled bool `json:"enabled"`
+	// CPUPercent is whole-system CPU use; GPUPercent the busiest GPU's
+	// 3D/compute engine.
+	CPUPercent *float64 `json:"cpu_percent"`
+	GPUPercent *float64 `json:"gpu_percent"`
+	// CPUWatts is CPU package power; GPUWatts GPU board power.
+	CPUWatts *float64 `json:"cpu_watts"`
+	GPUWatts *float64 `json:"gpu_watts"`
+}
+
+// Any reports whether at least one figure is known: "telemetry" is listed
+// in features only then.
+func (t Telemetry) Any() bool {
+	return t.CPUPercent != nil || t.GPUPercent != nil || t.CPUWatts != nil || t.GPUWatts != nil
+}
+
+// Gate is t as the status reports it under telemetry.enabled: the
+// readings when on, all null when off.
+func (t Telemetry) Gate(enabled bool) Telemetry {
+	if !enabled {
+		return Telemetry{}
+	}
+	t.Enabled = true
+	return t
+}
+
 // WoLStatus is the adapter scan behind the wol block and GET
 // /api/wol-status: every physical adapter with its WoL state.
 type WoLStatus struct {

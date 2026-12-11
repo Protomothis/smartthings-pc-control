@@ -272,6 +272,7 @@
   "share.activity": "Running apps",
   "share.media": "Now playing",
   "share.session": "Session",
+  "share.telemetry": "Usage",
   "slotchange.body": "SmartThings routines that use these slots will point at something else. Save?",
   "slotchange.empty": "(empty)",
   "slotchange.preset": "Preset %d: %s → %s",
