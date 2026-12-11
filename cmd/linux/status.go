@@ -64,6 +64,7 @@ func printConfig(w io.Writer, dir string, cfg config.Config, readable bool) {
 	}
 	fmt.Fprintln(w)
 	fmt.Fprintf(w, "  port %d, secret %s, WebUI remote %s\n", cfg.Port, map[bool]string{true: "set", false: "NOT SET"}[cfg.Secret != ""], onOff(cfg.WebUIRemote))
+	fmt.Fprintf(w, "  %s\n", webUISummary(cfg))
 	fmt.Fprintf(w, "  grace period %s (%ds)\n", onOff(cfg.ShutdownGrace), int(cfg.GraceDuration()/time.Second))
 	tg := cfg.Telegram
 	fmt.Fprintf(w, "  Telegram %s, bot token %s, chat id %s, commands %s\n", onOff(tg.Enabled),

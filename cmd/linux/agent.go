@@ -92,12 +92,16 @@ type Extension interface {
 type paths struct {
 	Config string // config.json
 	State  string // state.json
+	// Run holds webui-url (systemd RuntimeDirectory=, 0755); "" writes
+	// nothing.
+	Run string
 }
 
 // defaultPaths are the folders the packaging creates (linux-agent.md §4.3).
 var defaultPaths = paths{
 	Config: "/etc/smartthings-pc-control",
 	State:  "/var/lib/smartthings-pc-control",
+	Run:    "/run/smartthings-pc-control",
 }
 
 // agent is the client: the live configuration and every part built on it.

@@ -7,6 +7,7 @@
 //	smartthings-pc-control run      the daemon (systemd ExecStart)
 //	smartthings-pc-control setup    secret, WebUI remote access, Telegram
 //	smartthings-pc-control status   daemon, configuration, Wake-on-LAN
+//	smartthings-pc-control open     the local WebUI in the browser (app menu)
 //	smartthings-pc-control version
 //
 // Built as `go build -ldflags "-X main.Version=<v>" ./cmd/linux` with
@@ -40,6 +41,7 @@ commands:
   run       run the service (systemd starts it)
   setup     set the secret, WebUI remote access and Telegram (sudo)
   status    show whether the service answers, the settings and Wake-on-LAN
+  open      open the WebUI on this machine in the browser (the app menu entry)
   version   print the version
 `
 
@@ -67,6 +69,8 @@ func dispatch(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runSetup(args[1:], defaultPaths.Config, stdin, stdout, stderr)
 	case "status":
 		return runStatus(defaultPaths.Config, newPlatform(), stdout)
+	case "open":
+		return runOpen(defaultPaths, openBrowser, stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "smartthings-pc-control %s (%s/%s)\n", Version, runtime.GOOS, runtime.GOARCH)
 		return 0

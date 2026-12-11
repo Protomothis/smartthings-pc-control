@@ -285,8 +285,11 @@ func printNext(w io.Writer, cfg config.Config) {
 	fmt.Fprintln(w, "  sudo systemctl restart smartthings-pc-control   # apply the settings")
 	fmt.Fprintln(w, "  SmartThings app: Add device > Scan nearby, then enter the secret in the device settings")
 	fmt.Fprintf(w, "  Allow TCP %d and UDP 1900 (discovery) in the firewall if one is on\n", cfg.Port)
+	if cfg.Secret != "" {
+		fmt.Fprintf(w, "  WebUI: %s on this machine, or SmartThings PC Control in the app menu (sign in with the secret)\n", localWebUIURL(cfg.Port+1))
+	}
 	if cfg.WebUIRemote {
-		fmt.Fprintf(w, "  WebUI: http://<this host>:%d (sign in with the secret; also allow TCP %d)\n", cfg.Port+1, cfg.Port+1)
+		fmt.Fprintf(w, "  WebUI from the LAN: http://<this host>:%d (also allow TCP %d)\n", cfg.Port+1, cfg.Port+1)
 	}
 	fmt.Fprintln(w, "  smartthings-pc-control status                  # check it answers")
 }
