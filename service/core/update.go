@@ -67,8 +67,12 @@ type UpdateChecker struct {
 	After func(time.Duration) <-chan time.Time
 	// Latest receives every successful lookup.
 	Latest *LatestRelease
-	Emit   EmitFunc
-	Log    func(format string, args ...any)
+	// Command, when set, is how to install the update on this client
+	// (Linux: "sudo smartthings-pc-control update"); it goes into the event
+	// as "command". Windows leaves it empty and its event stays as it was.
+	Command string
+	Emit    EmitFunc
+	Log     func(format string, args ...any)
 }
 
 // NewUpdateChecker returns the production checker for version.
@@ -133,11 +137,15 @@ func (c *UpdateChecker) Check(ctx context.Context) bool {
 			url = release.Page
 		}
 		c.Log("Update available: %s (current %s)", rel.TagName, c.Version)
-		c.Emit("system", "update_available", map[string]string{
+		fields := map[string]string{
 			"version": rel.TagName,
 			"current": c.Version,
 			"url":     url,
-		})
+		}
+		if c.Command != "" {
+			fields["command"] = c.Command
+		}
+		c.Emit("system", "update_available", fields)
 		st.LastNotifiedTag = rel.TagName
 		emitted = true
 		return true

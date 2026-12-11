@@ -215,6 +215,29 @@ func TestRenderMissingFieldIsEmptyNotNoValue(t *testing.T) {
 	}
 }
 
+// The Linux client's update event carries the command that installs it
+// (#185); the summary shows it in both detail levels.
+func TestUpdateAvailableShowsCommand(t *testing.T) {
+	const cmd = "sudo smartthings-pc-control update"
+	for _, lang := range []string{LangKo, LangEn} {
+		for _, detail := range []string{DetailSimple, DetailFull} {
+			r, err := NewRenderer(lang, detail)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ev := notify.Event{Category: "system", Kind: "update_available", At: goldenTime,
+				Fields: map[string]string{"version": "v1.3.1", "current": "v1.3.0", "url": "https://x", "command": cmd}}
+			out, err := r.Render(ev, goldenPC)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out, "<code>"+cmd+"</code>") {
+				t.Errorf("%s/%s: command missing: %q", lang, detail, out)
+			}
+		}
+	}
+}
+
 func TestPowerStoppingNamesTheReason(t *testing.T) {
 	// #87: power.stopping is on by default now, so its message has to say
 	// what is happening rather than print the wire value at the reader.
