@@ -321,15 +321,12 @@ function T.test_a_v13_device_migrates_to_v17_and_keeps_its_halves()
   h.assert_true(profiles.is_shipped("pc.v13"), "v13 stays packaged")
   h.assert_equal(profiles.migration_for("pc.v13"), "pc.v17")
   h.assert_equal(profiles.migration_for("pc-battery.v13"), "pc-battery.v17")
-  h.assert_equal(profiles.migration_for("pc-server.v13"), "pc-server.v17")
   h.assert_equal(profiles.migration_for("pc.v13", true), "pc-battery.v17")
   -- A device whose statuses already settled on telemetry lands on the card.
   h.assert_equal(profiles.migration_for("pc.v13", false, true), "pc-load.v17")
   h.assert_equal(profiles.migration_for("pc-battery.v13", false, true), "pc-battery-load.v17")
-  h.assert_equal(profiles.migration_for("pc-server.v13", false, true), "pc-server-load.v17")
   -- `ensure` moves it on the first init.
-  for _, case in ipairs({ { "pc.v13", "pc.v17" }, { "pc-battery.v13", "pc-battery.v17" },
-      { "pc-server.v13", "pc-server.v17" } }) do
+  for _, case in ipairs({ { "pc.v13", "pc.v17" }, { "pc-battery.v13", "pc-battery.v17" } }) do
     profiles.reset()
     local device = device_on(case[1], "v13-" .. case[1])
     h.assert_equal(profiles.ensure(device), case[2], case[1])

@@ -43,8 +43,8 @@ local profiles = {}
 profiles.VERSION = 17
 
 -- The last generation with the `iconStyle` axis (#100, `KNOWN`), and the
--- published one before the load card: `pc.v13`, `pc-battery.v13` and
--- #185's `pc-server.v13`.
+-- published one before the load card: `pc.v13` and `pc-battery.v13`. The
+-- server profile (#185) never shipped as v13 - it starts at v17.
 profiles.LAST_STYLED = 12
 profiles.PREVIOUS = 13
 
@@ -189,8 +189,8 @@ profiles.CURRENT = {
 -- is not in here belongs to another driver, or to a version newer than this
 -- one, and is left alone. #107: the ten v1 names (the default and the nine
 -- icon variants of #100), then twenty names per generation up to v12 (every
--- style with and without the battery, #116), then v13's two (#136) and
--- #185's server, then the ROLLBACK names, then the six current ones (#188).
+-- style with and without the battery, #116), then v13's two (#136),
+-- then the ROLLBACK names, then the six current ones (#188).
 profiles.KNOWN = {}
 for _, style in ipairs(profiles.STYLES) do
   profiles.KNOWN[#profiles.KNOWN + 1] = profiles.name_for(style, false, 1)
@@ -204,7 +204,6 @@ for version = 2, profiles.LAST_STYLED do
 end
 profiles.KNOWN[#profiles.KNOWN + 1] = string.format("pc.v%d", profiles.PREVIOUS)
 profiles.KNOWN[#profiles.KNOWN + 1] = string.format("pc-battery.v%d", profiles.PREVIOUS)
-profiles.KNOWN[#profiles.KNOWN + 1] = string.format("pc-server.v%d", profiles.PREVIOUS)
 
 -- edge 1.2.1: the profiles of the edge-v1.3.0 work that only
 -- the Dev channel saw - v14 (two names), v15 (`pc[-monitor][-watch][-battery]`)

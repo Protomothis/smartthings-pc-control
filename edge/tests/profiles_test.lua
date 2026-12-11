@@ -188,10 +188,9 @@ function T.test_known_is_every_v1_name_then_every_dev_generation_name_then_every
       end
     end
   end
-  -- v13, published: the two of #136 and #185's server.
+  -- v13, published: the two of #136 (the server never shipped as v13).
   expected[#expected + 1] = "pc.v13"
   expected[#expected + 1] = "pc-battery.v13"
-  expected[#expected + 1] = "pc-server.v13"
   -- edge 1.2.1: then the Dev-only edge-v1.3.0 names, to roll back.
   for _, name in ipairs(profiles.ROLLBACK) do
     expected[#expected + 1] = name
@@ -202,7 +201,7 @@ function T.test_known_is_every_v1_name_then_every_dev_generation_name_then_every
     expected[#expected + 1] = name
   end
   h.assert_deep_equal(profiles.KNOWN, expected)
-  h.assert_equal(#profiles.KNOWN, 233 + 14 + 6)
+  h.assert_equal(#profiles.KNOWN, 232 + 14 + 6)
 end
 
 function T.test_only_v1_and_the_current_generation_are_shipped()
