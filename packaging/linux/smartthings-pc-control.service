@@ -47,7 +47,8 @@ RuntimeDirectoryMode=0755
 #  - AF_UNIX for the system D-Bus (logind via systemctl/busctl) and for
 #    sd_notify; AF_NETLINK for ethtool (Wake-on-LAN state) and interface
 #    addresses.
-#  - Starting systemctl, busctl, ethtool and loginctl as children, and on a
+#  - Starting systemctl, busctl, ethtool, loginctl and (telemetry on, #188)
+#    nvidia-smi as children, and on a
 #    desktop systemd-inhibit (keep-awake's idle inhibitor, which logind
 #    grants to anyone by default). Locking (LockSessions) is not covered by
 #    CAP_SYS_BOOT: logind wants CAP_SYS_ADMIN or polkit. CAP_SYS_ADMIN is
@@ -60,7 +61,16 @@ AmbientCapabilities=
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-PrivateDevices=yes
+# Not PrivateDevices=: its private /dev has no /dev/nvidia*, which
+# nvidia-smi needs for the telemetry GPU figures (#188, off by default).
+# The device cgroup gives the same closure: only the pseudo devices
+# (/dev/null, zero, random, …) and the NVIDIA driver's nodes (major
+# nvidia-frontend: /dev/nvidia0…, nvidiactl). A host without the driver has
+# no such group, and systemd skips the line. powercap and amdgpu are sysfs
+# files, which ProtectKernelTunables= leaves readable.
+DevicePolicy=closed
+DeviceAllow=char-nvidia-frontend rw
+DeviceAllow=char-nvidia-caps rw
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes

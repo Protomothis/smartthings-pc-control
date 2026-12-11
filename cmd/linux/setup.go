@@ -28,13 +28,16 @@ type setupOptions struct {
 	TelegramChatID  *string
 	TelegramControl *bool
 	Port            *int
+	// Telemetry is --telemetry on|off (#188): CPU/GPU usage and power in
+	// the status.
+	Telemetry *bool
 }
 
 // any reports whether any flag was given: then setup applies just those
 // and asks nothing.
 func (o setupOptions) any() bool {
 	return o.Secret != nil || o.GenerateSecret || o.RemoteWebUI != nil || o.TelegramToken != nil ||
-		o.TelegramChatID != nil || o.TelegramControl != nil || o.Port != nil
+		o.TelegramChatID != nil || o.TelegramControl != nil || o.Port != nil || o.Telemetry != nil
 }
 
 // parseSetupFlags reads the `setup` arguments.
@@ -49,6 +52,7 @@ func parseSetupFlags(args []string, stderr io.Writer) (setupOptions, error) {
 		chatID  = fs.String("telegram-chat-id", "", "Telegram chat id notifications go to")
 		control = fs.Bool("telegram-control", false, "accept commands from Telegram (=false turns it off)")
 		port    = fs.Int("port", 0, "hub API port (the WebUI uses the next one)")
+		tel     = fs.String("telemetry", "", "on or off: send CPU/GPU usage and power to SmartThings")
 	)
 	fs.BoolVar(&o.GenerateSecret, "generate-secret", false, "set a new random secret and print it")
 	fs.Usage = func() {
@@ -73,6 +77,8 @@ func parseSetupFlags(args []string, stderr io.Writer) (setupOptions, error) {
 			o.TelegramChatID = chatID
 		case "telegram-control":
 			o.TelegramControl = control
+		case "telemetry":
+			o.Telemetry = new(bool) // the value is checked below
 		case "port":
 			o.Port = port
 		}
@@ -80,7 +86,25 @@ func parseSetupFlags(args []string, stderr io.Writer) (setupOptions, error) {
 	if o.Secret != nil && o.GenerateSecret {
 		return o, errors.New("setup: --secret and --generate-secret exclude each other")
 	}
+	if o.Telemetry != nil {
+		on, ok := parseOnOff(*tel)
+		if !ok {
+			return o, fmt.Errorf("setup: --telemetry takes on or off, not %q", *tel)
+		}
+		*o.Telemetry = on
+	}
 	return o, nil
+}
+
+// parseOnOff reads "on"/"off" (and the usual yes/no, true/false spellings).
+func parseOnOff(s string) (on, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "on", "yes", "true", "1":
+		return true, true
+	case "off", "no", "false", "0":
+		return false, true
+	}
+	return false, false
 }
 
 // checkSecret refuses a secret the hub cannot send: it travels in a
@@ -128,6 +152,9 @@ func applyOptions(cfg config.Config, o setupOptions) (out config.Config, shown s
 	}
 	if o.RemoteWebUI != nil {
 		cfg.WebUIRemote = *o.RemoteWebUI
+	}
+	if o.Telemetry != nil {
+		cfg.Telemetry.Enabled = *o.Telemetry
 	}
 	if o.TelegramToken != nil {
 		switch tok := strings.TrimSpace(*o.TelegramToken); tok {
@@ -228,6 +255,9 @@ func interview(cfg config.Config, p prompter) setupOptions {
 		ctl := p.yesNo("   Accept commands (/shutdown, /restart, …) from Telegram?", cfg.Telegram.ControlEnabled)
 		o.TelegramControl = &ctl
 	}
+	fmt.Fprintln(p.out)
+	tel := p.yesNo("4. Send CPU/GPU usage and power to SmartThings (runs nvidia-smi every 5 s if present)?", cfg.Telemetry.Enabled)
+	o.Telemetry = &tel
 	return o
 }
 

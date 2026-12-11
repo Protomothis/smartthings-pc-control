@@ -122,3 +122,31 @@ func TestSetupInterview(t *testing.T) {
 		t.Errorf("the generated secret must be shown exactly once:\n%s", out.String())
 	}
 }
+
+// --telemetry on|off writes telemetry.enabled (#188); anything else is
+// refused before config.json is touched.
+func TestSetupTelemetryFlag(t *testing.T) {
+	for _, c := range []struct {
+		arg  string
+		want bool
+		ok   bool
+	}{{"on", true, true}, {"off", false, true}, {"YES", true, true}, {"maybe", false, false}} {
+		var errb bytes.Buffer
+		o, err := parseSetupFlags([]string{"--telemetry", c.arg}, &errb)
+		if !c.ok {
+			if err == nil {
+				t.Errorf("%s: accepted", c.arg)
+			}
+			continue
+		}
+		if err != nil || o.Telemetry == nil || !o.any() {
+			t.Fatalf("%s: %+v %v", c.arg, o, err)
+		}
+		cfg := config.Default().WithDefaults()
+		cfg.Telemetry.Enabled = !c.want
+		got, _, err := applyOptions(cfg, o)
+		if err != nil || got.Telemetry.Enabled != c.want {
+			t.Errorf("%s: telemetry %v, err %v", c.arg, got.Telemetry.Enabled, err)
+		}
+	}
+}
