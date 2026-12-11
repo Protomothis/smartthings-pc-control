@@ -123,9 +123,11 @@ func (d *daemon) run(ctx context.Context) int {
 
 	stop := make(chan struct{})
 	go core.EmitStarted(a.notifier.Emit, d.version, d.bootTime(), d.externalIP)
-	// Update check: a notification only, the client never updates itself
-	// (linux-agent.md §6.4).
-	go core.NewUpdateChecker(a.state, statePath, d.version, &a.latest, a.notifier.Emit, logx.Printf).Run(stop)
+	// Update check: a notification only, the daemon never updates itself
+	// (linux-agent.md §6.4); the event names the command that does.
+	checker := core.NewUpdateChecker(a.state, statePath, d.version, &a.latest, a.notifier.Emit, logx.Printf)
+	checker.Command = updateCommand
+	go checker.Run(stop)
 	go a.watchDesktop(stop, awakeCheckEvery)
 	// CPU/GPU usage and power (#188); idle while telemetry.enabled is off.
 	go a.tel.Run(stop)

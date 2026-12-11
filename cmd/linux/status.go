@@ -89,7 +89,7 @@ func printDaemon(w io.Writer, st stapi.Status, err error, cfg config.Config) {
 		fmt.Fprintf(w, "  schedule: %v at %v\n", st.Schedule["command"], st.Schedule["execute_at"])
 	}
 	if st.Update.Available {
-		fmt.Fprintf(w, "  update available: %s\n", st.Update.Latest)
+		fmt.Fprintf(w, "  update available: %s (%s)\n", st.Update.Latest, updateCommand)
 	}
 	if t := st.Telemetry; t.Enabled {
 		fmt.Fprintf(w, "  telemetry: CPU %s %s, GPU %s %s\n", figure(t.CPUPercent, "%"), figure(t.CPUWatts, " W"), figure(t.GPUPercent, "%"), figure(t.GPUWatts, " W"))
