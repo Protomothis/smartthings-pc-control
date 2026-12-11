@@ -155,6 +155,7 @@ init → handlers/* → poll → push · wol · discovery → device/* → state
 - `session`은 옵트인이다. `smartthings.expose_session`이 꺼져 있으면 `{"exposed": false}`뿐이고, 켜져 있어도 세션을 읽을 수 없으면 `locked`가 없다. `idle_seconds`는 트레이 앱의 하트비트가 90초 이내일 때만 실린다.
 - `platform`(#185, `features.platform`)은 장치의 화면을 고른다. `linux`면 서버 프로필(§6.6), 없거나 다른 값이면 Windows로 보고 프로필을 건드리지 않는다. 단 `linux`라도 `features`에 `lock`이나 `awake`가 있으면(로컬 그래픽 세션이 있는 Linux 데스크톱, #187 아이디어 — `features.offers_desktop`) PC 화면에 둔다. `linux`인 PC의 명령 목록(`supportedCommands`)에는 화면 끄기/켜기가 없고, 잠금은 `features`에 `lock`이 있을 때만 있다.
 - `features`의 `lock`은 Linux 클라이언트만 싣는다(그래픽 세션이 있을 때 `awake`와 함께). Windows 서비스는 잠금이 늘 되므로 싣지 않고, 드라이버도 잠금 명령에 기능을 요구하지 않는다(`COMMAND_FEATURE`에 없음). 세션이 없어지면(로그아웃) 두 기능이 빠지고 `lock`·`awake`·`awakeoff`는 `501 unsupported`, 켜져 있던 잠들지 않기는 꺼지며 `awake.changed`를 보낸다. Linux 데스크톱의 `session` 블록은 logind의 `LockedHint`와 사용자 이름이다(`idle_seconds` 없음).
+- `telemetry`(#188)는 늘 있는 객체 `{"enabled": bool, "cpu_percent", "gpu_percent", "cpu_watts", "gpu_watts"}`다. 값은 소수 한 자리 숫자이거나, 이 PC에서 읽을 수 없으면(NVIDIA 없음 → `gpu_watts`, RAPL 없음 → `cpu_watts`, 첫 표본 전) `null`. `telemetry.enabled`(Windows 기본 켜짐, Linux 기본 꺼짐)가 꺼져 있으면 `enabled: false`에 네 값 모두 `null`이다. `features`의 `telemetry`는 값이 하나라도 있을 때만 실린다. 서비스가 5초마다 표본을 떠 두고 status는 그것을 복사만 한다. 수치 변화는 push를 일으키지 않는다(다른 이벤트의 push와 폴링에 실려 갈 뿐). `gpu_percent`는 가장 바쁜 GPU의 3D·연산 엔진, `gpu_watts`는 GPU 보드 전력의 합이다.
 
 ### 3.3 `POST /st/v1/command`
 
