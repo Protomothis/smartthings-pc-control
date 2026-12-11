@@ -1095,6 +1095,10 @@ features.LOAD_UNKNOWN = "—"
 -- the device's budget (platform notes "이벤트 예산").
 features.LOAD_PERCENT_STEP = 5
 features.LOAD_WATT_STEP = 5
+-- And how long since the row last went out: on a busy PC a value moves by a
+-- step almost every poll, so at a 10 s interval the card alone would cost
+-- three events a poll. A move to or from `LOAD_UNKNOWN` does not wait.
+features.LOAD_MIN_SECONDS = 60
 
 --- #188: true when the status says telemetry is on: `telemetry.enabled` when
 --- the client sends it, else `features` listing "telemetry". A client older
@@ -1191,11 +1195,13 @@ local function load_number(text)
   return nil
 end
 
---- #188: may an ordinary poll replace the load row value `old` with `new`?
+--- #188: may an ordinary poll replace the load row value `old` with `new`,
+--- `elapsed` seconds after the row last went out (nil: not known, no wait)?
 --- A different text that is not a number of the same unit (to or from
---- `LOAD_UNKNOWN`) always; a number only once it moved by the step. emit's
---- funnel asks (`emit.DAMPED`); a forced emit does not.
-function features.load_moved(old, new)
+--- `LOAD_UNKNOWN`) always; a number only once it moved by the step and
+--- `LOAD_MIN_SECONDS` have passed. emit's funnel asks (`emit.DAMPED`); a
+--- forced emit does not.
+function features.load_moved(old, new, elapsed)
   if old == new then
     return false
   end
@@ -1203,6 +1209,9 @@ function features.load_moved(old, new)
   local b, unit_b = load_number(new)
   if a == nil or b == nil or unit_a ~= unit_b then
     return true
+  end
+  if elapsed ~= nil and elapsed >= 0 and elapsed < features.LOAD_MIN_SECONDS then
+    return false
   end
   local step = unit_a == "W" and features.LOAD_WATT_STEP or features.LOAD_PERCENT_STEP
   return math.abs(a - b) >= step

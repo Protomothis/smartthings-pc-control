@@ -23,7 +23,8 @@
 --                      events against the device's budget too; on a restart a
 --                      row whose value equals the hub's state cache counts as
 --                      sent (`seeding`); a `DAMPED` row (#188, the load
---                      card) only once its value moved by a step
+--                      card) only once its value moved by a step and a
+--                      minute passed (to or from "—" at once)
 
 local caps = require "caps"
 local clock = require "device.clock"
@@ -487,7 +488,7 @@ end
 --------------------------------------------------------------------------------
 
 -- #188: rows whose ordinary (unforced) update waits until the value moved
--- far enough - row key -> `fn(last_sent, new)`, true to send. The load card
+-- far enough - row key -> `fn(last_sent, new, seconds_since_sent)`, true to send. The load card
 -- jitters by a point every poll; sending each would cost three events a poll.
 -- A forced emit (answer, paint, rotate) carries the latest value regardless.
 emit.DAMPED = {}
@@ -530,7 +531,7 @@ function emit.rows(device, records, opts)
       end
       local damp = emit.DAMPED[key]
       local settled = not forced and last ~= nil and last.sig ~= sig and damp ~= nil
-        and not damp(last.value, e.value)
+        and not damp(last.value, e.value, last.at and clock.epoch() - last.at or nil)
       if queue and not forced and not last then
         -- This row's batch has not gone yet: it carries the latest value.
         enqueue(queue, key, e)

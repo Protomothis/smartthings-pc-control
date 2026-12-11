@@ -6,6 +6,7 @@
 
 local h = require "helpers"
 local caps = require "caps"
+local clock = require "device.clock"
 local emit = require "device.emit"
 local features = require "features"
 local fields = require "device.fields"
@@ -57,6 +58,18 @@ local function load_sent(device, from)
     end
   end
   return out
+end
+
+-- Run `body(advance)` on a fake epoch clock; `advance(seconds)` moves it.
+local function with_clock(body)
+  local real = clock.wallclock
+  local now = 1000000
+  clock.wallclock = function() return now end
+  local ok, err = pcall(body, function(seconds) now = now + seconds end)
+  clock.wallclock = real
+  if not ok then
+    error(err, 0)
+  end
 end
 
 --------------------------------------------------------------------------------
@@ -147,6 +160,11 @@ function T.test_a_value_moves_only_by_a_step()
   h.assert_true(features.load_moved("37%", "32%"))
   h.assert_false(features.load_moved("85 W", "89 W"))
   h.assert_true(features.load_moved("85 W", "90 W"))
+  -- A step waits for LOAD_MIN_SECONDS since the row last went out.
+  h.assert_false(features.load_moved("37%", "80%", 59))
+  h.assert_true(features.load_moved("37%", "80%", 60))
+  h.assert_true(features.load_moved("37%", DASH, 1), "to — at once")
+  h.assert_true(features.load_moved(DASH, "37%", 1), "from — at once")
   -- To and from "—" always.
   h.assert_true(features.load_moved("37%", DASH))
   h.assert_true(features.load_moved(DASH, "1%"))
@@ -154,8 +172,11 @@ function T.test_a_value_moves_only_by_a_step()
 end
 
 function T.test_an_ordinary_poll_sends_a_load_row_once_it_moved_by_a_step()
+  with_clock(function(advance)
   local device = device_on(profiles.PC_LOAD, "step")
+  -- A minute apart, so only the step decides here.
   local function poll_with(cpu, watts)
+    advance(features.LOAD_MIN_SECONDS)
     local before = #device.emitted
     emit.rows(device, features.load_records({ cpu, DASH, watts }))
     return load_sent(device, before)
@@ -180,6 +201,57 @@ function T.test_an_ordinary_poll_sends_a_load_row_once_it_moved_by_a_step()
   local before = #device.emitted
   emit.rows(device, features.load_records({ "44%", DASH, "93 W" }), { reason = "answer" })
   h.assert_deep_equal(load_sent(device, before), { "44%", DASH, "93 W" })
+  end)
+end
+
+function T.test_a_busy_pc_at_ten_seconds_sends_a_load_row_once_a_minute_at_most()
+  with_clock(function(advance)
+    local device = device_on(profiles.PC_LOAD, "busy")
+    -- Every poll swings by 30 points and 40 W: each a step.
+    local count = { cpu = 0, gpu = 0, power = 0 }
+    local times = { cpu = {}, power = {} }
+    local t = 0
+    for i = 0, 17 do
+      local high = i % 2 == 0
+      local before = #device.emitted
+      emit.rows(device, features.load_records({ high and "80%" or "50%", high and "70%" or "40%",
+        high and "200 W" or "160 W" }))
+      for j = before + 1, #device.emitted do
+        local e = device.emitted[j]
+        if e.capability == caps.LOAD_CPU then
+          count.cpu = count.cpu + 1
+          times.cpu[#times.cpu + 1] = t
+        elseif e.capability == caps.LOAD_GPU then
+          count.gpu = count.gpu + 1
+        elseif e.capability == caps.LOAD_POWER then
+          count.power = count.power + 1
+          times.power[#times.power + 1] = t
+        end
+      end
+      advance(10)
+      t = t + 10
+    end
+    -- 180 s: the first send at 0, then the first poll a minute on whose
+    -- value differs from the one shown (at 60 it is the same "80%" again) -
+    -- three per row, not 18, never two inside a minute.
+    h.assert_deep_equal(times.cpu, { 0, 70, 140 })
+    h.assert_deep_equal(times.power, { 0, 70, 140 })
+    h.assert_equal(count.gpu, 3)
+    -- A move to "—" goes at once, and back from it too.
+    advance(10)
+    local before = #device.emitted
+    emit.rows(device, features.load_records({ DASH, "70%", "200 W" }))
+    h.assert_deep_equal(load_sent(device, before), { DASH })
+    advance(10)
+    before = #device.emitted
+    emit.rows(device, features.load_records({ "20%", "70%", "200 W" }))
+    h.assert_deep_equal(load_sent(device, before), { "20%" })
+    -- And a forced emit does not wait either.
+    advance(1)
+    before = #device.emitted
+    emit.rows(device, features.load_records({ "90%", "10%", "50 W" }), { reason = "rotate" })
+    h.assert_deep_equal(load_sent(device, before), { "90%", "10%", "50 W" })
+  end)
 end
 
 function T.test_a_profile_without_the_card_sends_nothing()
