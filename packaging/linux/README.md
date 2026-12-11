@@ -15,6 +15,7 @@ covering all of them.
 | `50-smartthings-pc-control.rules` | `/etc/polkit-1/rules.d/`, only with `--user` | lets that user power off, reboot, suspend and hibernate via logind, and lock the sessions on a desktop |
 | `install.sh` / `uninstall.sh` | — | tar.gz install or upgrade / remove (`--purge` also removes config, state and the `--user` account) |
 | `get.sh` | — | one-line installer: newest non-prerelease (or `--version`), SHA-256 checked against `SHA256SUMS`, .deb via apt-get on Debian-family, else tar.gz + `install.sh`; `--user` forces the tar.gz |
+| `smartthings-pc-control.desktop`, icons (`stage-icons.sh` from `assets/logo/`) | `/usr/local/share/applications/`, `/usr/local/share/icons/hicolor/` (tar.gz), `/usr/share/…` (.deb) | app-menu entry "SmartThings PC Control": runs `smartthings-pc-control open`, which opens the local WebUI |
 | `build-tar.sh` / `build-deb.sh`, `debian/` | — | build the release files (`release.yml`); `debian/` holds the .deb maintainer scripts |
 
 ```sh
@@ -49,10 +50,16 @@ sudo smartthings-pc-control setup          # secret, WebUI remote access, Telegr
   the rule above allows it. Keep-awake needs no extra right.
 - Config: `/etc/smartthings-pc-control/config.json`, state:
   `/var/lib/smartthings-pc-control/` (both 0700, owned by the service user).
+- **WebUI.** Once a secret is set the WebUI listens on
+  `http://127.0.0.1:<port+1>` (5002 by default; sign in with the secret);
+  `setup --remote-webui` opens it to the LAN as well. `smartthings-pc-control
+  open` (the app-menu entry) reads the address from
+  `/run/smartthings-pc-control/webui-url`, which the service writes without
+  any secret, and hands it to `xdg-open`.
 - Ports: **5001/tcp** (hub API), **1900/udp** (SSDP discovery, multicast
-  239.255.255.250) and the WebUI port from the config. The installers do not
-  touch the firewall; open these to the LAN if one is active (e.g. the
-  Proxmox firewall).
+  239.255.255.250) and, with remote access, the WebUI port. The installers
+  do not touch the firewall; open these to the LAN if one is active (e.g.
+  the Proxmox firewall).
 - Logs: `journalctl -u smartthings-pc-control -f` (add `-b` for this boot).
 - Do not mix the two: `install.sh` refuses when the .deb is installed, and the
   .deb warns when a tar.gz unit in `/etc/systemd/system` would override it.

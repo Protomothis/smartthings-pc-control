@@ -28,6 +28,13 @@ ConfigurationDirectoryMode=0700
 StateDirectory=smartthings-pc-control
 StateDirectoryMode=0700
 ReadWritePaths=/etc/smartthings-pc-control
+# /run/smartthings-pc-control/webui-url: the local WebUI address (never a
+# secret), world-readable so "smartthings-pc-control open" (the app-menu
+# entry, run as the desktop user) finds the port without config.json.
+# systemd makes it writable under ProtectSystem=strict and removes it at
+# the stop.
+RuntimeDirectory=smartthings-pc-control
+RuntimeDirectoryMode=0755
 
 # Hardening. What the service still needs:
 #  - CAP_SYS_BOOT: logind allows PowerOff/Reboot/Suspend/Hibernate to a
@@ -35,7 +42,8 @@ ReadWritePaths=/etc/smartthings-pc-control
 #    without polkitd. It is the only capability root keeps; without
 #    CAP_DAC_OVERRIDE root can still write the root-owned 0700 config and
 #    state directories (install.sh hands them back to root).
-#  - TCP 5001 (hub API) and UDP 1900 + multicast 239.255.255.250 (SSDP).
+#  - TCP 5001 (hub API), 5002 (WebUI: 127.0.0.1, every address with remote
+#    access) and UDP 1900 + multicast 239.255.255.250 (SSDP).
 #  - AF_UNIX for the system D-Bus (logind via systemctl/busctl) and for
 #    sd_notify; AF_NETLINK for ethtool (Wake-on-LAN state) and interface
 #    addresses.

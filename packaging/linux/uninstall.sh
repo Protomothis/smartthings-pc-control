@@ -16,6 +16,10 @@ DROPIN=$DROPIN_DIR/user.conf
 RULES=/etc/polkit-1/rules.d/50-$NAME.rules
 CONF_DIR=/etc/$NAME
 STATE_DIR=/var/lib/$NAME
+APPS_DIR=/usr/local/share/applications
+DESKTOP=$APPS_DIR/$NAME.desktop
+ICON_DIR=/usr/local/share/icons/hicolor
+ICONS="scalable/apps/$NAME.svg 48x48/apps/$NAME.png 128x128/apps/$NAME.png 256x256/apps/$NAME.png"
 GECOS="SmartThings PC Control"
 
 die() {
@@ -52,6 +56,16 @@ if [ -f "$UNIT" ] && command -v systemctl >/dev/null 2>&1; then
 fi
 rm -f "$UNIT" "$DROPIN" "$RULES" "$BIN" "$BIN.new"
 rmdir "$DROPIN_DIR" 2>/dev/null || true
+rm -f "$DESKTOP" "$DESKTOP.new"
+for icon in $ICONS; do
+	rm -f "$ICON_DIR/$icon"
+done
+if command -v update-desktop-database >/dev/null 2>&1 && [ -d "$APPS_DIR" ]; then
+	update-desktop-database -q "$APPS_DIR" || true
+fi
+if [ -f "$ICON_DIR/icon-theme.cache" ] && command -v gtk-update-icon-cache >/dev/null 2>&1; then
+	gtk-update-icon-cache -q -t "$ICON_DIR" || true
+fi
 if command -v systemctl >/dev/null 2>&1; then
 	systemctl daemon-reload
 	systemctl reset-failed "$NAME" >/dev/null 2>&1 || true

@@ -11,8 +11,10 @@
 # Layout: /usr/bin/smartthings-pc-control, the systemd unit in
 # /usr/lib/systemd/system (ExecStart= rewritten to /usr/bin), docs and the
 # polkit rule (unused: the package runs the service as root) in
-# /usr/share/doc/smartthings-pc-control. No conffiles: the only file in /etc
-# is config.json, which "smartthings-pc-control setup" writes.
+# /usr/share/doc/smartthings-pc-control, the app-menu entry in
+# /usr/share/applications with its icon in /usr/share/icons/hicolor. No
+# conffiles: the only file in /etc is config.json, which
+# "smartthings-pc-control setup" writes.
 set -eu
 
 NAME=smartthings-pc-control
@@ -64,6 +66,15 @@ cp "$HERE/README.md" "$doc/README.md"
 cp "$HERE/50-$NAME.rules" "$doc/50-$NAME.rules.example"
 cp "$REPO/LICENSE" "$doc/copyright"
 chmod 0644 "$root/usr/lib/systemd/system/$NAME.service" "$doc"/*
+
+# App-menu entry (runs "smartthings-pc-control open") and its icon. The
+# desktop-file-utils and hicolor-icon-theme dpkg triggers refresh the menu
+# and icon caches where those packages are installed.
+mkdir -p "$root/usr/share/applications"
+sed "s|^Exec=[^ ]*|Exec=/usr/bin/$NAME|" "$HERE/$NAME.desktop" \
+	>"$root/usr/share/applications/$NAME.desktop"
+chmod 0644 "$root/usr/share/applications/$NAME.desktop"
+sh "$HERE/stage-icons.sh" "$REPO" "$root/usr/share/icons/hicolor"
 
 for s in postinst prerm postrm; do
 	cp "$HERE/debian/$s" "$root/DEBIAN/$s"

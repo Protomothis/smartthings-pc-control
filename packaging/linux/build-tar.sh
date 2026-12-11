@@ -5,8 +5,8 @@
 #
 # Writes <outdir>/smartthings-pc-control_<version>_linux_<arch>.tar.gz
 # (outdir defaults to dist) with one folder of the same name holding the
-# binary, systemd unit, polkit rule, install.sh, uninstall.sh, README.md and
-# LICENSE: unpack, cd into it, sudo ./install.sh.
+# binary, systemd unit, polkit rule, app-menu entry and icons, install.sh,
+# uninstall.sh, README.md and LICENSE: unpack, cd into it, sudo ./install.sh.
 set -eu
 
 NAME=smartthings-pc-control
@@ -44,6 +44,11 @@ chmod 0755 "$stage/$dir/$NAME" "$stage/$dir/install.sh" "$stage/$dir/uninstall.s
 cp "$HERE/$NAME.service" "$HERE/50-$NAME.rules" "$HERE/README.md" "$REPO/LICENSE" "$stage/$dir/"
 chmod 0644 "$stage/$dir/$NAME.service" "$stage/$dir/50-$NAME.rules" \
 	"$stage/$dir/README.md" "$stage/$dir/LICENSE"
+
+# App-menu entry and its icon (hicolor tree, as install.sh copies it).
+cp "$HERE/$NAME.desktop" "$stage/$dir/"
+chmod 0644 "$stage/$dir/$NAME.desktop"
+sh "$HERE/stage-icons.sh" "$REPO" "$stage/$dir/icons/hicolor"
 
 mkdir -p "$out"
 out=$(CDPATH= cd -- "$out" && pwd)

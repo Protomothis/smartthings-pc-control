@@ -146,6 +146,7 @@ func (d *daemon) run(ctx context.Context) int {
 	a.st.StopSSDP()
 	shutdown(cmdSrv)
 	shutdown(webSrv)
+	removeWebUIURL(d.dirs.Run)
 	a.notifier.Stop() // delivers what is queued
 	if restart.Load() {
 		return 1
@@ -180,9 +181,10 @@ func (d *daemon) waitForSecret(ctx context.Context) (config.Config, bool) {
 	}
 }
 
-// serve opens the hub API port and, with remote access on, the WebUI on
-// the next one. A port that cannot be opened is an error: nothing would
-// reach the client.
+// serve opens the hub API port and the WebUI on the next one (loopback,
+// or every address with remote access: webUIListen). A hub API port that
+// cannot be opened is an error: nothing would reach the client. The WebUI
+// is not: it is logged and the hub API serves on.
 func (d *daemon) serve(a *agent, cfg config.Config) (cmd, web *http.Server, err error) {
 	ln, err := d.listen(":" + strconv.Itoa(cfg.Port))
 	if err != nil {
@@ -195,19 +197,30 @@ func (d *daemon) serve(a *agent, cfg config.Config) (cmd, web *http.Server, err 
 	logx.Printf("Hub API listening on :%d", cfg.Port)
 
 	webPort := cfg.Port + 1
-	if !cfg.WebUIRemote {
-		logx.Printf("WebUI off (turn on remote access with `smartthings-pc-control setup --remote-webui`)")
-		return cmd, nil, nil
+	addr, remote, ok := webUIListen(cfg)
+	if !ok {
+		return cmd, nil, nil // run only gets here with a secret
 	}
-	wln, err := d.listen(":" + strconv.Itoa(webPort))
+	wln, err := d.listen(addr)
 	if err != nil {
 		// The hub API works without it; say why the WebUI does not.
 		logx.Printf("ERROR: WebUI port %d: %v (is another program using it?)", webPort, err)
 		return cmd, nil, nil
 	}
-	web = newServer(a.web.Handler(webPort, true))
+	h := a.web.LoopbackHandler(webPort)
+	if remote {
+		h = a.web.Handler(webPort, true)
+	}
+	web = newServer(h)
 	go serveOn(web, wln, "WebUI")
-	logx.Printf("WebUI listening on http://0.0.0.0:%d (remote access enabled)", webPort)
+	if remote {
+		logx.Printf("WebUI listening on http://0.0.0.0:%d (remote access enabled)", webPort)
+	} else {
+		logx.Printf("WebUI listening on http://127.0.0.1:%d (this machine only; `setup --remote-webui` opens it to the LAN)", webPort)
+	}
+	if err := writeWebUIURL(d.dirs.Run, localWebUIURL(webPort)); err != nil {
+		logx.Printf("WARNING: %s: %v (the app-menu entry falls back to the default port)", webUIURLFile, err)
+	}
 	return cmd, web, nil
 }
 

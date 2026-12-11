@@ -123,6 +123,8 @@ curl -fsSL https://raw.githubusercontent.com/Protomothis/smartthings-pc-control/
 
 또는 `.deb`를 직접 받거나(`wget https://github.com/Protomothis/smartthings-pc-control/releases/latest/download/smartthings-pc-control_linux_amd64.deb && sudo apt install ./smartthings-pc-control_linux_amd64.deb`), tar.gz를 풀어 `sudo ./install.sh`를 실행하세요. 그다음 `sudo smartthings-pc-control setup`으로 시크릿을 정하고 위의 3단계로 연결하면 돼요. 로그는 `journalctl -u smartthings-pc-control`에서 봐요. 서비스는 root로 돌고, 전용 사용자로 돌리려면 tar.gz에서 `sudo ./install.sh --user stpc`(polkit 필요)를 쓰세요.
 
+시크릿을 정하면 이 PC에서 앱 메뉴의 **SmartThings PC Control**이나 `http://127.0.0.1:5002`(포트+1)로 WebUI를 열 수 있어요.
+
 <br>
 
 ## 자주 묻는 질문

@@ -110,7 +110,7 @@ Proxmox 호스트는 `poweroff` 때 게스트를 스스로 정리하고 끈다(`
 
 - `smartthings-pc-control setup`: 시크릿 정하기, WebUI 원격 접속 켜기, 텔레그램 토큰(선택).
 - `smartthings-pc-control status`: 서비스·허브 연결·WoL 상태를 한 화면에.
-- WebUI는 지금처럼 시크릿이 있고 원격 접속을 켰을 때만 LAN에 연다.
+- WebUI는 시크릿이 있으면 127.0.0.1에, 원격 접속을 켜면 LAN에도 연다(P1 메모).
 
 ## 5. Edge 드라이버
 
@@ -181,3 +181,4 @@ P0만으로도 Windows 코드의 경계가 분명해지므로, P1 이후가 미�
 - 절전 뒤 `power.resumed`는 아직 없다(logind `PrepareForSleep` 구독이 필요).
 - 데스크톱(#187 아이디어): logind에 로컬 그래픽 세션(Type x11/wayland, Active, 좌석 있음, 원격 아님, user 클래스)이 있으면 `features: ["awake","lock"]`이고 `lock`(`loginctl lock-sessions`)·`awake`/`awakeoff`(`systemd-inhibit --what=idle --mode=block … sleep infinity` 자식, Windows와 같은 분·기간·푸시)가 돈다. 세션은 5초 캐시로 상태마다·30초마다 다시 보므로 로그인·로그아웃을 따라가고, 세션이 사라지면 잠들지 않기를 끈다. 없으면 지금처럼 `features: []`와 501. `session` 블록은 logind `LockedHint`.
 - 잠금 권한: logind `LockSessions`는 `CAP_SYS_ADMIN` 또는 polkit `org.freedesktop.login1.lock-sessions`를 본다. 유닛은 `CAP_SYS_BOOT`만 남기고 `CAP_SYS_ADMIN`은 넣지 않는다(너무 넓다). root는 polkit이 늘 허용하고 데스크톱엔 polkitd가 있으니 충분하다. `--user`면 polkit 규칙에 `lock-sessions`를 더했다. idle 억제는 기본 정책이 누구에게나 허용이다.
+- 로컬 WebUI: 시크릿이 있으면 Windows처럼 리스너 하나로 `127.0.0.1:<포트+1>`(루프백 Host 검사, `webui.LoopbackHandler`), 원격 접속이면 `0.0.0.0`. 로그인은 시크릿뿐이다. 앱 메뉴 항목(`.desktop`)은 `smartthings-pc-control open`을 실행하고, 이는 데몬이 남긴 `/run/smartthings-pc-control/webui-url`(비밀 없음, 0644)을 읽어 `xdg-open`한다. 없으면 읽히는 config.json, 그다음 기본 포트.
