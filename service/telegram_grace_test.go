@@ -185,7 +185,10 @@ func TestGraceMessageEditedWhenTimerFires(t *testing.T) {
 	startGraceSink(t)
 
 	// The command handler's grace is seconds long; arm the timer directly.
-	if err := setSchedule("shutdown", 800*time.Millisecond, originRemote); err != nil {
+	// Two seconds, not less: on a busy machine the fake sendMessage can take
+	// longer than a short timer, which then fires before the message id is
+	// stored and the edit has nothing to edit.
+	if err := setSchedule("shutdown", 2*time.Second, originRemote); err != nil {
 		t.Fatal(err)
 	}
 	emit("remote", "grace_scheduled", map[string]string{
