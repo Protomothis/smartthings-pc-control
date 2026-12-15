@@ -69,6 +69,17 @@ function T.test_full_status_core_rows()
     "last_command.origin")
 end
 
+function T.test_the_telemetry_says_whether_the_pc_reads_watts()
+  -- #194: the service holds `watts_readable`; the driver takes it as the vote
+  -- for the load card's power rows (profiles.apply_watts).
+  h.assert_true(features.watts_readable(h.fixture("status.full.json")), "full: gpu_watts read")
+  h.assert_false(features.watts_readable(h.fixture("status.off.json")), "off: nothing sampled yet")
+  -- The full status paints the meter; the one without watts does not.
+  h.assert_deep_equal(value(rows_of(h.fixture("status.full.json")), features.CAP_POWER_METER, "power", "load"),
+    { value = 85, unit = "W" })
+  h.assert_nil(value(rows_of(h.fixture("status.off.json")), features.CAP_POWER_METER, "power", "load"))
+end
+
 function T.test_full_status_identity_and_wol()
   local status = h.fixture("status.full.json")
   h.assert_equal(status.protocol, client.PROTOCOL, "protocol")

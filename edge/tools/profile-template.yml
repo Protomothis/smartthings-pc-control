@@ -1,8 +1,9 @@
 # The ONE hand-written device profile (design doc §6.6, media-notify.md §14).
 #
-# tools/gen-profiles.js turns this file into the six current profiles in
+# tools/gen-profiles.js turns this file into the nine current profiles in
 # profiles/: without and with the battery component (#116), and the headless
-# Linux server's (#185), each without and with the load card (#188), all in
+# Linux server's (#185), each without and with the load card (#188) - and that
+# card again without its power rows (#194, -nowatt), all in
 # the Switch category (#136 - the user picks
 # the icon in the app; the `iconStyle` preference of #100 and its variants
 # are gone). Edit this file, run
@@ -14,7 +15,9 @@
 # placeholders are filled per profile:
 #
 #   __NAME__       the profile name - pc.v19, pc-battery.v19, pc-server.v19,
-#                  pc-load.v19, pc-battery-load.v19, pc-server-load.v19
+#                  pc-load.v19, pc-battery-load.v19, pc-server-load.v19,
+#                  pc-load-nowatt.v19, pc-battery-load-nowatt.v19,
+#                  pc-server-load-nowatt.v19
 #   __CATEGORY__   the main component's category (profiles.CATEGORY)
 #   @battery-begin … @battery-end
 #                  kept only in the -battery profiles; the marker lines go
@@ -26,6 +29,10 @@
 #   @load-begin … @load-end
 #                  #188: kept only in the -load profiles - the load card a
 #                  PC with telemetry off must not carry (profiles.apply_load).
+#   @power-begin … @power-end
+#                  #194: inside the load card, left out of the -nowatt
+#                  profiles - the power rows of a PC that reads no watts
+#                  (profiles.apply_watts).
 #   @media-begin … @media-end, @media-component
 #                  #118: the media group. By default it stays where it is, in
 #                  main, and the three marker lines go. With
@@ -129,10 +136,14 @@ components:
         version: 1
       - id: numbersystem53811.pcgpuload
         version: 1
+# @power-begin
+  # #194: the power rows, left out of the -nowatt cards - a PC that reads no
+  # watts (profiles.apply_watts).
       - id: numbersystem53811.pcpowerdraw
         version: 1
       - id: powerMeter
         version: 1
+# @power-end
 # @load-end
 # @desktop-begin
   # #123: the watch card - what runs on the PC (the opt-in watch list): a

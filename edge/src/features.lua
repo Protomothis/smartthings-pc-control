@@ -1117,10 +1117,13 @@ end
 
 -- #194: the standard power meter, last on the card: the app draws a history
 -- chart for it (a custom capability gets none) and a routine can compare it
--- ("전력이 200 W 이상이면"). A number only - where `pcPowerDraw` says "—"
--- this says 0 (the PC is away, or the client reads no watts): an attribute
--- never sent is "-" and the app warns about the device, the precedent of the
--- media rows' `totalTime` 0 (platform notes "프로필 이전 뒤에는").
+-- ("전력이 200 W 이상이면"). A number only, so it goes out only with a
+-- reading - never 0 for "not known" (a PC that reads no watts, the first
+-- sample, an app that does not answer): that would draw a false 0 W on the
+-- chart and fire a "below" routine. The one 0 it does send is a PC that is
+-- off, asleep or hibernated (`rows.offline_rows`): its CPU and GPU draw
+-- nothing. A PC that reads no watts at all loses the row instead
+-- (`profiles.apply_watts`, the `-nowatt` card).
 features.CAP_POWER_METER = "powerMeter"
 features.POWER_METER_UNIT = "W"
 
@@ -1202,21 +1205,50 @@ function features.load_readings(status)
   return r
 end
 
---- #194: the power meter's value for `watts` (nil: 0, see `CAP_POWER_METER`),
---- rounded like the text row.
+--- #194: the power meter's value for `watts`, rounded like the text row; nil
+--- for nil (no reading: the row is not sent, see `CAP_POWER_METER`).
 function features.power_meter_value(watts)
-  return { value = watts and math.floor(watts + 0.5) or 0, unit = features.POWER_METER_UNIT }
+  if watts == nil then
+    return nil
+  end
+  return { value = math.floor(watts + 0.5), unit = features.POWER_METER_UNIT }
+end
+
+--- #194: whether the status says this PC reads watts at all - the vote for
+--- the load card's power rows (`profiles.apply_watts`). The client's
+--- `telemetry.watts_readable` when it sends one; from a client too old to
+--- (v1.3.0 release candidates) a figure in `cpu_watts` or `gpu_watts` says
+--- true and none says nothing (nil) - one missing reading is no evidence, so
+--- such a PC is never hidden. nil too while telemetry is off or absent.
+function features.watts_readable(status)
+  local telemetry = type(status) == "table" and status.telemetry or nil
+  if type(telemetry) ~= "table" or telemetry.enabled ~= true then
+    return nil
+  end
+  if type(telemetry.watts_readable) == "boolean" then
+    return telemetry.watts_readable
+  end
+  local r = features.load_readings(status)
+  if r and r.watts ~= nil then
+    return true
+  end
+  return nil
 end
 
 --- #188: the load card's records with `values` (three texts, in `LOAD_ROWS`
---- order) and #194 the power meter with `watts`. On a profile without the
---- component they are skipped by emit.
+--- order) and #194 the power meter with `watts` - only with a number (see
+--- `CAP_POWER_METER`). On a profile without the component they are skipped
+--- by emit, and so are the power rows on a `-nowatt` card
+--- (`profiles.has_component_capability`).
 function features.load_records(values, watts)
   local events = {}
   for i, row in ipairs(features.LOAD_ROWS) do
     ev(events, row.cap, row.attr, values[i] or features.LOAD_UNKNOWN, features.LOAD_COMPONENT)
   end
-  ev(events, features.CAP_POWER_METER, "power", features.power_meter_value(watts), features.LOAD_COMPONENT)
+  local meter = features.power_meter_value(watts)
+  if meter then
+    ev(events, features.CAP_POWER_METER, "power", meter, features.LOAD_COMPONENT)
+  end
   return events
 end
 
@@ -1270,7 +1302,7 @@ function features.load_moved(old, new, elapsed, min_seconds)
 end
 
 --- #194: the same question for the power meter (`{ value, unit }`): any
---- other number after the same wait, to or from 0 (the PC away,
+--- other number after the same wait, to or from 0 (the PC off or asleep,
 --- `CAP_POWER_METER`) at once - as the text row's "—".
 function features.meter_moved(old, new, elapsed, min_seconds)
   local a = type(old) == "table" and old.value or old

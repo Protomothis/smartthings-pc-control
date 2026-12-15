@@ -413,7 +413,7 @@ function T.test_the_watch_card_is_its_own_component_on_every_current_profile()
       h.assert_nil(main:find("pcwatch", 1, true), "profiles/" .. file .. " main")
     end
   end
-  h.assert_equal(checked, 4, "#188: the two desktop names and their -load twins")
+  h.assert_equal(checked, 6, "#188: the two desktop names and their -load twins; #194: and -nowatt")
 end
 
 function T.test_the_watch_definition_is_summary_names_and_five_slots()

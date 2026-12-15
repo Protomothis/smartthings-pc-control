@@ -183,6 +183,12 @@ local function resolve(device, e, log)
     log.debug(string.format("%s not in the profile, %s skipped", tostring(e.cap), tostring(e.attr)))
     return nil
   end
+  -- #194: the `-nowatt` load card lacks the power rows.
+  if component and not profiles.has_component_capability(profiles.current_name(device), component.id, e.cap) then
+    log.debug(string.format("%s not in component %s, %s skipped", tostring(e.cap),
+      tostring(component.id), tostring(e.attr)))
+    return nil
+  end
   return cap, attr, component
 end
 

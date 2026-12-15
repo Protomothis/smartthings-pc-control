@@ -28,13 +28,20 @@
 -- server, battery and load, and each `apply_*` changes its own axis and keeps
 -- the other two off the name the device is on.
 --
--- Everything here is pure except `remember`, `ensure`, `apply_battery`,
--- `apply_platform`, `remove_child` and `remove_children`, which touch the
+-- #194: a fourth axis, inside the load card only: a PC that reads no watts
+-- (no RAPL counter, no NVIDIA GPU - an AMD CPU and GPU, say) gets the card
+-- without its power rows, `pc[-server|-battery]-load-nowatt.vN`. A row is on
+-- the screen because the profile lists its capability, so hiding the two
+-- (pcPowerDraw, powerMeter) takes a name without them (`apply_watts`).
+--
+-- Everything here is pure except `remember`, `ensure`, the `apply_*` moves,
+-- `remove_child` and `remove_children`, which touch the
 -- device or the driver, and all of them are guarded: a hub that refuses
 -- `try_update_metadata` or `try_delete_device` must not take the lifecycle
 -- handler down with it.
 
 local caps = require "caps"
+local clock = require "device.clock"
 local fields = require "device.fields"
 
 local profiles = {}
@@ -121,8 +128,9 @@ function profiles.name_for(style, battery, version, load)
   return string.format("%s.v%d", name, version)
 end
 
--- #188: the current name for three axes: `pc[-server|-battery][-load].vN`.
-local function compose(server, battery, load)
+-- #188: the current name for three axes: `pc[-server|-battery][-load].vN`;
+-- #194: `-nowatt` after `-load` for the card without its power rows.
+local function compose(server, battery, load, nowatt)
   local name = "pc"
   if server == true then
     name = name .. "-server"
@@ -131,23 +139,34 @@ local function compose(server, battery, load)
   end
   if load == true then
     name = name .. "-load"
+    -- #194: the card without its power rows; no card, no rows to hide.
+    if nowatt == true then
+      name = name .. "-nowatt"
+    end
   end
   return string.format("%s.v%d", name, profiles.VERSION)
 end
 
 --- #188: THE current profile for the three axes - the one function every
 --- move asks. A server has no battery twin (#185), so `battery` is ignored
---- for one. Reads the constants below, so a test that stands in other names
+--- for one. #194: `nowatt`, the card without its power rows, only counts
+--- with `load`. Reads the constants below, so a test that stands in other names
 --- for them moves devices there.
-function profiles.target(server, battery, load)
-  load = load == true
+function profiles.target(server, battery, load, nowatt)
+  if load ~= true then
+    if server == true then
+      return profiles.SERVER
+    end
+    return battery == true and profiles.BATTERY or profiles.PC
+  end
+  local bare = nowatt ~= true
   if server == true then
-    return load and profiles.SERVER_LOAD or profiles.SERVER
+    return bare and profiles.SERVER_LOAD or profiles.SERVER_LOAD_NOWATT
   end
   if battery == true then
-    return load and profiles.BATTERY_LOAD or profiles.BATTERY
+    return bare and profiles.BATTERY_LOAD or profiles.BATTERY_LOAD_NOWATT
   end
-  return load and profiles.PC_LOAD or profiles.PC
+  return bare and profiles.PC_LOAD or profiles.PC_LOAD_NOWATT
 end
 
 -- What new devices are created with: no battery, no load card. A laptop
@@ -169,6 +188,11 @@ profiles.PC_LOAD = compose(false, false, true)
 profiles.BATTERY_LOAD = compose(false, true, true)
 profiles.SERVER_LOAD = compose(true, false, true)
 
+-- #194: the three again without the power rows - for a PC that reads no watts.
+profiles.PC_LOAD_NOWATT = compose(false, false, true, true)
+profiles.BATTERY_LOAD_NOWATT = compose(false, true, true, true)
+profiles.SERVER_LOAD_NOWATT = compose(true, false, true, true)
+
 -- #185: the capabilities of the server profile's main component - the only
 -- component it has. `emit` drops a main record outside this set on a server
 -- device, so a status's media, preset, session or message rows never reach
@@ -186,6 +210,8 @@ end
 profiles.CURRENT = {
   [profiles.PC] = true, [profiles.BATTERY] = true, [profiles.SERVER] = true,
   [profiles.PC_LOAD] = true, [profiles.BATTERY_LOAD] = true, [profiles.SERVER_LOAD] = true,
+  [profiles.PC_LOAD_NOWATT] = true, [profiles.BATTERY_LOAD_NOWATT] = true,
+  [profiles.SERVER_LOAD_NOWATT] = true,
 }
 
 -- Every profile name this driver has ever shipped, oldest first. A name that
@@ -194,7 +220,7 @@ profiles.CURRENT = {
 -- icon variants of #100), then twenty names per generation up to v12 (every
 -- style with and without the battery, #116), then v13's two (#136),
 -- then the ROLLBACK names, then v17's and v18's six each (#194, DEV_ONLY),
--- then the six current ones (#188).
+-- then the six current ones (#188) and #194's three `-nowatt` names.
 profiles.KNOWN = {}
 for _, style in ipairs(profiles.STYLES) do
   profiles.KNOWN[#profiles.KNOWN + 1] = profiles.name_for(style, false, 1)
@@ -245,7 +271,8 @@ for _, name in ipairs(profiles.DEV_ONLY) do
   profiles.KNOWN[#profiles.KNOWN + 1] = name
 end
 for _, name in ipairs({ profiles.PC, profiles.BATTERY, profiles.SERVER,
-    profiles.PC_LOAD, profiles.BATTERY_LOAD, profiles.SERVER_LOAD }) do
+    profiles.PC_LOAD, profiles.BATTERY_LOAD, profiles.SERVER_LOAD,
+    profiles.PC_LOAD_NOWATT, profiles.BATTERY_LOAD_NOWATT, profiles.SERVER_LOAD_NOWATT }) do
   profiles.KNOWN[#profiles.KNOWN + 1] = name
 end
 
@@ -313,9 +340,9 @@ function profiles.is_current(name)
 end
 
 --- #116: the current desktop profile with or without the battery component;
---- #188: and with or without the load card.
-function profiles.for_battery(battery, load)
-  return profiles.target(false, battery == true, load == true)
+--- #188: and with or without the load card; #194: its power rows or not.
+function profiles.for_battery(battery, load, nowatt)
+  return profiles.target(false, battery == true, load == true, nowatt)
 end
 
 --- #185: true for a server profile name (`pc-server.vN`, and the
@@ -340,15 +367,39 @@ function profiles.load_of(name)
   if not profiles.is_current(name) then
     return nil
   end
-  return name:match("%-load%.v%d+$") ~= nil
+  return name:match("%-load[%-%.]") ~= nil
+end
+
+--- #194: true when a current name's load card has its power rows, false for
+--- a `-nowatt` card, nil for a name without the card or not current.
+function profiles.watts_of(name)
+  if profiles.load_of(name) ~= true then
+    return nil
+  end
+  return name:match("%-nowatt%.v%d+$") == nil
+end
+
+-- #194: the load card's rows a `-nowatt` profile leaves out.
+local POWER_ROWS = { [caps.LOAD_POWER] = true, powerMeter = true }
+
+--- #194: may a record of capability `cap` go to `component` on a device on
+--- profile `name`? Only a `-nowatt` card leaves capabilities out of a
+--- component - the power rows - so its PC's dashes never reach the hub.
+--- Anything else answers true (an older profile's gaps are the hub's to
+--- refuse, as in `has_main_capability`).
+function profiles.has_component_capability(name, component, cap)
+  if component == "load" and POWER_ROWS[cap] then
+    return profiles.watts_of(name) ~= false
+  end
+  return true
 end
 
 --- #185: the current profile for `platform` (`features.platform`): `SERVER`
 --- for a headless "linux", else - Windows, or a Linux `desktop` (one that has
 --- shown desktop features, `apply_platform`) - the desktop one with or without
 --- the battery.
-function profiles.for_platform(platform, battery, desktop, load)
-  return profiles.target(platform == "linux" and not desktop, battery, load)
+function profiles.for_platform(platform, battery, desktop, load, nowatt)
+  return profiles.target(platform == "linux" and not desktop, battery, load, nowatt)
 end
 
 --- #185: may a record of capability `cap` go to main on a device on profile
@@ -380,7 +431,9 @@ end
 -- @param load #188: whether the target carries the load card - what the
 --   statuses last settled on (`has_load`). No older name had the card, so a
 --   v13 device lands without it and its first statuses move it on.
-function profiles.migration_for(device_profile_name, battery, load)
+-- @param nowatt #194: whether that card goes without its power rows - what the
+--   statuses last settled on (`no_watts`). No older name was `-nowatt`.
+function profiles.migration_for(device_profile_name, battery, load, nowatt)
   if type(device_profile_name) ~= "string" or device_profile_name == "" then
     return nil
   end
@@ -394,11 +447,11 @@ function profiles.migration_for(device_profile_name, battery, load)
       local with_load = load == true or device_profile_name:match("%-load%.v%d+$") ~= nil
       -- #185: an older server name stays a server.
       if profiles.is_server(device_profile_name) then
-        return profiles.target(true, false, with_load)
+        return profiles.target(true, false, with_load, nowatt)
       end
       local on_battery = battery == true
         or device_profile_name:match("%-battery[%-%.]") ~= nil
-      return profiles.for_battery(on_battery, with_load)
+      return profiles.for_battery(on_battery, with_load, nowatt)
     end
   end
   return nil
@@ -536,7 +589,8 @@ function profiles.ensure(device)
   -- `fields.HAS_BATTERY`, which a v1 device never wrote), so it lands on the plain
   -- one and the first statuses move a laptop on (`apply_battery`). A v2 device
   -- keeps its battery half (`migration_for`).
-  local target = profiles.migration_for(name, profiles.has_battery(device), profiles.has_load(device))
+  local target = profiles.migration_for(name, profiles.has_battery(device), profiles.has_load(device),
+    profiles.no_watts(device))
   if not target then
     -- Nothing to do, but keep the field in step with reality when the device
     -- is already on a current profile.
@@ -621,7 +675,7 @@ function profiles.apply_battery(device, present)
   if votes.count < profiles.BATTERY_VOTES then
     return nil
   end
-  local target = profiles.for_battery(present, profiles.load_of(name))
+  local target = profiles.for_battery(present, profiles.load_of(name), profiles.watts_of(name) == false)
   if refused[key] == target then
     return nil
   end
@@ -707,7 +761,7 @@ function profiles.apply_platform(device, platform, desktop)
     return nil
   end
   local target = profiles.for_platform(platform, profiles.has_battery(device), desktop,
-    profiles.load_of(name))
+    profiles.load_of(name), profiles.watts_of(name) == false)
   if refused[key] == target then
     return nil
   end
@@ -787,7 +841,10 @@ function profiles.apply_load(device, on)
   if votes.count < profiles.LOAD_VOTES then
     return nil
   end
-  local target = profiles.target(profiles.is_server(name), profiles.battery_of(name), on)
+  -- #194: onto the card the settled watts say (`no_watts`): a PC known to
+  -- read none comes back to the card without the power rows.
+  local target = profiles.target(profiles.is_server(name), profiles.battery_of(name), on,
+    profiles.no_watts(device))
   if refused[key] == target then
     return nil
   end
@@ -807,6 +864,104 @@ function profiles.apply_load(device, on)
   remember_load(device, on)
   logger().info(string.format("switched %s from %s to %s (telemetry %s)",
     tostring(device.id), name, target, on and "on" or "off"))
+  return target
+end
+
+-- #194: consecutive statuses that disagreed with the device's load card about
+-- its power rows, per device: `{ readable = bool, count = n, since = epoch }`.
+local watts_votes = {}
+
+-- #194: hiding the power rows takes `WATTS_OFF_VOTES` statuses in a row that
+-- say "no watts", the first at least `WATTS_OFF_SECONDS` before the last. The
+-- service's `watts_readable` is false from its start until the first power
+-- reading (a rate counter needs two samples, a missing counter is retried a
+-- minute later), so a PC that does read watts is never hidden over a
+-- restart. Showing them again takes `WATTS_ON_VOTES` statuses: a true is a
+-- real reading, and the service keeps it true for its run (no flapping on a
+-- reading that misses once).
+profiles.WATTS_OFF_VOTES = 2
+profiles.WATTS_OFF_SECONDS = 180
+profiles.WATTS_ON_VOTES = 2
+
+--- #194: whether the last settled statuses said this PC reads no watts (the
+--- persisted `fields.NO_WATTS`), false when none has - the card starts with
+--- its power rows.
+function profiles.no_watts(device)
+  return fields.get(device, fields.NO_WATTS) == true
+end
+
+local function remember_watts(device, readable)
+  if profiles.no_watts(device) == readable then
+    fields.set(device, fields.NO_WATTS, not readable)
+  end
+end
+
+--- #194: move `device` between the load card with and without its power
+--- rows (`-nowatt`) when the status (`features.watts_readable`) disagrees
+--- with the one it is on. Server, battery and the card stay what the name
+--- says.
+--
+-- Returns the new profile name, or nil when nothing was done. `readable` nil
+-- (telemetry off, a client too old to say and no figure to go by) is no vote
+-- either way: the count stands. The caller asks only with a status from a PC
+-- that is on, and only on a status the other axes did not move on
+-- (`poll.follow_battery`). A device without the card, or not on a current
+-- profile, is left alone; a refused target is not asked for again in this run.
+function profiles.apply_watts(device, readable, now)
+  if type(device) ~= "table" then
+    return nil
+  end
+  local key = attempt_key(device)
+  local name = profiles.current_name(device)
+  local has = profiles.watts_of(name)
+  if has == nil then
+    watts_votes[key] = nil
+    return nil
+  end
+  if readable == nil then
+    return nil
+  end
+  readable = readable == true
+  if has == readable then
+    watts_votes[key] = nil
+    remember_watts(device, readable)
+    return nil
+  end
+  now = now or clock.epoch()
+  local votes = watts_votes[key]
+  if votes and votes.readable == readable and now >= votes.since then
+    votes.count = votes.count + 1
+  else
+    votes = { readable = readable, count = 1, since = now }
+    watts_votes[key] = votes
+  end
+  if readable then
+    if votes.count < profiles.WATTS_ON_VOTES then
+      return nil
+    end
+  elseif votes.count < profiles.WATTS_OFF_VOTES or now - votes.since < profiles.WATTS_OFF_SECONDS then
+    return nil
+  end
+  local target = profiles.target(profiles.is_server(name), profiles.battery_of(name), true, not readable)
+  if refused[key] == target then
+    return nil
+  end
+  local ok, err = pcall(function()
+    return device:try_update_metadata({ profile = target })
+  end)
+  if not ok then
+    refused[key] = target
+    logger().warn(string.format("could not switch %s to %s: %s",
+      tostring(device.id), target, tostring(err)))
+    return nil
+  end
+  watts_votes[key] = nil
+  switched[key] = target
+  refused[key] = nil
+  profiles.remember(device, target)
+  remember_watts(device, readable)
+  logger().info(string.format("switched %s from %s to %s (watts %s)",
+    tostring(device.id), name, target, readable and "readable" or "unreadable"))
   return target
 end
 
@@ -867,6 +1022,7 @@ function profiles.reset()
   battery_votes = {}
   platform_votes = {}
   load_votes = {}
+  watts_votes = {}
 end
 
 return profiles

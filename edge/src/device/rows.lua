@@ -144,8 +144,11 @@ function rows.offline_rows(device, s)
   end
   -- #188: a PC that is not there has no load to show. The card stays (the
   -- profile never moves while the PC is away, poll.follow_battery). #194: the
-  -- power meter says 0 W.
-  for _, e in ipairs(features.load_records({})) do
+  -- power meter says 0 W for a PC that is off, asleep or hibernated - its CPU
+  -- and GPU draw nothing - and keeps its last reading while the app does not
+  -- answer: the PC may be running flat out, and 0 would be a guess.
+  local idle_watts = mode ~= "app_down" and 0 or nil
+  for _, e in ipairs(features.load_records({}, idle_watts)) do
     records[#records + 1] = e
   end
   return records

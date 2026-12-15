@@ -465,10 +465,11 @@ function T.test_the_readings_of_a_status()
   h.assert_deep_equal(features.load_readings(telemetry({
     enabled = true, cpu_percent = 37, cpu_watts = 40.5, gpu_watts = 44,
   })), { cpu = 37, cpu_watts = 40.5, gpu_watts = 44, watts = 84.5 })
-  -- No watts at all: no sum, and the power meter says 0 (never "-").
+  -- No watts at all: no sum, and no power meter value - never a 0 that only
+  -- means "not known" (#194 later).
   local r = features.load_readings(telemetry({ enabled = true, cpu_percent = 5 }))
   h.assert_nil(r.watts)
-  h.assert_deep_equal(features.power_meter_value(r.watts), { value = 0, unit = "W" })
+  h.assert_nil(features.power_meter_value(r.watts))
   h.assert_deep_equal(features.power_meter_value(84.5), { value = 85, unit = "W" })
 end
 
@@ -723,6 +724,250 @@ function T.test_a_pc_that_goes_away_zeroes_the_meter()
   end
   h.assert_true(meter_zero_at ~= nil, "the meter goes to 0 when the PC is off")
   h.assert_equal(emit.sent_value(device, CPU), DASH)
+end
+
+--------------------------------------------------------------------------------
+-- #194 later: a PC that reads no watts has no power rows
+--------------------------------------------------------------------------------
+
+local NOWATT = { "pc-load-nowatt.v19", "pc-battery-load-nowatt.v19", "pc-server-load-nowatt.v19" }
+
+-- `text` with every plain occurrence of `old` taken out.
+local function without(text, old)
+  local out, at = {}, 1
+  while true do
+    local i, j = text:find(old, at, true)
+    if not i then
+      out[#out + 1] = text:sub(at)
+      return table.concat(out)
+    end
+    out[#out + 1] = text:sub(at, i - 1)
+    at = j + 1
+  end
+end
+
+function T.test_the_three_nowatt_names()
+  h.assert_equal(profiles.target(false, false, true, true), "pc-load-nowatt.v19")
+  h.assert_equal(profiles.target(false, true, true, true), "pc-battery-load-nowatt.v19")
+  h.assert_equal(profiles.target(true, false, true, true), "pc-server-load-nowatt.v19")
+  h.assert_equal(profiles.target(true, true, true, true), "pc-server-load-nowatt.v19")
+  h.assert_equal(profiles.target(false, false, false, true), "pc.v19", "no card, no rows to hide")
+  for _, name in ipairs(NOWATT) do
+    h.assert_true(profiles.is_current(name), name)
+    h.assert_true(profiles.load_of(name), name)
+    h.assert_false(profiles.watts_of(name), name)
+    h.assert_true(profiles.is_shipped(name), name)
+    h.assert_nil(profiles.migration_for(name), name)
+  end
+  h.assert_true(profiles.battery_of("pc-battery-load-nowatt.v19"))
+  h.assert_false(profiles.battery_of("pc-load-nowatt.v19"))
+  h.assert_true(profiles.is_server("pc-server-load-nowatt.v19"))
+  h.assert_true(profiles.watts_of("pc-load.v19"))
+  h.assert_nil(profiles.watts_of("pc.v19"), "no card")
+  h.assert_nil(profiles.watts_of("pc-load-nowatt.v18"), "not current")
+  -- A v17/v18 card (it had the power rows) lands on the side the statuses
+  -- settled on; a device without the card has nothing to hide.
+  h.assert_equal(profiles.migration_for("pc-load.v18"), "pc-load.v19")
+  h.assert_equal(profiles.migration_for("pc-load.v18", false, false, true), "pc-load-nowatt.v19")
+  h.assert_equal(profiles.migration_for("pc-server-load.v17", false, false, true), "pc-server-load-nowatt.v19")
+  h.assert_equal(profiles.migration_for("pc.v13", false, false, true), "pc.v19")
+end
+
+function T.test_the_nowatt_files_are_the_card_without_its_power_rows()
+  local dir = h.SRC_DIR .. "/../profiles/"
+  local power = "      - id: " .. caps.LOAD_POWER .. "\n        version: 1\n"
+    .. "      - id: powerMeter\n        version: 1\n"
+  for _, name in ipairs(NOWATT) do
+    local file = name:gsub("%.v(%d+)$", "-v%1") .. ".yml"
+    local text = h.read_file(dir .. file):gsub("\r\n", "\n")
+    h.assert_contains(text, "\n  - id: load\n    label: 사용률\n    capabilities:\n"
+      .. "      - id: " .. caps.LOAD_CPU .. "\n        version: 1\n"
+      .. "      - id: " .. caps.LOAD_GPU .. "\n        version: 1\n", file)
+    h.assert_nil(text:find(caps.LOAD_POWER, 1, true), file)
+    h.assert_nil(text:find("powerMeter", 1, true), file)
+    -- Everything else is its twin's: the same profile less the two rows.
+    local twin = h.read_file(dir .. file:gsub("%-nowatt", "")):gsub("\r\n", "\n")
+    h.assert_contains(twin, power, file)
+    local body = text:match("\ncomponents:\n.*$")
+    h.assert_equal(body, without(twin, power):match("\ncomponents:\n.*$"), file)
+  end
+end
+
+function T.test_watts_readable_takes_the_flag_else_a_figure()
+  h.assert_true(features.watts_readable(telemetry({ enabled = true, cpu_percent = 5, watts_readable = true })))
+  h.assert_false(features.watts_readable(telemetry({ enabled = true, cpu_percent = 5, watts_readable = false })))
+  -- A v1.3.0 release candidate sends no flag: a figure says yes, none is no
+  -- evidence - such a PC is never hidden.
+  h.assert_true(features.watts_readable(telemetry({ enabled = true, gpu_watts = 80 })))
+  h.assert_nil(features.watts_readable(telemetry({ enabled = true, cpu_percent = 5 })))
+  -- Telemetry off, an old client, nothing: no vote.
+  h.assert_nil(features.watts_readable(telemetry({ enabled = false, watts_readable = false })))
+  h.assert_nil(features.watts_readable({ protocol = 1, service_version = "v1.2.8" }))
+  h.assert_nil(features.watts_readable(nil))
+end
+
+function T.test_a_pc_without_watts_loses_the_power_rows_and_gets_them_back()
+  for _, case in ipairs({
+    { "pc-load.v19", "pc-load-nowatt.v19" },
+    { "pc-battery-load.v19", "pc-battery-load-nowatt.v19" },
+    { "pc-server-load.v19", "pc-server-load-nowatt.v19" },
+  }) do
+    profiles.reset()
+    local device = device_on(case[1], "watts-" .. case[1])
+    local t = 1000
+    h.assert_nil(profiles.apply_watts(device, false, t), case[1] .. ": one status is not enough")
+    h.assert_nil(profiles.apply_watts(device, false, t + 15), "nor two inside the window")
+    h.assert_nil(profiles.apply_watts(device, false, t + profiles.WATTS_OFF_SECONDS - 1))
+    h.assert_equal(profiles.apply_watts(device, false, t + profiles.WATTS_OFF_SECONDS), case[2], case[1])
+    h.assert_deep_equal(device.metadata_updates, { { profile = case[2] } }, case[1])
+    h.assert_true(profiles.no_watts(device), "remembered")
+    h.assert_nil(profiles.apply_watts(device, false, t + 400), "settled")
+    -- Watts appear (a GPU driver loaded late, a new client): two statuses.
+    h.assert_nil(profiles.apply_watts(device, true, t + 410))
+    h.assert_equal(profiles.apply_watts(device, true, t + 425), case[1], case[2] .. " back")
+    h.assert_false(profiles.no_watts(device))
+    h.assert_equal(#device.metadata_updates, 2)
+  end
+end
+
+function T.test_watts_that_come_and_go_move_nothing()
+  profiles.reset()
+  local device = device_on("pc-load.v19", "intermittent")
+  local t = 1000
+  -- A client without the flag: a figure in some statuses, none in others.
+  -- None is no vote, so this PC keeps its rows however long it goes on.
+  for i = 1, 40 do
+    h.assert_nil(profiles.apply_watts(device, i % 3 == 0 or nil, t + i * 15))
+  end
+  -- The flag false, then true before the window is over (a service that has
+  -- just started): nothing, twice.
+  for _, readable in ipairs({ false, false, false, true, false, false, true }) do
+    t = t + 30
+    h.assert_nil(profiles.apply_watts(device, readable, t))
+  end
+  h.assert_equal(#device.metadata_updates, 0)
+  -- Back on the card without the rows, one stray true among falses does
+  -- nothing either.
+  profiles.reset()
+  device = device_on("pc-load-nowatt.v19", "intermittent-back")
+  for _, readable in ipairs({ true, false, true, false, true, false }) do
+    t = t + 15
+    h.assert_nil(profiles.apply_watts(device, readable, t))
+  end
+  h.assert_equal(#device.metadata_updates, 0)
+  -- And a device without the card is never asked about watts.
+  profiles.reset()
+  device = device_on("pc.v19", "no-card-watts")
+  for i = 1, 20 do
+    h.assert_nil(profiles.apply_watts(device, false, t + i * 60))
+  end
+  h.assert_equal(#device.metadata_updates, 0)
+  h.assert_false(profiles.no_watts(device), "no card, nothing learnt")
+end
+
+function T.test_the_other_moves_keep_the_card_without_power_rows()
+  profiles.reset()
+  local device = device_on("pc-load-nowatt.v19", "nowatt-compose")
+  device:set_field(fields.NO_WATTS, true)
+  profiles.apply_battery(device, true)
+  h.assert_equal(profiles.apply_battery(device, true), "pc-battery-load-nowatt.v19")
+  profiles.apply_platform(device, "linux", false)
+  h.assert_equal(profiles.apply_platform(device, "linux", false), "pc-server-load-nowatt.v19")
+  profiles.apply_platform(device, "windows", false)
+  h.assert_equal(profiles.apply_platform(device, "windows", false), "pc-battery-load-nowatt.v19")
+  -- Telemetry off and on again: the card comes back without the rows.
+  profiles.apply_load(device, false)
+  h.assert_equal(profiles.apply_load(device, false), "pc-battery.v19")
+  profiles.apply_load(device, true)
+  h.assert_equal(profiles.apply_load(device, true), "pc-battery-load-nowatt.v19")
+  -- A v18 card whose PC is known to read no watts lands there on `ensure`.
+  profiles.reset()
+  local old = device_on("pc-load.v18", "nowatt-v18")
+  old:set_field(fields.NO_WATTS, true)
+  h.assert_equal(profiles.ensure(old), "pc-load-nowatt.v19")
+end
+
+function T.test_a_nowatt_card_never_sends_the_power_rows()
+  local device = device_on("pc-load-nowatt.v19", "nowatt-emit")
+  emit.rows(device, features.load_records({ "37%", "12%", "85 W" }, 85))
+  local s = state.new()
+  s.power_state = state.OFF
+  rows.emit_offline(device, s)
+  emit.rows(device, features.load_records({ "1%", "2%", "3 W" }, 3), { reason = "answer" })
+  for _, e in ipairs(device.emitted) do
+    h.assert_true(e.capability ~= caps.LOAD_POWER and e.capability ~= features.CAP_POWER_METER,
+      tostring(e.capability))
+  end
+  h.assert_deep_equal(load_sent(device), { "37%", "12%", DASH, DASH, "1%", "2%" })
+end
+
+function T.test_the_meter_is_never_a_placeholder_zero()
+  -- A status without watts: the text row says "—", the meter nothing.
+  local events = features.load_events(telemetry({ enabled = true, cpu_percent = 5, watts_readable = false }))
+  h.assert_equal(#events, 3)
+  h.assert_nil(h.component_value(events, "load", features.CAP_POWER_METER, "power"))
+  -- Nor before the first status.
+  local initial = state.initial_rows("ko", nil, nil, nil)
+  h.assert_nil(h.component_value(initial, "load", features.CAP_POWER_METER, "power"))
+  h.assert_equal(h.component_value(initial, "load", caps.LOAD_POWER, "draw"), DASH)
+  -- The app not answering: the PC may be busy, the meter keeps its reading.
+  local device = device_on(profiles.PC_LOAD, "meter-unknown")
+  local s = state.new()
+  s.power_state = state.ON
+  s.app_down = true
+  h.assert_nil(h.component_value(rows.offline_rows(device, s), "load", features.CAP_POWER_METER, "power"))
+  -- Off, asleep, hibernated: 0 W is what the CPU and GPU draw.
+  for _, p in ipairs({ state.OFF, state.SLEEPING, state.HIBERNATED }) do
+    s = state.new()
+    s.power_state = p
+    h.assert_deep_equal(h.component_value(rows.offline_rows(device, s), "load", features.CAP_POWER_METER, "power"),
+      { value = 0, unit = "W" }, p)
+  end
+end
+
+function T.test_polls_of_a_pc_without_watts_send_no_meter_and_hide_the_rows()
+  profiles.reset()
+  local device = pc_on(device_on(profiles.PC_LOAD, "polled-nowatt"))
+  device:set_field(fields.ROWS_PAINTED, poll.ROWS_VERSION)
+  local none = telemetry({ enabled = true, cpu_percent = 30, gpu_percent = 4, watts_readable = false })
+  -- Two minutes of polls: dashes on the power row, never a meter value, and
+  -- still the card with the rows (the window is not over).
+  local events = run_polls(device, 15, 120, function() return none end)
+  for _, e in ipairs(events) do
+    h.assert_true(e.key ~= METER, "a meter value at " .. tostring(e.at))
+  end
+  h.assert_equal(emit.sent_value(device, POWER), DASH)
+  h.assert_equal(#device.metadata_updates, 0)
+  -- Then the window ends on a later poll and the card loses the rows.
+  local fake = { timers = {} }
+  function fake:call_with_delay(delay, fn, name)
+    self.timers[#self.timers + 1] = { delay = delay, fn = fn, name = name }
+  end
+  local moved
+  with_clock(function(advance)
+    for _ = 1, 20 do
+      moved = poll.follow_battery(fake, device, none)
+      if moved then
+        break
+      end
+      advance(15)
+    end
+  end)
+  h.assert_equal(moved, "pc-load-nowatt.v19")
+  h.assert_equal(fake.timers[#fake.timers].name, "watts-profile")
+  -- A PC that is away votes nothing, either way.
+  local s = state.new()
+  s.power_state = state.OFF
+  fields.set_state(device, s)
+  local some = telemetry({ enabled = true, cpu_percent = 30, gpu_watts = 90, watts_readable = true })
+  for _ = 1, 3 do
+    h.assert_nil(poll.follow_battery(fake, device, some))
+  end
+  -- Back on, watts read: two statuses bring the rows back.
+  pc_on(device)
+  h.assert_nil(poll.follow_battery(fake, device, some))
+  h.assert_equal(poll.follow_battery(fake, device, some), "pc-load.v19")
+  h.assert_deep_equal(device.metadata_updates, { { profile = "pc-load-nowatt.v19" }, { profile = "pc-load.v19" } })
 end
 
 return T

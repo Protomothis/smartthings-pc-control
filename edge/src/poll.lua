@@ -141,7 +141,9 @@ end
 --- (`profiles.apply_platform`), then
 --- `status.battery.present` onto the plain or the `-battery` profile
 --- (`profiles.apply_battery`), then #188 its telemetry onto the `-load` twin
---- or off it (`profiles.apply_load`) - one move per status, the next axis
+--- or off it (`profiles.apply_load`), then #194 whether it reads watts onto
+--- the card with or without its power rows (`profiles.apply_watts`) - one
+--- move per status, the next axis
 --- on a later one. A switch is repainted one second later, so the
 --- poll or push that got here finishes first. Returns the new profile name.
 function poll.follow_battery(driver, device, status)
@@ -156,6 +158,10 @@ function poll.follow_battery(driver, device, status)
   if not moved and type(status) == "table" and poll.pc_present(device) then
     why = "load-profile"
     moved = profiles.apply_load(device, features.telemetry_on(status))
+  end
+  if not moved and type(status) == "table" and poll.pc_present(device) then
+    why = "watts-profile"
+    moved = profiles.apply_watts(device, features.watts_readable(status))
   end
   if moved and driver then
     pcall(function()

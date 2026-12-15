@@ -203,11 +203,13 @@ function T.test_known_is_every_v1_name_then_every_dev_generation_name_then_every
   end
   -- #188: then the six current ones.
   for _, name in ipairs({ "pc.v19", "pc-battery.v19", "pc-server.v19",
-      "pc-load.v19", "pc-battery-load.v19", "pc-server-load.v19" }) do
+      "pc-load.v19", "pc-battery-load.v19", "pc-server-load.v19",
+      -- #194: the load card without its power rows.
+      "pc-load-nowatt.v19", "pc-battery-load-nowatt.v19", "pc-server-load-nowatt.v19" }) do
     expected[#expected + 1] = name
   end
   h.assert_deep_equal(profiles.KNOWN, expected)
-  h.assert_equal(#profiles.KNOWN, 232 + 14 + 6 + 6 + 6)
+  h.assert_equal(#profiles.KNOWN, 232 + 14 + 6 + 6 + 6 + 3)
 end
 
 function T.test_only_v1_and_the_current_generation_are_shipped()
@@ -322,7 +324,7 @@ function T.test_the_battery_variants_are_named_after_the_plain_ones()
   for _ in pairs(profiles.CURRENT) do
     count = count + 1
   end
-  h.assert_equal(count, 6, "#136: no icon variants any more; #185: plus the server; #188: each with -load")
+  h.assert_equal(count, 9, "#136: no icon variants any more; #185: plus the server; #188: each with -load; #194: and -load-nowatt")
   h.assert_nil(profiles.battery_of(profiles.SERVER), "#185: the server has no battery twin yet")
   h.assert_equal(profiles.CATEGORY, "Switch")
   h.assert_nil(profiles.battery_of("pc.v1"), "a name that is not current has no battery half")
