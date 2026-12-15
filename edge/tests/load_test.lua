@@ -1,8 +1,10 @@
 -- #188: the load card (component `load`: CPU · GPU · 전력). The status's
--- `telemetry` block becomes three short texts; an ordinary poll sends one only
--- once it moved by a step; and the card exists only on the `-load` twin of
--- each current profile, which a device moves to while its PC has telemetry on
--- (two statuses in a row, never while the PC is away).
+-- `telemetry` block becomes three short texts; an ordinary poll sends one at
+-- most once a minute (#194: at any change); and the card exists only on the
+-- `-load` twin of each current profile, which a device moves to while its PC
+-- has telemetry on (two statuses in a row, never while the PC is away).
+-- #194: a trend row per value (a sparkline of the last minutes, built in the
+-- driver) and the standard power meter (the app's history chart).
 
 local h = require "helpers"
 local caps = require "caps"
@@ -14,6 +16,7 @@ local poll = require "poll"
 local profiles = require "profiles"
 local rows = require "device.rows"
 local state = require "state"
+local trend = require "model.trend"
 
 local T = {}
 
@@ -21,6 +24,8 @@ local DASH = features.LOAD_UNKNOWN
 local CPU = "load/" .. caps.LOAD_CPU .. ".usage"
 local GPU = "load/" .. caps.LOAD_GPU .. ".usage"
 local POWER = "load/" .. caps.LOAD_POWER .. ".draw"
+local METER = "load/" .. features.CAP_POWER_METER .. ".power"
+local VALUE_CAPS = { [caps.LOAD_CPU] = true, [caps.LOAD_GPU] = true, [caps.LOAD_POWER] = true }
 
 local function telemetry(t, extra)
   local b = { protocol = 1, service_version = "v1.3.0", features = {}, telemetry = t }
@@ -48,12 +53,13 @@ local function pc_on(device)
   return device
 end
 
--- What `device` emitted on the load card since `from`, row key -> value.
+-- The values `device` emitted on the load card's three value rows since
+-- `from`, in order.
 local function load_sent(device, from)
   local out = {}
   for i = (from or 0) + 1, #device.emitted do
     local e = device.emitted[i]
-    if e.component == features.LOAD_COMPONENT then
+    if e.component == features.LOAD_COMPONENT and VALUE_CAPS[e.capability] then
       out[#out + 1] = e.value
     end
   end
@@ -122,10 +128,13 @@ end
 
 function T.test_the_records_are_cpu_gpu_power_on_the_load_component()
   local events = features.load_events(telemetry({ enabled = true, cpu_percent = 1, gpu_percent = 2, gpu_watts = 3 }))
-  h.assert_equal(#events, 3)
+  h.assert_equal(#events, 4)
   h.assert_deep_equal(events[1], { cap = caps.LOAD_CPU, attr = "usage", value = "1%", component = "load" })
   h.assert_deep_equal(events[2], { cap = caps.LOAD_GPU, attr = "usage", value = "2%", component = "load" })
   h.assert_deep_equal(events[3], { cap = caps.LOAD_POWER, attr = "draw", value = "3 W", component = "load" })
+  -- #194: the power meter, last.
+  h.assert_deep_equal(events[4], { cap = "powerMeter", attr = "power", value = { value = 3, unit = "W" },
+    component = "load" })
   -- No block at all (a client older than v1.3.0): no records.
   h.assert_deep_equal(features.load_events({ protocol = 1 }), {})
   -- The status rows carry them.
@@ -153,13 +162,12 @@ end
 -- the step rule
 --------------------------------------------------------------------------------
 
-function T.test_a_value_moves_only_by_a_step()
+function T.test_a_value_moves_at_any_change_once_a_minute()
+  -- #194: no step any more - one point or one watt is enough.
   h.assert_false(features.load_moved("37%", "37%"))
-  h.assert_false(features.load_moved("37%", "41%"))
-  h.assert_true(features.load_moved("37%", "42%"))
-  h.assert_true(features.load_moved("37%", "32%"))
-  h.assert_false(features.load_moved("85 W", "89 W"))
-  h.assert_true(features.load_moved("85 W", "90 W"))
+  h.assert_true(features.load_moved("37%", "38%"))
+  h.assert_true(features.load_moved("37%", "36%"))
+  h.assert_true(features.load_moved("85 W", "86 W"))
   -- A step waits for LOAD_MIN_SECONDS since the row last went out.
   h.assert_false(features.load_moved("37%", "80%", 59))
   h.assert_true(features.load_moved("37%", "80%", 60))
@@ -171,7 +179,7 @@ function T.test_a_value_moves_only_by_a_step()
   h.assert_true(features.load_moved(nil, "1%"))
 end
 
-function T.test_an_ordinary_poll_sends_a_load_row_once_it_moved_by_a_step()
+function T.test_an_ordinary_poll_sends_a_load_row_once_it_changed()
   with_clock(function(advance)
   local device = device_on(profiles.PC_LOAD, "step")
   -- A minute apart, so only the step decides here.
@@ -184,12 +192,11 @@ function T.test_an_ordinary_poll_sends_a_load_row_once_it_moved_by_a_step()
   -- The first emit of a run goes, forced.
   h.assert_deep_equal(poll_with("37%", "85 W"), { "37%", DASH, "85 W" })
   h.assert_true(h.component_forced(h.emitted(device), "load", caps.LOAD_CPU, "usage"))
-  -- Jitter: nothing.
-  h.assert_deep_equal(poll_with("39%", "88 W"), {})
-  h.assert_deep_equal(poll_with("33%", "81 W"), {})
-  -- A step: that row only, unforced.
-  h.assert_deep_equal(poll_with("42%", "88 W"), { "42%" })
+  -- #194: the same text sends nothing; a point or a watt is a change.
+  h.assert_deep_equal(poll_with("37%", "85 W"), {})
+  h.assert_deep_equal(poll_with("38%", "85 W"), { "38%" })
   h.assert_nil(device.emitted[#device.emitted].options)
+  h.assert_deep_equal(poll_with("42%", "88 W"), { "42%", "88 W" })
   h.assert_deep_equal(poll_with("42%", "93 W"), { "93 W" })
   -- To "—" and back, whatever the size.
   h.assert_deep_equal(poll_with(DASH, "93 W"), { DASH })
@@ -283,33 +290,33 @@ end
 --------------------------------------------------------------------------------
 
 function T.test_the_six_current_names_and_one_function_for_them()
-  h.assert_equal(profiles.target(false, false, false), "pc.v17")
-  h.assert_equal(profiles.target(false, true, false), "pc-battery.v17")
-  h.assert_equal(profiles.target(true, false, false), "pc-server.v17")
-  h.assert_equal(profiles.target(false, false, true), "pc-load.v17")
-  h.assert_equal(profiles.target(false, true, true), "pc-battery-load.v17")
-  h.assert_equal(profiles.target(true, false, true), "pc-server-load.v17")
-  h.assert_equal(profiles.target(true, true, true), "pc-server-load.v17", "a server has no battery twin")
-  for _, name in ipairs({ "pc-load.v17", "pc-battery-load.v17", "pc-server-load.v17" }) do
+  h.assert_equal(profiles.target(false, false, false), "pc.v18")
+  h.assert_equal(profiles.target(false, true, false), "pc-battery.v18")
+  h.assert_equal(profiles.target(true, false, false), "pc-server.v18")
+  h.assert_equal(profiles.target(false, false, true), "pc-load.v18")
+  h.assert_equal(profiles.target(false, true, true), "pc-battery-load.v18")
+  h.assert_equal(profiles.target(true, false, true), "pc-server-load.v18")
+  h.assert_equal(profiles.target(true, true, true), "pc-server-load.v18", "a server has no battery twin")
+  for _, name in ipairs({ "pc-load.v18", "pc-battery-load.v18", "pc-server-load.v18" }) do
     h.assert_true(profiles.is_current(name), name)
     h.assert_true(profiles.load_of(name), name)
     h.assert_true(profiles.is_shipped(name), name)
   end
-  h.assert_false(profiles.load_of("pc-battery.v17"))
+  h.assert_false(profiles.load_of("pc-battery.v18"))
   h.assert_nil(profiles.load_of("pc.v13"), "not current")
-  h.assert_true(profiles.battery_of("pc-battery-load.v17"))
-  h.assert_false(profiles.battery_of("pc-load.v17"))
-  h.assert_nil(profiles.battery_of("pc-server-load.v17"))
-  h.assert_true(profiles.is_server("pc-server-load.v17"))
-  h.assert_equal(profiles.for_battery(true, true), "pc-battery-load.v17")
-  h.assert_equal(profiles.for_platform("linux", false, false, true), "pc-server-load.v17")
+  h.assert_true(profiles.battery_of("pc-battery-load.v18"))
+  h.assert_false(profiles.battery_of("pc-load.v18"))
+  h.assert_nil(profiles.battery_of("pc-server-load.v18"))
+  h.assert_true(profiles.is_server("pc-server-load.v18"))
+  h.assert_equal(profiles.for_battery(true, true), "pc-battery-load.v18")
+  h.assert_equal(profiles.for_platform("linux", false, false, true), "pc-server-load.v18")
 end
 
 function T.test_two_statuses_with_telemetry_add_the_card_and_two_without_take_it()
   for _, case in ipairs({
-    { "pc.v17", "pc-load.v17" },
-    { "pc-battery.v17", "pc-battery-load.v17" },
-    { "pc-server.v17", "pc-server-load.v17" },
+    { "pc.v18", "pc-load.v18" },
+    { "pc-battery.v18", "pc-battery-load.v18" },
+    { "pc-server.v18", "pc-server-load.v18" },
   }) do
     profiles.reset()
     local device = device_on(case[1])
@@ -327,7 +334,7 @@ end
 
 function T.test_a_flapping_telemetry_moves_nothing()
   profiles.reset()
-  local device = device_on("pc.v17", "flapping-load")
+  local device = device_on("pc.v18", "flapping-load")
   for _, on in ipairs({ true, false, true, false, true }) do
     h.assert_nil(profiles.apply_load(device, on))
   end
@@ -336,22 +343,22 @@ end
 
 function T.test_battery_and_platform_moves_keep_the_card()
   profiles.reset()
-  local device = device_on("pc-load.v17", "compose")
+  local device = device_on("pc-load.v18", "compose")
   profiles.apply_battery(device, true)
-  h.assert_equal(profiles.apply_battery(device, true), "pc-battery-load.v17")
+  h.assert_equal(profiles.apply_battery(device, true), "pc-battery-load.v18")
   profiles.apply_platform(device, "linux", false)
-  h.assert_equal(profiles.apply_platform(device, "linux", false), "pc-server-load.v17")
+  h.assert_equal(profiles.apply_platform(device, "linux", false), "pc-server-load.v18")
   -- The way back lands on the battery half HAS_BATTERY says, card kept.
   profiles.apply_platform(device, "windows", false)
-  h.assert_equal(profiles.apply_platform(device, "windows", false), "pc-battery-load.v17")
+  h.assert_equal(profiles.apply_platform(device, "windows", false), "pc-battery-load.v18")
   -- And telemetry going off keeps the battery.
   profiles.apply_load(device, false)
-  h.assert_equal(profiles.apply_load(device, false), "pc-battery.v17")
+  h.assert_equal(profiles.apply_load(device, false), "pc-battery.v18")
 end
 
 function T.test_a_poll_follows_telemetry_but_never_while_the_pc_is_away()
   profiles.reset()
-  local device = device_on("pc.v17", "polled-load")
+  local device = device_on("pc.v18", "polled-load")
   local fake = { timers = {} }
   function fake:call_with_delay(delay, fn, name)
     self.timers[#self.timers + 1] = { delay = delay, fn = fn, name = name }
@@ -375,7 +382,7 @@ function T.test_a_poll_follows_telemetry_but_never_while_the_pc_is_away()
   -- On: two statuses.
   pc_on(device)
   h.assert_nil(poll.follow_battery(fake, device, on))
-  h.assert_equal(poll.follow_battery(fake, device, on), "pc-load.v17")
+  h.assert_equal(poll.follow_battery(fake, device, on), "pc-load.v18")
   h.assert_equal(fake.timers[#fake.timers].name, "load-profile")
   -- No body says nothing: a push without one moves nothing.
   for _ = 1, 3 do
@@ -384,21 +391,21 @@ function T.test_a_poll_follows_telemetry_but_never_while_the_pc_is_away()
   -- An old client (no telemetry key) takes the card away again.
   local old = { protocol = 1, service_version = "v1.2.8" }
   h.assert_nil(poll.follow_battery(fake, device, old))
-  h.assert_equal(poll.follow_battery(fake, device, old), "pc.v17")
-  h.assert_deep_equal(device.metadata_updates, { { profile = "pc-load.v17" }, { profile = "pc.v17" } })
+  h.assert_equal(poll.follow_battery(fake, device, old), "pc.v18")
+  h.assert_deep_equal(device.metadata_updates, { { profile = "pc-load.v18" }, { profile = "pc.v18" } })
 end
 
-function T.test_a_v13_device_migrates_to_v17_and_keeps_its_halves()
+function T.test_a_v13_device_migrates_to_v18_and_keeps_its_halves()
   h.assert_false(profiles.is_current("pc.v13"))
   h.assert_true(profiles.is_shipped("pc.v13"), "v13 stays packaged")
-  h.assert_equal(profiles.migration_for("pc.v13"), "pc.v17")
-  h.assert_equal(profiles.migration_for("pc-battery.v13"), "pc-battery.v17")
-  h.assert_equal(profiles.migration_for("pc.v13", true), "pc-battery.v17")
+  h.assert_equal(profiles.migration_for("pc.v13"), "pc.v18")
+  h.assert_equal(profiles.migration_for("pc-battery.v13"), "pc-battery.v18")
+  h.assert_equal(profiles.migration_for("pc.v13", true), "pc-battery.v18")
   -- A device whose statuses already settled on telemetry lands on the card.
-  h.assert_equal(profiles.migration_for("pc.v13", false, true), "pc-load.v17")
-  h.assert_equal(profiles.migration_for("pc-battery.v13", false, true), "pc-battery-load.v17")
+  h.assert_equal(profiles.migration_for("pc.v13", false, true), "pc-load.v18")
+  h.assert_equal(profiles.migration_for("pc-battery.v13", false, true), "pc-battery-load.v18")
   -- `ensure` moves it on the first init.
-  for _, case in ipairs({ { "pc.v13", "pc.v17" }, { "pc-battery.v13", "pc-battery.v17" } }) do
+  for _, case in ipairs({ { "pc.v13", "pc.v18" }, { "pc-battery.v13", "pc-battery.v18" } }) do
     profiles.reset()
     local device = device_on(case[1], "v13-" .. case[1])
     h.assert_equal(profiles.ensure(device), case[2], case[1])
@@ -407,19 +414,24 @@ function T.test_a_v13_device_migrates_to_v17_and_keeps_its_halves()
 end
 
 function T.test_the_card_is_on_the_load_profiles_only()
-  for _, name in ipairs({ "pc.v17", "pc-battery.v17", "pc-server.v17" }) do
+  for _, name in ipairs({ "pc.v18", "pc-battery.v18", "pc-server.v18" }) do
     h.assert_nil(h.components_for(name).load, name)
   end
-  -- The files: three capabilities, in screen order, nothing else.
+  -- The files: the three values first (the main screen previews the first
+  -- three state rows), then #194's trend rows and the power meter.
   local dir = h.SRC_DIR .. "/../profiles/"
-  for _, file in ipairs({ "pc-load-v17.yml", "pc-battery-load-v17.yml", "pc-server-load-v17.yml" }) do
+  for _, file in ipairs({ "pc-load-v18.yml", "pc-battery-load-v18.yml", "pc-server-load-v18.yml" }) do
     local text = h.read_file(dir .. file):gsub("\r\n", "\n")
     h.assert_contains(text, "\n  - id: load\n    label: 사용률\n    capabilities:\n"
       .. "      - id: " .. caps.LOAD_CPU .. "\n        version: 1\n"
       .. "      - id: " .. caps.LOAD_GPU .. "\n        version: 1\n"
-      .. "      - id: " .. caps.LOAD_POWER .. "\n        version: 1\n", file)
+      .. "      - id: " .. caps.LOAD_POWER .. "\n        version: 1\n"
+      .. "      - id: " .. caps.LOAD_CPU_TREND .. "\n        version: 1\n"
+      .. "      - id: " .. caps.LOAD_GPU_TREND .. "\n        version: 1\n"
+      .. "      - id: " .. caps.LOAD_POWER_TREND .. "\n        version: 1\n"
+      .. "      - id: powerMeter\n        version: 1\n", file)
   end
-  for _, file in ipairs({ "pc-v17.yml", "pc-battery-v17.yml", "pc-server-v17.yml", "pc-v13.yml" }) do
+  for _, file in ipairs({ "pc-v18.yml", "pc-battery-v18.yml", "pc-server-v18.yml", "pc-v13.yml" }) do
     h.assert_nil(h.read_file(dir .. file):find("id: load", 1, true), file)
   end
 end
@@ -440,4 +452,279 @@ function T.test_a_hub_without_the_new_definitions_still_loads_the_rest()
   h.assert_nil(loaded.load_cpu)
 end
 
+
+--------------------------------------------------------------------------------
+-- #194: the trend rows and the power meter
+--------------------------------------------------------------------------------
+
+local CPU_TREND = "load/" .. caps.LOAD_CPU_TREND .. ".trend"
+local POWER_TREND = "load/" .. caps.LOAD_POWER_TREND .. ".trend"
+local GAPS = string.rep(trend.GAP, trend.BUCKETS)
+
+local function starts(text, prefix)
+  return text:sub(1, #prefix) == prefix
+end
+
+local function ends(text, suffix)
+  return text:sub(-#suffix) == suffix
+end
+
+-- `list` (numbers or false), padded on the left with gaps to BUCKETS.
+local function averages(list)
+  local out = {}
+  for i = 1, trend.BUCKETS - #list do
+    out[i] = false
+  end
+  for _, v in ipairs(list) do
+    out[#out + 1] = v
+  end
+  return out
+end
+
+function T.test_the_readings_of_a_status()
+  h.assert_nil(features.load_readings({ protocol = 1 }), "an old client")
+  h.assert_deep_equal(features.load_readings(telemetry({ enabled = false, cpu_percent = 3 })), {})
+  h.assert_deep_equal(features.load_readings(telemetry({
+    enabled = true, cpu_percent = 37, cpu_watts = 40.5, gpu_watts = 44,
+  })), { cpu = 37, cpu_watts = 40.5, gpu_watts = 44, watts = 84.5 })
+  -- No watts at all: no sum, and the power meter says 0 (never "-").
+  local r = features.load_readings(telemetry({ enabled = true, cpu_percent = 5 }))
+  h.assert_nil(r.watts)
+  h.assert_deep_equal(features.power_meter_value(r.watts), { value = 0, unit = "W" })
+  h.assert_deep_equal(features.power_meter_value(84.5), { value = 85, unit = "W" })
+end
+
+function T.test_a_trend_bucket_is_the_average_of_its_samples_and_a_gap_without_one()
+  local W = 60
+  local t = 100000 * W
+  local buf = trend.new()
+  trend.add(buf, t, W, 20)
+  trend.add(buf, t + 30, W, 40)
+  trend.add(buf, t + 60, W, nil)
+  trend.add(buf, t + 150, W, 100)
+  local avgs = trend.averages(buf)
+  h.assert_deep_equal({ avgs[9], avgs[10], avgs[11], avgs[12] }, { false, 30, false, 100 })
+  h.assert_equal(trend.spark(avgs, 100), "·········▃·█")
+  -- Twelve buckets later the old ones are gone; a clock that went back
+  -- starts over.
+  trend.add(buf, t + 150 + 11 * W, W, 50)
+  h.assert_equal(trend.spark(trend.averages(buf), 100), "█··········▅")
+  trend.add(buf, t + 150 + 12 * W, W, nil)
+  h.assert_equal(trend.spark(trend.averages(buf), 100), "··········▅·")
+  trend.add(buf, t, W, 50)
+  h.assert_equal(trend.spark(trend.averages(buf), 100), "···········▅")
+  -- Garbage is no sample.
+  trend.add(buf, t, W, 0 / 0)
+  trend.add(buf, t, W, -3)
+  h.assert_equal(trend.averages(buf)[12], 50)
+end
+
+function T.test_the_trend_texts()
+  local cpu = features.LOAD_TREND_ROWS[1]
+  local power = features.LOAD_TREND_ROWS[3]
+  -- Percent: on 0..100, eight even steps.
+  h.assert_equal(features.trend_text(averages({ 12, 20, 37, 55, 80, 70, 40, 20, 5, 10, 25, 60 }), cpu, "ko"),
+    "▁▂▃▅▇▆▄▂▁▁▃▅")
+  h.assert_equal(features.trend_text(averages({ 0, 100 }), cpu, "ko"), "··········▁█")
+  -- Watts: on the row's own peak, which the text names.
+  h.assert_equal(features.trend_text(averages({ 40, 142, 71 }), power, "ko"), "·········▃█▅ 최대 142 W")
+  h.assert_equal(features.trend_text(averages({ 40, 142, 71 }), power, "en"), "·········▃█▅ max 142 W")
+  -- An idle PC is not drawn floor to ceiling: the axis is at least 20 W.
+  h.assert_equal(features.trend_text(averages({ 5, 3 }), power, "ko"), "··········▃▂ 최대 5 W")
+  -- Nothing yet: gaps, no peak.
+  h.assert_equal(features.trend_text(averages({}), power, "ko"), GAPS)
+  for _, e in ipairs(features.trend_records(nil, "ko")) do
+    h.assert_equal(e.value, GAPS)
+    h.assert_equal(e.component, "load")
+  end
+  -- What the definitions allow (64 characters; the longest is ~22).
+  h.assert_true(#"▁▂▃▅▇▆▄▂▁▁▃▅ 최대 9999 W" <= 64)
+end
+
+function T.test_the_bucket_is_a_minute_or_the_poll_interval()
+  h.assert_equal(features.trend_width(10), 60)
+  h.assert_equal(features.trend_width(30), 60)
+  h.assert_equal(features.trend_width(60), 60)
+  h.assert_equal(features.trend_width(300), 300)
+  h.assert_equal(features.trend_width(nil), 60)
+end
+
+function T.test_the_trend_rows_and_the_meter_go_once_a_minute()
+  h.assert_false(features.trend_moved("▁▂", "▁▂", 600))
+  h.assert_false(features.trend_moved("▁▂", "▁▃", 59))
+  h.assert_true(features.trend_moved("▁▂", "▁▃", 60))
+  h.assert_true(features.trend_moved("▁▂", "▁▃", nil))
+  local function w(value) return { value = value, unit = "W" } end
+  h.assert_false(features.meter_moved(w(85), w(85), 600))
+  h.assert_false(features.meter_moved(w(85), w(86), 59))
+  h.assert_true(features.meter_moved(w(85), w(86), 60))
+  -- To and from 0 (the PC away) at once, like the text row's "—".
+  h.assert_true(features.meter_moved(w(85), w(0), 1))
+  h.assert_true(features.meter_moved(w(0), w(85), 1))
+end
+
+-- Poll `device` every `step` seconds for `seconds` with `status_at(i)` as the
+-- PC's answer; returns the load card's events with their time.
+local function run_polls(device, step, seconds, status_at)
+  local Driver = require "st.driver"
+  local client = require "client"
+  local log = require "log"
+  local real = client.get_status
+  local out = {}
+  with_clock(function(advance)
+    local d = Driver("load", {})
+    local i = 0
+    client.get_status = function()
+      local body = status_at(i)
+      if body == nil then
+        return false, nil, "unreachable"
+      end
+      return true, body, nil
+    end
+    log.reset()
+    local ok, err = pcall(function()
+      for t = 0, seconds - 1, step do
+        i = i + 1
+        local before = #device.emitted
+        poll.once(d, device)
+        for j = before + 1, #device.emitted do
+          local e = device.emitted[j]
+          if e.component == features.LOAD_COMPONENT then
+            out[#out + 1] = { at = t, key = emit.row_key({ cap = e.capability, attr = e.attribute,
+              component = e.component }), value = e.value }
+          end
+        end
+        if i == 1 then
+          -- The run's first poll sends every row once, forced - the known
+          -- burst (budget_test); what follows is what this card adds.
+          log.reset()
+        end
+        advance(step)
+      end
+    end)
+    client.get_status = real
+    if not ok then
+      error(err, 0)
+    end
+  end)
+  return out
+end
+
+function T.test_a_busy_pc_fills_its_trend_once_a_minute_within_the_budget()
+  profiles.reset()
+  local device = pc_on(device_on(profiles.PC_LOAD, "trend-busy"))
+  device.preferences.pollInterval = 10
+  device:set_field(fields.ROWS_PAINTED, poll.ROWS_VERSION)
+  -- CPU 20 % / 60 % on alternate polls (40 on average), GPU 50 %, watts
+  -- 120 / 160 (140 on average): every poll changes every value.
+  local events = run_polls(device, 10, 420, function(i)
+    local high = i % 2 == 0
+    return telemetry({ enabled = true, cpu_percent = high and 60 or 20, gpu_percent = 50,
+      cpu_watts = high and 60 or 20, gpu_watts = 100 })
+  end)
+  -- Each row changes at most once a minute, so seven rows make at most seven
+  -- changes in any minute. (The rotation's forced repeats of a row's value,
+  -- one row a poll for the whole device at 10 s, come on top.)
+  local last, changes = {}, {}
+  for _, e in ipairs(events) do
+    local prev = last[e.key]
+    if prev and h.render(prev.value) ~= h.render(e.value) then
+      h.assert_true(e.at - prev.at >= features.LOAD_MIN_SECONDS,
+        e.key .. " at " .. e.at .. " after " .. prev.at)
+      changes[#changes + 1] = e
+    end
+    last[e.key] = { at = e.at, value = e.value }
+  end
+  for from = 0, 360, 10 do
+    local n = 0
+    for _, e in ipairs(changes) do
+      if e.at >= from and e.at < from + 60 then
+        n = n + 1
+      end
+    end
+    h.assert_true(n <= 7, "minute from " .. from .. ": " .. n)
+  end
+  -- The value rows show a fresh value every minute, not only on a 5-point move.
+  local cpu_values = 0
+  for _, e in ipairs(changes) do
+    if e.key == CPU then
+      cpu_values = cpu_values + 1
+    end
+  end
+  -- (Every 70 s here: at 60 s the value is the one shown again.)
+  h.assert_true(cpu_values >= 5, "CPU row changed " .. cpu_values .. " times in 7 minutes")
+  -- Seven minutes of 40 %: the newest buckets are "▄", the ones before the
+  -- run gaps; the power row is drawn on its own peak.
+  local cpu = emit.sent_value(device, CPU_TREND)
+  h.assert_true(starts(cpu, "·") and ends(cpu, string.rep("▄", 6)), cpu)
+  local power = emit.sent_value(device, POWER_TREND)
+  h.assert_true(starts(power, "·") and ends(power, string.rep("█", 6) .. " 최대 140 W"), power)
+  h.assert_true(type(emit.sent_value(device, METER)) == "table")
+  -- Nothing near the guard.
+  for _, entry in ipairs(require("log").entries) do
+    h.assert_false(entry.level == "warn" and tostring(entry[1]):find("event budget", 1, true) ~= nil,
+      "event budget warning")
+  end
+end
+
+function T.test_a_pc_that_goes_away_leaves_gaps_and_a_zero_meter()
+  profiles.reset()
+  local device = pc_on(device_on(profiles.PC_LOAD, "trend-away"))
+  device:set_field(fields.ROWS_PAINTED, poll.ROWS_VERSION)
+  -- Three minutes on at 30 %, then unreachable for three (two failures make
+  -- it off), on a 30 s interval.
+  local events = run_polls(device, 30, 360, function(i)
+    if i <= 6 then
+      return telemetry({ enabled = true, cpu_percent = 30, gpu_watts = 90 })
+    end
+    return nil
+  end)
+  local meter_zero_at
+  for _, e in ipairs(events) do
+    if e.key == METER and e.value.value == 0 and not meter_zero_at then
+      meter_zero_at = e.at
+    end
+  end
+  h.assert_true(meter_zero_at ~= nil, "the meter goes to 0 when the PC is off")
+  h.assert_equal(emit.sent_value(device, CPU), DASH)
+  -- Three minutes of 30 % ("▃"), then gaps.
+  local cpu = emit.sent_value(device, CPU_TREND)
+  h.assert_true(cpu:find("▃▃▃", 1, true) ~= nil and ends(cpu, "··"), cpu)
+end
+
+function T.test_the_meter_is_not_in_the_rotation()
+  -- #174/#194: a routine may wait on "power below 5 W for 10 minutes"; a
+  -- forced repeat of the same value would restart it.
+  local device = device_on(profiles.PC_LOAD, "meter-rotation")
+  local before
+  with_clock(function(advance)
+    emit.rows(device, features.load_records({ "1%", "2%", "3 W" }, 3))
+    before = #device.emitted
+    for _ = 1, 40 do
+      advance(30)
+      emit.rotate(device, 30)
+    end
+  end)
+  local meter, others = 0, 0
+  for i = before + 1, #device.emitted do
+    if device.emitted[i].capability == features.CAP_POWER_METER then
+      meter = meter + 1
+    else
+      others = others + 1
+    end
+  end
+  h.assert_equal(meter, 0)
+  h.assert_true(others > 0, "the rotation ran")
+end
+
+function T.test_a_repaint_carries_the_trend_it_has()
+  with_clock(function(advance)
+    profiles.reset()
+    local device = pc_on(device_on(profiles.PC_LOAD, "trend-repaint"))
+    rows.load_trend(device, 60, { cpu = 90 })
+    advance(5)
+    poll.repaint(device, nil)
+    h.assert_true(emit.sent_value(device, CPU_TREND):match("█$") ~= nil, emit.sent_value(device, CPU_TREND))
+  end)
+end
 return T

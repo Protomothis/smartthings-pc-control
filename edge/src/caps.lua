@@ -52,6 +52,13 @@ caps.TOAST = NAMESPACE .. ".pctoast"
 caps.LOAD_CPU = NAMESPACE .. ".pccpuload"
 caps.LOAD_GPU = NAMESPACE .. ".pcgpuload"
 caps.LOAD_POWER = NAMESPACE .. ".pcpowerdraw"
+-- #194: and a trend row each (a sparkline of the last minutes), in their own
+-- capabilities after the three above: two state rows of one capability are
+-- drawn half-width side by side (platform notes "화면 배치"), and the card's
+-- preview keeps showing the three values.
+caps.LOAD_CPU_TREND = NAMESPACE .. ".pccputrend"
+caps.LOAD_GPU_TREND = NAMESPACE .. ".pcgputrend"
+caps.LOAD_POWER_TREND = NAMESPACE .. ".pcpowertrend"
 
 -- Stable short keys -> capability id. `caps.load` returns the same keys.
 caps.ids = {
@@ -67,6 +74,9 @@ caps.ids = {
   load_cpu = caps.LOAD_CPU,
   load_gpu = caps.LOAD_GPU,
   load_power = caps.LOAD_POWER,
+  load_cpu_trend = caps.LOAD_CPU_TREND,
+  load_gpu_trend = caps.LOAD_GPU_TREND,
+  load_power_trend = caps.LOAD_POWER_TREND,
 }
 
 --- Resolve the custom capability objects from `st.capabilities`.

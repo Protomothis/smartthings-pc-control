@@ -23,7 +23,7 @@
 --                      events against the device's budget too; on a restart a
 --                      row whose value equals the hub's state cache counts as
 --                      sent (`seeding`); a `DAMPED` row (#188, the load
---                      card) only once its value moved by a step and a
+--                      card) only once its value changed and a
 --                      minute passed (to or from "—" at once)
 
 local caps = require "caps"
@@ -488,14 +488,22 @@ end
 --------------------------------------------------------------------------------
 
 -- #188: rows whose ordinary (unforced) update waits until the value moved
--- far enough - row key -> `fn(last_sent, new, seconds_since_sent)`, true to send. The load card
--- jitters by a point every poll; sending each would cost three events a poll.
+-- far enough - row key -> `fn(last_sent, new, seconds_since_sent)`, true to
+-- send. The load card moves every poll; sending each would cost an event per
+-- row a poll, so each row goes at most once a minute (#194: the values at any
+-- change, the trend rows and the power meter likewise, `features.*_moved`).
 -- A forced emit (answer, paint, rotate) carries the latest value regardless.
 emit.DAMPED = {}
-for _, row in ipairs(features.LOAD_ROWS) do
-  emit.DAMPED[emit.row_key({ cap = row.cap, attr = row.attr, component = features.LOAD_COMPONENT })] =
-    features.load_moved
+local function damp(cap, attr, fn)
+  emit.DAMPED[emit.row_key({ cap = cap, attr = attr, component = features.LOAD_COMPONENT })] = fn
 end
+for _, row in ipairs(features.LOAD_ROWS) do
+  damp(row.cap, row.attr, features.load_moved)
+end
+for _, row in ipairs(features.LOAD_TREND_ROWS) do
+  damp(row.cap, row.attr, features.trend_moved)
+end
+damp(features.CAP_POWER_METER, "power", features.meter_moved)
 
 --- Send `records` on `device` for `opts.reason` (the table at the top).
 -- `opts.answer`: row keys forced within a "poll" (a command's answer poll).
@@ -601,6 +609,10 @@ emit.ROTATE_MAX = 5
 emit.DURATION_ROWS = {
   [state.CAP_SWITCH .. ".switch"] = true,
   [caps.POWER_STATE .. ".powerState"] = true,
+  -- #194: the power meter is a routine condition too ("200 W 이상"), and a
+  -- re-sent sample is a duplicate point in the app's history chart. A lost
+  -- one is replaced within the minute on a PC that is on.
+  [emit.row_key({ cap = features.CAP_POWER_METER, attr = "power", component = features.LOAD_COMPONENT })] = true,
 }
 
 --- How many rows a step re-sends so that `rows` rows go round in

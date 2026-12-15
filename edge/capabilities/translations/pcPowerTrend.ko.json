@@ -1,0 +1,10 @@
+{
+  "tag": "ko",
+  "label": "소비 전력 추이",
+  "attributes": {
+    "trend": {
+      "label": "전력 추이"
+    }
+  },
+  "commands": {}
+}

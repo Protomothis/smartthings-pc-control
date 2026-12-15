@@ -86,6 +86,8 @@ function poll.repaint(device, driver)
     -- A PC that is off is not painted back to the last status's "Steam":
     -- these come later in the queue, so they are the values that go.
     rows.emit_offline(device, fields.state(device))
+    -- #194: the trend rows as they stand (no sample: this is not a poll).
+    emit.rows(device, rows.load_trend(device, poll.trend_width(device), nil))
   end)
   return emit.paint(driver, device, records)
 end
@@ -465,6 +467,14 @@ local function once(driver, device, opts)
       lang = lang,
       note = opts.note,
     })
+    -- #194: the trend rows take this poll's sample (none for a client
+    -- without telemetry: its device has no card).
+    local readings = features.load_readings(body)
+    if readings then
+      for _, e in ipairs(rows.load_trend(device, poll.trend_width(device), readings)) do
+        records[#records + 1] = e
+      end
+    end
     if opts.force == true then
       emit.rows(device, records, { reason = "paint" })
     else
@@ -522,6 +532,8 @@ local function once(driver, device, opts)
   -- The rows that only describe a live PC say it is not there (once: an
   -- unchanged value is not sent again); the next answer paints them back.
   rows.emit_offline(device, nxt)
+  -- #194: the trend rows move on with a gap.
+  emit.rows(device, rows.load_trend(device, poll.trend_width(device), nil))
   -- A PC that is waking or gone answers nothing: this is the path that keeps
   -- the command list's resting value during a transition, and hands it back
   -- to `none` when `waking` gives up.
@@ -554,6 +566,11 @@ function poll.interval(prefs)
     return math.floor(seconds)
   end
   return poll.DEFAULT_INTERVAL
+end
+
+--- #194: the width of a load trend bucket on `device` (features.trend_width).
+function poll.trend_width(device)
+  return features.trend_width(poll.interval((device or {}).preferences))
 end
 
 --- §6.7: spread the devices' polls over the interval so N PCs are not all

@@ -1,0 +1,21 @@
+{
+  "id": "numbersystem53811.pcgputrend",
+  "version": 1,
+  "dashboard": {
+    "states": [],
+    "actions": []
+  },
+  "detailView": [
+    {
+      "label": "{{i18n.attributes.trend.label}}",
+      "displayType": "state",
+      "state": {
+        "label": "{{trend.value}}"
+      }
+    }
+  ],
+  "automation": {
+    "conditions": [],
+    "actions": []
+  }
+}

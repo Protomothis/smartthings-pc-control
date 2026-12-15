@@ -1,0 +1,10 @@
+{
+  "tag": "en",
+  "label": "CPU load trend",
+  "attributes": {
+    "trend": {
+      "label": "CPU trend"
+    }
+  },
+  "commands": {}
+}

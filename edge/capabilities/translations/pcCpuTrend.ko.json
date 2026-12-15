@@ -1,0 +1,10 @@
+{
+  "tag": "ko",
+  "label": "CPU 사용률 추이",
+  "attributes": {
+    "trend": {
+      "label": "CPU 추이"
+    }
+  },
+  "commands": {}
+}

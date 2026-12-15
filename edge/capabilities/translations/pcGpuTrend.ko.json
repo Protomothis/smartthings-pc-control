@@ -1,0 +1,10 @@
+{
+  "tag": "ko",
+  "label": "GPU 사용률 추이",
+  "attributes": {
+    "trend": {
+      "label": "GPU 추이"
+    }
+  },
+  "commands": {}
+}
