@@ -9,7 +9,11 @@
 Description=SmartThings PC Control
 Documentation=https://github.com/Protomothis/smartthings-pc-control
 Wants=network-online.target
-After=network-online.target
+# pve-cluster and pveproxy: on a Proxmox VE node the Proxmox extension
+# (#186) reads /etc/pve and asks pveproxy on 127.0.0.1:8006; ordering after
+# them saves a "not ready" round at boot. Elsewhere the names are unknown
+# and systemd ignores them.
+After=network-online.target pve-cluster.service pveproxy.service
 
 [Service]
 Type=notify
