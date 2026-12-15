@@ -44,6 +44,7 @@ func maskedAfterSave(typed, oldMasked string) string {
 // the service would show it (a kept token keeps its old mask).
 func savedFallback(sent Config, oldMasked string) Config {
 	fresh := sent
+	fresh.clearSecret = false
 	fresh.Telegram.BotToken = maskedAfterSave(sent.Telegram.BotToken, oldMasked)
 	fresh.Telegram.BotTokenSet = fresh.Telegram.BotToken != ""
 	return fresh
@@ -54,6 +55,10 @@ func savedFallback(sent Config, oldMasked string) Config {
 // or to the watch list, so both travel as null: "keep the stored ones".
 func wireConfig(sent Config, locked bool) Config {
 	sent.PresetsMasked = false
+	sent.SecretSet = false // read only, like PresetsMasked
+	if sent.clearSecret {
+		sent.Secret = "-"
+	}
 	if locked {
 		sent.Presets = nil
 		sent.Activity.Watch = nil

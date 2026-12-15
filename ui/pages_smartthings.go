@@ -124,7 +124,7 @@ func (p *stPage) body(gtx C, u *UI, s snapshot) D {
 			return heroCard(gtx, th, hr, smallButton(th, &p.refresh, u.t("network.refresh"), colAccent).Layout)
 		},
 	}
-	if s.cfgSet && s.cfg.Secret == "" {
+	if s.cfgSet && !s.cfg.HasSecret() {
 		blocks = append(blocks, func(gtx C) D {
 			return p.secret.Layout(gtx, func(gtx C) D {
 				pointer.CursorPointer.Add(gtx.Ops)

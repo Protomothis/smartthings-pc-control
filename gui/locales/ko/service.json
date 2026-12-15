@@ -4,6 +4,7 @@
   "ui.service.allowed": "허용 범위",
   "ui.service.advanced": "고급",
   "ui.service.port.hint": "SmartThings 명령 포트, WebUI는 +1",
+  "ui.service.secret.kept": "설정됨 · 바꿀 때만 새로 입력",
   "ui.service.webui": "브라우저로 WebUI 접속",
   "ui.service.webui.hint": "로컬·LAN, 시크릿 필요 · 재시작 후 적용",
   "ui.service.grace": "종료 명령 유예",

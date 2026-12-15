@@ -105,7 +105,7 @@ func (p *servicePage) body(gtx C, u *UI, _ snapshot) D {
 				func(gtx C) D {
 					return column(gtx,
 						fieldLabel(th, u.t("settings.secret")),
-						layout.Rigid(func(gtx C) D { return p.secret.Layout(gtx, th, u.t("login.secret")) }),
+						layout.Rigid(func(gtx C) D { return p.secret.Layout(gtx, th, p.secretHint(u)) }),
 					)
 				},
 				func(gtx C) D {
@@ -184,4 +184,14 @@ func (p *servicePage) sendNotifyTest(u *UI) {
 			p.notifyResult, p.notifyResultTn = u.t("notifypc.test.shown"), toneOK
 		})
 	}()
+}
+
+// secretHint is the secret field's placeholder: a secret the service did
+// not hand over (no local trusted session, #196) shows as set, and an
+// empty field keeps it.
+func (p *servicePage) secretHint(u *UI) string {
+	if p.form.SecretHidden {
+		return u.t("ui.service.secret.kept")
+	}
+	return u.t("login.secret")
 }
