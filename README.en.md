@@ -4,7 +4,7 @@
 
 # SmartThings PC Control
 
-**Turn your Windows PC on, off and down from SmartThings and Telegram.**
+**Turn your Windows PC and Linux server on, off and down from SmartThings and Telegram.**
 
 Shut the PC down from bed, schedule a shutdown while you're out, wake it every morning with a routine.<br>
 One exe to install, and it is ready even before anyone signs in.
@@ -42,6 +42,7 @@ One exe to install, and it is ready even before anyone signs in.
 | 🔋 **Laptop battery** | Level and charging state in SmartThings, Telegram and the app. |
 | ✈️ **Telegram** | Get notifications from a bot and control the PC with `/status`, `/shutdown 30` and more. No open ports. |
 | 🔒 **Signed auto-update** | Installs only signed releases and rolls back if an update fails. |
+| 🖥️ **Linux server** | Power off, restart, schedule, wake and watch a Proxmox host, home server or NAS too (from v1.3.0, beta). |
 
 > [!NOTE]
 > Volume, media, notifications and presets run in the tray app of the signed-in user. If the tray is not running, the service starts it again.
@@ -77,133 +78,46 @@ Everything you use often is on one home screen; the rest is a tap away behind ea
 
 ## Install
 
-### 1. Install on the PC
+### Windows PC
 
-From [Releases](https://github.com/Protomothis/smartthings-pc-control/releases/latest), take whichever you like. Either way you get the service, autostart and firewall rules for TCP 5001 and UDP 1900.
-
-| | Setup program (recommended) | Single exe |
-|---|---|---|
-| File | `SmartThingsPCControl-Setup-<version>.exe` | `smartthings-pc-control.exe` |
-| Install | Run the wizard (UAC) | Put it in a permanent folder, run it → **Settings → Service Management → [Install]** |
-| Location | `C:\Program Files\SmartThings PC Control\` | The folder you chose |
-| Updates | Runs the next setup quietly | Replaces the exe |
-| Uninstall | Windows Settings → Apps | **Service Management → [Uninstall service]** |
-
-> [!TIP]
-> Run the setup program over an exe install and it upgrades that folder in place. Pick another folder and it copies `config.json` over.
+1. Download the installer `SmartThingsPCControl-Setup-<version>.exe` from [Releases](https://github.com/Protomothis/smartthings-pc-control/releases/latest) and run it (approve UAC). A single exe without the installer works too.
+2. On the app's home screen open **Settings → Service Settings**, set a **Secret** and press [Save].
 
 > [!WARNING]
-> Releases are not code-signed yet, so Windows SmartScreen may warn you. Choose **More info → Run anyway**. If Defender removed the app, see the first [FAQ](#faq) entry.
+> Releases aren't code-signed yet, so SmartScreen may warn. Click **More info → Run anyway** to install.
 
-### 2. Set a secret
-
-On the home screen, open **Settings → Service Settings**, set a **secret** and save. The hub sends it with every command.
-
-### 3. Connect SmartThings
-
-1. Open the channel invite, choose **[Enroll]** and pick your hub: <https://bestow-regional.api.smartthings.com/invite/Kr2zNWYgpp2A>
-2. **[Install]** the **SmartThings PC Control** driver from the channel.
-3. With the PC on, tap **[+] → Add device → Scan nearby** in the SmartThings app. This is the only way to add the device.
-4. Enter the same **secret** in the new device's settings. Done.
-
-> [!IMPORTANT]
-> The hub and the PC must share a **subnet** (usually the same router). A **Private** Windows network profile is recommended.
-
-### Telegram (optional)
-
-Create a bot with [@BotFather](https://t.me/BotFather), paste its token under **Connections → Telegram** on the home screen, then pick the chat with **[Find Chat ID]**. Use one bot per PC.
-
-### Linux server (beta)
-
-There is also a client for headless Linux servers (amd64, arm64, systemd). Power off, restart, suspend, grace periods and schedules, Wake-on-LAN, status, Telegram and the WebUI work; desktop features such as screen lock, volume, media and notifications do not. On a Linux PC with a desktop session, lock and keep-awake work too. Testing on Proxmox VE hosts is planned.
+### Linux server (from v1.3.0, beta)
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Protomothis/smartthings-pc-control/main/packaging/linux/get.sh | sudo sh
+sudo smartthings-pc-control setup     # set the secret
 ```
 
-Or take the `.deb` yourself (`wget https://github.com/Protomothis/smartthings-pc-control/releases/latest/download/smartthings-pc-control_linux_amd64.deb && sudo apt install ./smartthings-pc-control_linux_amd64.deb`), or unpack the tar.gz and run `sudo ./install.sh`. Then set a secret with `sudo smartthings-pc-control setup` and connect it as in step 3. Logs: `journalctl -u smartthings-pc-control`. The service runs as root; to use a dedicated user, install the tar.gz with `sudo ./install.sh --user stpc` (needs polkit). To show CPU/GPU usage and power on the device card, run `sudo smartthings-pc-control setup --telemetry on` (off by default).
+On headless servers (amd64, arm64, systemd): power off, restart, schedules, WoL, status, Telegram and a WebUI. `.deb` and tar.gz installs are available too.
 
-Update with `sudo smartthings-pc-control update` (checks the signed manifest and SHA-256, installs and restarts; `--check` only looks).
+### Connect to SmartThings
 
-Once a secret is set, open the WebUI on that machine from **SmartThings PC Control** in the app menu or at `http://127.0.0.1:5002` (port + 1).
+1. Open the [channel invite](https://bestow-regional.api.smartthings.com/invite/Kr2zNWYgpp2A), press **[Enroll]** and pick your hub, then **[Install]** the **SmartThings PC Control** driver.
+2. With the PC on, open the SmartThings app → **[+] → Add device → Scan nearby**.
+3. Enter the same **secret** in the new device's settings. The hub and the PC must be on the **same subnet**.
 
-<br>
+Install, update, uninstall and troubleshooting in detail: [**Install on Windows**](https://github.com/Protomothis/smartthings-pc-control/wiki/Windows-Install-EN) and [**Install on Linux**](https://github.com/Protomothis/smartthings-pc-control/wiki/Linux-Install-EN) in the wiki. For Telegram see [Telegram](https://github.com/Protomothis/smartthings-pc-control/wiki/Telegram-EN).
 
-## FAQ
-
-<details>
-<summary><b>Windows Defender removed the app</b></summary>
-
-It's a false positive. Releases aren't code-signed yet, so right after a new version Defender sometimes flags it with a name ending in `!ml` (a machine-learning guess), such as `Program:Script/Wacapew.A!ml`.
-
-1. In **Windows Security → Virus & threat protection → Manage settings → Add or remove exclusions**, add the install folder as a **Folder** exclusion: `C:\Program Files\SmartThings PC Control` for the installer, or the folder of your exe.
-2. Run the installer from [Releases](https://github.com/Protomothis/smartthings-pc-control/releases/latest) again. Your settings (`config.json`) stay.
-3. Tell us the detection name and version in an [issue](https://github.com/Protomothis/smartthings-pc-control/issues), and we'll submit that version to Microsoft as a false positive.
-
-If the file didn't come from GitHub Releases, delete it instead of excluding it.
-</details>
-
-<details>
-<summary><b>Scan nearby doesn't find the PC</b></summary>
-
-Check the discovery responder, firewall rule and last search request on the app's **SmartThings** page (home → Connections). If the time never changes, the hub's search isn't reaching the PC: check that they share a subnet (the PC has the router's private address) and that no antivirus or other firewall blocks UDP 1900. The SmartThings connection table in **Settings → Report a problem** lists likely causes too.
-</details>
-
-<details>
-<summary><b>Which device is which PC?</b></summary>
-
-The model `PC Control · <8 characters>` in the device info matches **This PC's ID** on the app's **SmartThings** page.
-</details>
-
-<details>
-<summary><b>Wake-on-LAN doesn't wake the PC</b></summary>
-
-Check the adapter chosen under **WoL adapter** on the **SmartThings** page and its WoL state. WoL must also be on in the BIOS and the network driver.
-</details>
-
-<details>
-<summary><b>Screen on doesn't work on my laptop</b></summary>
-
-It is a modern standby (S0) laptop: `powercfg /a` lists `Standby (S0 Low Power Idle)`. On these, turning the screen off soon enters Windows standby, which wakes only on real keyboard or mouse input or the power button. Since v1.2.7 a remote Screen off uses Windows' own display timer (set to one second for a moment, then put back once the display is off). A display turned off that way does not lead into standby, so music and the network keep going and Screen on works. Plugged in, it stays awake until the screen is on again; on battery it holds for the sleep timeout plus about 5 minutes, then sleeps as before.
-</details>
-
-<details>
-<summary><b>Volume or notification commands say the tray app is not running</b></summary>
-
-If you quit the tray from its menu, it is not started again until you next sign in. Open the app from the Start menu. These commands also don't work while nobody is signed in.
-</details>
-
-<details>
-<summary><b>Where are the logs and crash records?</b></summary>
-
-- Service: `service.log` in the install folder (**Logs** at the bottom of the home screen)
-- Tray: `%LOCALAPPDATA%\SmartThings PC Control\gui.log`
-- If something quits unexpectedly, turn on **Settings → Service Settings → Advanced → Debug mode**; the next crash leaves a record in a `crash\` folder.
-- To report a problem, use **Settings → Report a problem** on the home screen. It gathers PC info and logs with personal details masked and opens a GitHub issue, or saves a zip you can attach elsewhere.
-</details>
+If something goes wrong, see [Troubleshooting and FAQ](https://github.com/Protomothis/smartthings-pc-control/wiki/Troubleshooting-and-FAQ-EN) (Defender false positive, discovery, WoL, log locations), or tell us with **Settings → Report a problem** on the app's home screen.
 
 <br>
 
 ## Security
 
-<details>
-<summary><b>How it is protected</b></summary>
-
-- The driver sends the secret in the `X-PC-Secret` header, not the URL. **With an empty secret anyone on the LAN can control the PC**, so set one.
-- Put hub IPs in `smartthings.allowed_hubs` to accept commands from those hubs only.
-- The app's local API binds to `127.0.0.1:5002`. The browser WebUI opens to the LAN only when you set a secret and enable remote access, and covers status, power commands, schedules and core settings.
-- Editing and testing presets, the watch list and the running-program list are for the app on the PC only.
-- The tray app gets desktop jobs only after the service has checked its process and session.
-- `config.json`, which holds the secret, is readable by administrators only; the Telegram bot token is encrypted with DPAPI.
-- Running-app detection reports only programs on your watch list and never stores, logs or sends other program names.
-- Updates install only after the Ed25519 manifest signature and the file's SHA-256 check out.
-</details>
+- The driver sends the secret in the `X-PC-Secret` header. **With no secret, anyone on your LAN can control the PC**, so always set one.
+- The local API listens on `127.0.0.1` only; the browser WebUI opens to the LAN only with a secret and remote access turned on.
+- The config file with the secret is readable by administrators (root) only. Auto-update installs only after checking the signature and SHA-256. Details: [Security](https://github.com/Protomothis/smartthings-pc-control/wiki/Security-EN) in the wiki.
 
 <br>
 
 ## Privacy
 
-PC Control sends data only where you point it, and has no usage statistics or analytics (telemetry). These are all of its outbound connections.
+PC Control sends data only where you point it, and collects no usage statistics or analytics (the usage card, when you turn it on, goes only to the hub on your LAN). These are all of its outbound connections.
 
 | Connection | When | What is sent | How to turn it off |
 |---|---|---|---|
@@ -218,10 +132,10 @@ A **Report a problem** report leaves the PC only when you post it to a GitHub is
 
 ## Docs and development
 
-- [Wiki](https://github.com/Protomothis/smartthings-pc-control/wiki/Home-EN) (most pages are Korean)
+- [Wiki](https://github.com/Protomothis/smartthings-pc-control/wiki/Home-EN): [Install on Windows](https://github.com/Protomothis/smartthings-pc-control/wiki/Windows-Install-EN) · [Install on Linux](https://github.com/Protomothis/smartthings-pc-control/wiki/Linux-Install-EN) · [SmartThings Edge Driver](https://github.com/Protomothis/smartthings-pc-control/wiki/SmartThings-Edge-Driver-EN) · [CLI and API Reference](https://github.com/Protomothis/smartthings-pc-control/wiki/CLI-and-API-Reference-EN)
 - Changes: [CHANGELOG](CHANGELOG.md) · [driver CHANGELOG](edge/CHANGELOG.md)
-- Development: [CONTRIBUTING.md](CONTRIBUTING.md) · driver [`edge/README.md`](edge/README.md)
-- Built with Go and [Gio](https://gioui.org). Runs on Windows 10 and 11.
+- Development: [CONTRIBUTING.md](CONTRIBUTING.md) · driver [`edge/README.md`](edge/README.md) · design [`docs/design/`](docs/design/)
+- Built with Go and [Gio](https://gioui.org). Runs on Windows 10 and 11 and on systemd Linux (amd64, arm64).
 
 <br>
 

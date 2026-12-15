@@ -4,7 +4,7 @@
 
 # SmartThings PC Control
 
-**SmartThings와 텔레그램으로 Windows PC를 켜고, 끄고, 조절하세요.**
+**SmartThings와 텔레그램으로 Windows PC와 Linux 서버를 켜고, 끄고, 조절하세요.**
 
 침대에서 PC 끄기, 외출 중에 원격 종료 예약, 루틴으로 아침마다 PC 깨우기까지.<br>
 exe 하나로 설치하고, 로그인하지 않아도 항상 대기해요.
@@ -42,6 +42,7 @@ exe 하나로 설치하고, 로그인하지 않아도 항상 대기해요.
 | 🔋 **노트북 배터리** | 잔량과 충전 상태를 SmartThings · 텔레그램 · 앱에서 봐요. |
 | ✈️ **텔레그램** | 봇으로 알림을 받고 `/status` `/shutdown 30` 같은 명령으로 제어해요. 포트 개방은 필요 없어요. |
 | 🔒 **서명된 자동 업데이트** | 서명이 확인된 릴리스만 설치하고, 실패하면 이전 버전으로 되돌려요. |
+| 🖥️ **Linux 서버** | Proxmox 호스트 · 홈 서버 · NAS도 끄기 · 재시작 · 예약 · WoL · 텔레그램으로 다뤄요(v1.3.0부터, 베타). |
 
 > [!NOTE]
 > 볼륨 · 미디어 · PC 알림 · 프리셋은 PC에 로그인한 사용자가 있을 때 트레이 앱이 실행해요. 트레이가 꺼져 있으면 서비스가 다시 띄워요.
@@ -77,141 +78,46 @@ exe 하나로 설치하고, 로그인하지 않아도 항상 대기해요.
 
 ## 설치
 
-### 1. PC에 설치하기
+### Windows PC
 
-[Releases](https://github.com/Protomothis/smartthings-pc-control/releases/latest)에서 둘 중 편한 걸 받으세요. 어느 쪽이든 서비스 · 자동 시작 · 방화벽 규칙(TCP 5001, UDP 1900)이 만들어져요.
-
-| | 설치 프로그램 (추천) | exe 하나 |
-|---|---|---|
-| 파일 | `SmartThingsPCControl-Setup-<버전>.exe` | `smartthings-pc-control.exe` |
-| 설치 | 실행 → 마법사 따라가기(UAC 승인) | 고정된 폴더에 두고 실행 → **설정 → 서비스 관리 → [설치]** |
-| 위치 | `C:\Program Files\SmartThings PC Control\` | 직접 고른 폴더 |
-| 업데이트 | 새 설치 프로그램으로 조용히 | exe를 직접 바꿔 끼움 |
-| 제거 | Windows 설정 → 앱 | **서비스 관리 → [서비스 제거]** |
-
-> [!TIP]
-> exe로 쓰던 PC에서 설치 프로그램을 실행하면 그 폴더에 그대로 덮어써요. 다른 폴더를 고르면 `config.json`을 옮겨 와요.
+1. [Releases](https://github.com/Protomothis/smartthings-pc-control/releases/latest)에서 설치 프로그램 `SmartThingsPCControl-Setup-<버전>.exe`를 받아 실행하세요(UAC 승인). exe 하나만 받아 쓰는 방법도 있어요.
+2. 앱 홈의 **설정 → 서비스 설정**에서 **시크릿**을 정하고 [저장]하세요.
 
 > [!WARNING]
-> 아직 코드 서명이 없어서 Windows SmartScreen이 경고할 수 있어요. **추가 정보 → 실행**을 누르면 설치돼요. Defender가 앱을 지웠다면 [FAQ](#자주-묻는-질문)의 첫 항목을 보세요.
+> 아직 코드 서명이 없어서 SmartScreen이 경고할 수 있어요. **추가 정보 → 실행**을 누르면 설치돼요.
 
-### 2. 시크릿 정하기
-
-앱 홈의 **설정 → 서비스 설정**에서 **시크릿**을 정하고 [저장]하세요. 허브가 명령을 보낼 때 쓰는 비밀번호예요.
-
-### 3. SmartThings에 연결하기
-
-1. 채널 초대 링크를 열고 **[Enroll]** → 허브를 고르세요: <https://bestow-regional.api.smartthings.com/invite/Kr2zNWYgpp2A>
-2. 채널의 **SmartThings PC Control** 드라이버를 **[Install]** 하세요.
-3. PC가 켜진 상태에서 SmartThings 앱 **[+] → 기기 추가 → 주변 기기 검색**을 누르세요. 장치는 이 검색으로만 추가돼요.
-4. 새로 생긴 장치의 설정에 같은 **시크릿**을 넣으면 끝이에요.
-
-> [!IMPORTANT]
-> 허브와 PC는 **같은 서브넷**(보통 같은 공유기 아래)에 있어야 해요. Windows 네트워크 프로필은 **개인**을 권장해요.
-
-### 텔레그램 연결 (선택)
-
-[@BotFather](https://t.me/BotFather)에서 봇을 만들고, 앱 홈의 **연결 → 텔레그램**에 토큰을 넣은 뒤 **[Chat ID 찾기]** 로 채팅을 고르세요. 봇 하나에 PC 하나를 쓰세요. 명령 목록은 위키 [텔레그램](https://github.com/Protomothis/smartthings-pc-control/wiki/텔레그램)에 있어요.
-
-### Linux 서버 (베타)
-
-화면 없는 Linux 서버(amd64 · arm64, systemd)용 클라이언트도 있어요. 끄기 · 재시작 · 절전, 유예 · 예약, WoL, 상태, 텔레그램, WebUI가 되고 화면 잠금 · 볼륨 · 미디어 · 알림 같은 데스크톱 기능은 없어요. 데스크톱 세션이 있는 Linux PC에서는 잠금과 잠들지 않기도 돼요. Proxmox VE 호스트는 시험할 예정이에요.
+### Linux 서버 (v1.3.0부터, 베타)
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Protomothis/smartthings-pc-control/main/packaging/linux/get.sh | sudo sh
+sudo smartthings-pc-control setup     # 시크릿 정하기
 ```
 
-또는 `.deb`를 직접 받거나(`wget https://github.com/Protomothis/smartthings-pc-control/releases/latest/download/smartthings-pc-control_linux_amd64.deb && sudo apt install ./smartthings-pc-control_linux_amd64.deb`), tar.gz를 풀어 `sudo ./install.sh`를 실행하세요. 그다음 `sudo smartthings-pc-control setup`으로 시크릿을 정하고 위의 3단계로 연결하면 돼요. 로그는 `journalctl -u smartthings-pc-control`에서 봐요. 서비스는 root로 돌고, 전용 사용자로 돌리려면 tar.gz에서 `sudo ./install.sh --user stpc`(polkit 필요)를 쓰세요. CPU · GPU 사용률과 전력을 장치 카드에 보내려면 `sudo smartthings-pc-control setup --telemetry on`(기본 꺼짐).
+화면 없는 서버(amd64 · arm64, systemd)에서 끄기 · 재시작 · 예약 · WoL · 상태 · 텔레그램 · WebUI가 돼요. `.deb` · tar.gz 설치도 있어요.
 
-새 버전은 `sudo smartthings-pc-control update`로 올려요(서명된 매니페스트와 SHA-256을 확인하고 설치 · 재시작, `--check`는 확인만).
+### SmartThings에 연결하기
 
-시크릿을 정하면 이 PC에서 앱 메뉴의 **SmartThings PC Control**이나 `http://127.0.0.1:5002`(포트+1)로 WebUI를 열 수 있어요.
+1. [채널 초대 링크](https://bestow-regional.api.smartthings.com/invite/Kr2zNWYgpp2A)를 열고 **[Enroll]** → 허브를 고른 뒤, **SmartThings PC Control** 드라이버를 **[Install]** 하세요.
+2. PC가 켜진 상태에서 SmartThings 앱 **[+] → 기기 추가 → 주변 기기 검색**을 누르세요.
+3. 새 장치의 설정에 같은 **시크릿**을 넣으면 끝이에요. 허브와 PC는 **같은 서브넷**에 있어야 해요.
 
-<br>
+자세한 설치 · 업데이트 · 제거 · 문제 해결은 위키의 [**Windows 설치**](https://github.com/Protomothis/smartthings-pc-control/wiki/Windows-설치)와 [**Linux 설치**](https://github.com/Protomothis/smartthings-pc-control/wiki/Linux-설치)에 있어요. 텔레그램 연결은 [텔레그램](https://github.com/Protomothis/smartthings-pc-control/wiki/텔레그램)을 보세요.
 
-## 자주 묻는 질문
-
-<details>
-<summary><b>Windows Defender가 앱을 지웠어요</b></summary>
-
-오탐이에요. 아직 코드 서명이 없어서 새 버전이 나온 직후에 Defender가 `Program:Script/Wacapew.A!ml`처럼 이름 끝이 `!ml`인 탐지명(머신러닝 추정)으로 잡을 때가 있어요.
-
-1. **Windows 보안 → 바이러스 및 위협 방지 → 설정 관리 → 제외 추가 또는 제거**에서 설치 폴더를 **폴더** 제외로 추가하세요. 설치 프로그램으로 깔았으면 `C:\Program Files\SmartThings PC Control`, exe로 쓰면 그 exe가 있는 폴더예요.
-2. [Releases](https://github.com/Protomothis/smartthings-pc-control/releases/latest)에서 받은 설치 프로그램을 다시 실행하세요. 설정(`config.json`)은 그대로 남아요.
-3. [이슈](https://github.com/Protomothis/smartthings-pc-control/issues)에 탐지명과 버전을 알려 주시면 그 버전을 Microsoft에 오탐으로 제출할게요.
-
-GitHub Releases 말고 다른 곳에서 받은 파일이라면 제외하지 말고 지우세요.
-</details>
-
-<details>
-<summary><b>주변 기기 검색에 PC가 안 나와요</b></summary>
-
-앱 홈의 **연결 → SmartThings** 화면에서 검색 응답기 · 방화벽 규칙 · 마지막 검색 요청 시각을 보세요. 시각이 바뀌지 않으면 허브의 검색 요청이 PC까지 오지 않는 거예요. 같은 서브넷인지(PC 주소가 공유기의 사설 주소인지), 백신 · 다른 방화벽이 UDP 1900을 막지 않는지 확인하세요. **설정 → 문제 보내기**의 SmartThings 연결 표에 원인 후보가 함께 나와요.
-</details>
-
-<details>
-<summary><b>어느 장치가 어느 PC인지 모르겠어요</b></summary>
-
-SmartThings 장치 정보의 모델 `PC Control · <8자리>`가 앱 **SmartThings** 화면의 **이 PC의 ID**와 같아요.
-</details>
-
-<details>
-<summary><b>Wake-on-LAN으로 안 깨어나요</b></summary>
-
-**SmartThings** 화면의 **WoL 어댑터**에서 고른 랜카드와 그 WoL 상태를 확인하세요. BIOS와 랜카드 드라이버에서도 WoL이 켜져 있어야 해요.
-</details>
-
-<details>
-<summary><b>노트북에서 화면 켜기가 안 들어요</b></summary>
-
-모던 스탠바이(S0) 노트북이에요. `powercfg /a`에 `S0 저전력 유휴`가 보이면 해당돼요. 이런 PC는 화면이 꺼지면 곧 Windows 절전에 들어가고, 절전 중에는 실제 키보드 · 마우스나 전원 버튼으로만 깨어나요. v1.2.7부터는 원격 화면 끄기를 Windows의 화면 끄기 타이머로 처리해요(타이머를 잠깐 1초로 바꿨다가 화면이 꺼지면 원래 값으로 되돌려요). 이렇게 꺼진 화면은 절전으로 이어지지 않아 음악 · 네트워크가 계속되고 화면 켜기가 들어요. 전원에 연결돼 있으면 화면을 켤 때까지 깨어 있고, 배터리일 때는 절전 시간 + 약 5분까지만 버티고 그 뒤에는 절전에 들어가요.
-</details>
-
-<details>
-<summary><b>볼륨 · 알림 명령이 "트레이 앱이 꺼져 있어" 실패해요</b></summary>
-
-트레이 메뉴의 **[종료]** 로 직접 끄면 다음 로그인까지 다시 띄우지 않아요. 시작 메뉴에서 앱을 다시 열면 돼요. 아무도 로그인하지 않은 PC에서도 이 명령들은 동작하지 않아요.
-</details>
-
-<details>
-<summary><b>로그와 크래시 기록은 어디 있나요</b></summary>
-
-- 서비스: 설치 폴더의 `service.log` (앱 홈 맨 아래 **로그**)
-- 트레이: `%LOCALAPPDATA%\SmartThings PC Control\gui.log`
-- 갑자기 꺼질 때는 **설정 → 서비스 설정 → 고급 → 디버그 모드**를 켜 두세요. 다음 비정상 종료 때 `crash\` 폴더에 기록이 남아요.
-- 문제를 알려 주실 때는 앱 홈의 **설정 → 문제 보내기**를 쓰세요. PC 정보와 로그를 개인 정보를 가린 채 모아 GitHub 이슈로 보내요. GitHub 계정이 없으면 **[파일로 저장]** 한 zip을 갤러리 글에 첨부해 주세요.
-</details>
-
-<details>
-<summary><b>config.json을 직접 고치고 싶어요</b></summary>
-
-설치 폴더는 관리자 전용이라 관리자 권한 편집기가 필요해요. 키 목록은 위키 [설정 파일 레퍼런스](https://github.com/Protomothis/smartthings-pc-control/wiki/설정-파일-레퍼런스)에 있어요.
-</details>
-
-더 많은 사례는 위키 [문제 해결과 FAQ](https://github.com/Protomothis/smartthings-pc-control/wiki/문제-해결과-FAQ)에 있어요.
+문제가 생기면 위키 [문제 해결과 FAQ](https://github.com/Protomothis/smartthings-pc-control/wiki/문제-해결과-FAQ)(Defender 오탐, 검색, WoL, 로그 위치)를 보거나, 앱 홈의 **설정 → 문제 보내기**로 알려 주세요.
 
 <br>
 
 ## 보안
 
-<details>
-<summary><b>어떻게 지키나요</b></summary>
-
-- 드라이버는 시크릿을 URL이 아닌 `X-PC-Secret` 헤더로 보내요. **시크릿이 비어 있으면 LAN의 누구나 PC를 제어할 수 있으니** 꼭 정하세요.
-- `smartthings.allowed_hubs`에 허브 IP를 넣으면 그 허브만 명령을 보낼 수 있어요.
-- 앱의 로컬 API는 `127.0.0.1:5002`에만 열려요. 브라우저 WebUI는 시크릿을 정하고 원격 접속을 켰을 때만 LAN에 열리고, 상태 · 전원 명령 · 예약 · 핵심 설정만 다뤄요.
-- 프리셋 편집 · 테스트, 감시 목록, 실행 중 프로그램 목록은 이 PC의 앱에서만 다룰 수 있어요.
-- 트레이 앱은 서비스가 프로세스와 세션을 확인한 경우에만 사용자 화면의 작업을 받아요.
-- 시크릿이 든 `config.json`은 관리자만 읽고, 텔레그램 봇 토큰은 DPAPI로 암호화해요.
-- 앱 감지는 감시 목록에 넣은 프로그램만 보고하고, 다른 프로그램 이름은 저장 · 로그 · 전송하지 않아요.
-- 자동 업데이트는 Ed25519 매니페스트 서명과 파일 SHA-256을 확인한 뒤에만 설치해요.
-</details>
+- 드라이버는 시크릿을 `X-PC-Secret` 헤더로 보내요. **시크릿이 비어 있으면 LAN의 누구나 PC를 제어할 수 있으니** 꼭 정하세요.
+- 로컬 API는 `127.0.0.1`에만 열리고, 브라우저 WebUI는 시크릿을 정하고 원격 접속을 켰을 때만 LAN에 열려요.
+- 시크릿이 든 설정 파일은 관리자(root)만 읽어요. 자동 업데이트는 서명과 SHA-256을 확인한 뒤에만 설치해요. 자세한 내용은 위키 [보안](https://github.com/Protomothis/smartthings-pc-control/wiki/보안)에 있어요.
 
 <br>
 
 ## 개인정보
 
-PC Control은 사용자가 정한 곳 말고는 정보를 보내지 않고, 사용 통계 · 분석(텔레메트리)도 없어요. 밖으로 나가는 연결은 아래가 전부예요.
+PC Control은 사용자가 정한 곳 말고는 정보를 보내지 않고, 사용 통계 · 분석 수집도 없어요(사용률 카드는 켤 때만 같은 LAN의 허브로 가요). 밖으로 나가는 연결은 아래가 전부예요.
 
 | 연결 | 언제 | 보내는 것 | 끄는 법 |
 |---|---|---|---|
@@ -226,10 +132,10 @@ PC Control은 사용자가 정한 곳 말고는 정보를 보내지 않고, 사�
 
 ## 문서와 개발
 
-- [위키](https://github.com/Protomothis/smartthings-pc-control/wiki): [설치와 첫 설정](https://github.com/Protomothis/smartthings-pc-control/wiki/설치와-첫-설정) · [SmartThings Edge 드라이버](https://github.com/Protomothis/smartthings-pc-control/wiki/SmartThings-Edge-드라이버) · [CLI와 API 레퍼런스](https://github.com/Protomothis/smartthings-pc-control/wiki/CLI와-API-레퍼런스)
+- [위키](https://github.com/Protomothis/smartthings-pc-control/wiki): [Windows 설치](https://github.com/Protomothis/smartthings-pc-control/wiki/Windows-설치) · [Linux 설치](https://github.com/Protomothis/smartthings-pc-control/wiki/Linux-설치) · [SmartThings Edge 드라이버](https://github.com/Protomothis/smartthings-pc-control/wiki/SmartThings-Edge-드라이버) · [CLI와 API 레퍼런스](https://github.com/Protomothis/smartthings-pc-control/wiki/CLI와-API-레퍼런스)
 - 변경 이력: [CHANGELOG](CHANGELOG.md) · [드라이버 CHANGELOG](edge/CHANGELOG.md)
 - 개발: [CONTRIBUTING.md](CONTRIBUTING.md) · 드라이버 [`edge/README.md`](edge/README.md) · 설계 [`docs/design/`](docs/design/)
-- Go와 [Gio](https://gioui.org)로 만들었어요. 지원 환경은 Windows 10 · 11이에요.
+- Go와 [Gio](https://gioui.org)로 만들었어요. 지원 환경은 Windows 10 · 11과 systemd Linux(amd64 · arm64)예요.
 
 <br>
 
