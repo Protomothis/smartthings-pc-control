@@ -39,7 +39,9 @@ sudo smartthings-pc-control update         # upgrade, signature-checked (update-
 
 - **Root by default.** Power goes through logind; the unit keeps only
   `CAP_SYS_BOOT`, which logind accepts without polkit (many Proxmox VE hosts
-  have no polkitd, and PVE 7's polkit 0.105 cannot read JavaScript rules).
+  have no polkitd, and PVE 7's polkit 0.105 cannot read JavaScript rules),
+  and `CAP_NET_ADMIN`, without which the kernel does not let ethtool read
+  the Wake-on-LAN setting.
   `--user NAME` (tar.gz only) creates the system user, installs the polkit
   rule and the drop-in `/etc/systemd/system/smartthings-pc-control.service.d/user.conf`
   (`User=`, `Group=`, no capabilities); it refuses to run without polkit
@@ -71,6 +73,8 @@ sudo smartthings-pc-control update         # upgrade, signature-checked (update-
   drivers reset it at boot, and how to make `ethtool -s <nic> wol g` stick
   is distro-specific (ifupdown `post-up`, a systemd .link file with
   `WakeOnLan=magic`, NetworkManager, …), so the installers do not change it.
+  Reading it needs `CAP_NET_ADMIN`: under `--user` (no capabilities) the
+  state shows as unknown, never as off.
 
 Building locally (Linux; `build-deb.sh` needs `dpkg-deb`, or `STAGE_ONLY=1`
 to only list the staged tree):

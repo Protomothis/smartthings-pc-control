@@ -40,9 +40,20 @@ RuntimeDirectoryMode=0755
 # Hardening. What the service still needs:
 #  - CAP_SYS_BOOT: logind allows PowerOff/Reboot/Suspend/Hibernate to a
 #    caller holding it without asking polkit, so power works on hosts
-#    without polkitd. It is the only capability root keeps; without
-#    CAP_DAC_OVERRIDE root can still write the root-owned 0700 config and
-#    state directories (install.sh hands them back to root).
+#    without polkitd.
+#  - CAP_NET_ADMIN (#190): the kernel lets only it read an adapter's
+#    Wake-on-LAN setting (ethtool's netlink WOL_GET and the ETHTOOL_GWOL
+#    ioctl alike); without it ethtool prints
+#    "netlink error: Operation not permitted" and the state is unknown.
+#    The service itself never changes the network (linux-agent.md 4.2):
+#    it starts ethtool with a fixed "ethtool <interface>" and no other
+#    network tool. A narrower reader does not exist: sysfs power/wakeup
+#    is the PCI device's wake flag, which not every driver keeps in step,
+#    and it says nothing about magic packets.
+#    These two are all root keeps; without CAP_DAC_OVERRIDE root can still
+#    write the root-owned 0700 config and state directories (install.sh
+#    hands them back to root). The --user drop-in empties the set, so
+#    there WoL reads as unknown.
 #  - TCP 5001 (hub API), 5002 (WebUI: 127.0.0.1, every address with remote
 #    access) and UDP 1900 + multicast 239.255.255.250 (SSDP).
 #  - AF_UNIX for the system D-Bus (logind via systemctl/busctl) and for
@@ -57,7 +68,7 @@ RuntimeDirectoryMode=0755
 #    lock works there and stays 501 on a polkit-less server anyway (it has
 #    no graphical session).
 NoNewPrivileges=yes
-CapabilityBoundingSet=CAP_SYS_BOOT
+CapabilityBoundingSet=CAP_SYS_BOOT CAP_NET_ADMIN
 AmbientCapabilities=
 ProtectSystem=strict
 ProtectHome=yes

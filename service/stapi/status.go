@@ -232,6 +232,7 @@ func (s *Server) wolViewOf(scan status.WoLStatus, cfg config.SmartThingsConfig) 
 			IP:         adapterIPv4(a),
 			WoLEnabled: a.WoLEnabled,
 			WoLCapable: a.WoLCapable,
+			WoLUnknown: a.WoLUnknown,
 			Selected:   haveSel && mac != "" && mac == sel.MAC,
 		})
 	}
@@ -246,6 +247,7 @@ func selectedView(s wolSelection) *status.WoLSelected {
 		IP:         s.IP,
 		WoLEnabled: s.WoLEnabled,
 		WoLCapable: s.WoLCapable,
+		WoLUnknown: s.WoLUnknown,
 		Source:     s.Source,
 	}
 }

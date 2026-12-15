@@ -98,7 +98,7 @@ Proxmox 호스트는 `poweroff` 때 게스트를 스스로 정리하고 끈다(`
 | 항목 | 값 |
 |---|---|
 | 서비스 | systemd 유닛 `smartthings-pc-control.service`, `Type=notify`(sd_notify), `Restart=on-failure` |
-| 실행 사용자 | **root 기본**(유닛은 `CAP_SYS_BOOT`만 남김, logind가 이 권한이면 polkit 없이 허용). Proxmox VE에는 polkitd가 없는 경우가 많고 PVE 7의 polkit 0.105는 JS 규칙을 못 읽기 때문. 전용 사용자는 선택지: `install.sh --user stpc`가 사용자 · polkit 규칙 · drop-in(`User=`)을 깔고, polkit 0.106+가 없으면 거부 |
+| 실행 사용자 | **root 기본**. 유닛은 `CAP_SYS_BOOT`와 `CAP_NET_ADMIN`만 남긴다. logind는 `CAP_SYS_BOOT`면 polkit 없이 허용한다 — Proxmox VE에는 polkitd가 없는 경우가 많고 PVE 7의 polkit 0.105는 JS 규칙을 못 읽기 때문. 커널은 `CAP_NET_ADMIN`이 있어야 ethtool에 WoL 설정을 읽게 한다(rc2는 이것이 없어 켜진 WoL이 꺼짐으로 보였다, #190). 더 좁은 읽기 경로는 없다: sysfs `power/wakeup`은 드라이버마다 따로 노는 PCI 장치의 깨우기 표시이고 매직 패킷을 말하지 않으며, 시작 때 한 번 적는 `ExecStartPre=+`는 그 뒤 `ethtool -s`를 못 본다. 서비스는 `ethtool <if>` 읽기 말고 네트워크를 건드리지 않는다. 읽지 못한 어댑터는 "꺼짐"이 아니라 "모름"(`wol_unknown`)이다. 전용 사용자는 선택지: `install.sh --user stpc`가 사용자 · polkit 규칙 · drop-in(`User=`, 권한 없음 — WoL은 모름)을 깔고, polkit 0.106+가 없으면 거부 |
 | 설정 | `/etc/smartthings-pc-control/config.json` (0600, 서비스 사용자 소유, 디렉터리 0700). 키는 Windows와 같은 스키마, OS 전용 키만 다름 |
 | 상태 | `/var/lib/smartthings-pc-control/state.json` |
 | 로그 | journald (`journalctl -u smartthings-pc-control`), 파일 로그는 선택 |
@@ -202,5 +202,5 @@ P0만으로도 Windows 코드의 경계가 분명해지므로, P1 이후가 미�
 - `/st/v1`은 `Deps.Features`·`Deps.Supports`로 클라이언트별 기능을 고른다. Linux는 `features: []`, 데스크톱 명령은 `501 unsupported`. 레거시 `/{secret}/{command}` 경로는 Linux에 없다.
 - 절전 뒤 `power.resumed`는 아직 없다(logind `PrepareForSleep` 구독이 필요).
 - 데스크톱(#187 아이디어): logind에 로컬 그래픽 세션(Type x11/wayland, Active, 좌석 있음, 원격 아님, user 클래스)이 있으면 `features: ["awake","lock"]`이고 `lock`(`loginctl lock-sessions`)·`awake`/`awakeoff`(`systemd-inhibit --what=idle --mode=block … sleep infinity` 자식, Windows와 같은 분·기간·푸시)가 돈다. 세션은 5초 캐시로 상태마다·30초마다 다시 보므로 로그인·로그아웃을 따라가고, 세션이 사라지면 잠들지 않기를 끈다. 없으면 지금처럼 `features: []`와 501. `session` 블록은 logind `LockedHint`.
-- 잠금 권한: logind `LockSessions`는 `CAP_SYS_ADMIN` 또는 polkit `org.freedesktop.login1.lock-sessions`를 본다. 유닛은 `CAP_SYS_BOOT`만 남기고 `CAP_SYS_ADMIN`은 넣지 않는다(너무 넓다). root는 polkit이 늘 허용하고 데스크톱엔 polkitd가 있으니 충분하다. `--user`면 polkit 규칙에 `lock-sessions`를 더했다. idle 억제는 기본 정책이 누구에게나 허용이다.
+- 잠금 권한: logind `LockSessions`는 `CAP_SYS_ADMIN` 또는 polkit `org.freedesktop.login1.lock-sessions`를 본다. 유닛은 `CAP_SYS_BOOT`·`CAP_NET_ADMIN`만 남기고 `CAP_SYS_ADMIN`은 넣지 않는다(너무 넓다). root는 polkit이 늘 허용하고 데스크톱엔 polkitd가 있으니 충분하다. `--user`면 polkit 규칙에 `lock-sessions`를 더했다. idle 억제는 기본 정책이 누구에게나 허용이다.
 - 로컬 WebUI: 시크릿이 있으면 Windows처럼 리스너 하나로 `127.0.0.1:<포트+1>`(루프백 Host 검사, `webui.LoopbackHandler`), 원격 접속이면 `0.0.0.0`. 로그인은 시크릿뿐이다. 앱 메뉴 항목(`.desktop`)은 `smartthings-pc-control open`을 실행하고, 이는 데몬이 남긴 `/run/smartthings-pc-control/webui-url`(비밀 없음, 0644)을 읽어 `xdg-open`한다. 없으면 읽히는 config.json, 그다음 기본 포트.

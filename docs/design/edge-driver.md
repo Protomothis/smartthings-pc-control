@@ -150,6 +150,7 @@ init → handlers/* → poll → push · wol · discovery → device/* → state
   - 자동 규칙: **① 허브의 `/st/v1` 요청이 실제로 들어온 인터페이스를 가진 어댑터** (연결의 로컬 주소를 매 요청 기억해 어댑터의 IPv4 목록과 대조) → ② `wol_enabled` → ③ `wol_capable` → ④ MAC이 있는 첫 어댑터. ②~④에서는 가상 어댑터(`vEthernet` `Hyper-V` `VirtualBox` `VMware` `TAP` `Tailscale` `WireGuard` `Loopback` `Bluetooth`)를 실제 어댑터 뒤로 미룬다 — 실제 어댑터가 하나도 없을 때만 고른다. ①은 증거이므로 가상 어댑터에도 그대로 적용된다.
   - `wol_mac`이 어떤 어댑터와도 맞지 않으면 자동으로 되돌아가고 로그에 한 번 남긴다.
 - `wol.ready`는 **선택된 어댑터** 기준이다("아무 어댑터나 하나 켜져 있으면 true"가 아니다).
+- `wol_unknown: true`(#190, `selected`와 `adapters[]`)는 PC가 그 어댑터의 설정을 **읽지 못했다**는 뜻이다(Linux 클라이언트: ethtool 없음, `CAP_NET_ADMIN` 없음, virtio처럼 WoL이 없는 드라이버). 그때 `wol_enabled`·`wol_capable`은 `false`지만 "꺼짐"이 아니고, `ready`도 `false`다. 읽었으면 키가 없다(Windows 서비스는 싣지 않는다). 드라이버는 이 어댑터에 "WoL 꺼짐"을 띄우지 않는다.
 - `adapters[]`의 `ip`는 그 어댑터의 첫 IPv4(없으면 `""`), `selected`는 위에서 고른 어댑터인지 여부다.
 - `grace.seconds`는 이 PC에 설정된 유예 길이(기본 300초 = 5분, 최대 3600초 = 1시간 — `config.MaxGraceSeconds`. 앱의 선택지는 30분까지)다. 드라이버는 이것을 **"곧 실행될 예약 = PC가 떠나는 중"의 상한**으로 쓴다(§6.9).
 - `session`은 옵트인이다. `smartthings.expose_session`이 꺼져 있으면 `{"exposed": false}`뿐이고, 켜져 있어도 세션을 읽을 수 없으면 `locked`가 없다. `idle_seconds`는 트레이 앱의 하트비트가 90초 이내일 때만 실린다.
@@ -455,7 +456,7 @@ PC의 CPU·GPU 사용률과 소비 전력을 컴포넌트 `load`(라벨 "사용�
 
 - `switch on`과 `execute(wake)`는 같은 시퀀스다: 매직 패킷을 **즉시·2초 뒤·5초 뒤** 세 번, 포트 **7과 9** 양쪽으로 보낸다.
 - **MAC은 세 단계로 고른다**(#97): ① `macAddress` 환경설정 — 사용자가 드라이버에 직접 넣은 값이라 무엇도 밀어내지 못한다 ② 마지막 폴링이 기억한 `wol.selected.mac`(없으면 `adapters[].selected`가 가리키는 행) — 서비스가 고른 어댑터다(§3.2) ③ 그것도 없는 옛 서비스면 예전 추측, 즉 `wol.adapters`에서 `wol_enabled`인 첫 어댑터, 아니면 MAC이 있는 첫 어댑터. ②③은 persist 한다: 깨우는 시점은 PC가 꺼져 있는 시점이라 읽을 상태 응답이 없다.
-- **"WoL 꺼짐" 안내는 고른 어댑터 하나를 기준으로 한다**(#97). `wol.selected.wol_enabled`가 답이고, `selected`가 없는 옛 서비스에서만 `wol.ready`를 쓴다. 다른 랜카드에 WoL이 켜져 있다고 경고가 가려지지도, 고른 어댑터가 멀쩡한데 경고가 뜨지도 않는다. `pcInfo.message`는 어댑터 이름을 넣어 "이더넷 어댑터에 WoL이 꺼져 있습니다 · SmartThings 탭 확인"(#128 전에는 "네트워크 탭")이라고 쓰고, `pcInfo.summary`는 줄이 `state.SUMMARY_MAX_CHARS`(24자) 안에 들어올 때만 "연결됨 · WoL 꺼짐 (이더넷)"까지 쓴다 — 넘치면 이름을 빼고 "연결됨 · WoL 꺼짐"으로 돌아간다(상세 줄은 말없이 잘린다, 플랫폼 노트 "화면 배치"). #102의 가동 시간은 이름보다 먼저 빠진다(§5).
+- **"WoL 꺼짐" 안내는 고른 어댑터 하나를 기준으로 한다**(#97). `wol.selected.wol_enabled`가 답이고(`wol_unknown`이면 안내 없음, #190), `selected`가 없는 옛 서비스에서만 `wol.ready`를 쓴다. 다른 랜카드에 WoL이 켜져 있다고 경고가 가려지지도, 고른 어댑터가 멀쩡한데 경고가 뜨지도 않는다. `pcInfo.message`는 어댑터 이름을 넣어 "이더넷 어댑터에 WoL이 꺼져 있습니다 · SmartThings 탭 확인"(#128 전에는 "네트워크 탭")이라고 쓰고, `pcInfo.summary`는 줄이 `state.SUMMARY_MAX_CHARS`(24자) 안에 들어올 때만 "연결됨 · WoL 꺼짐 (이더넷)"까지 쓴다 — 넘치면 이름을 빼고 "연결됨 · WoL 꺼짐"으로 돌아간다(상세 줄은 말없이 잘린다, 플랫폼 노트 "화면 배치"). #102의 가동 시간은 이름보다 먼저 빠진다(§5).
 - 보내는 주소는 `wolBroadcast`(기본 `255.255.255.255`). 공유기가 막으면 서브넷 브로드캐스트를 넣는다.
 - 상태는 `waking`이 되고, 그동안은 `pollInterval`과 상관없이 **앞 폴링이 끝나고 5초 뒤**마다 폴링한다(#149, `wol.WAKE_POLL_SECONDS`) — 5분 주기에서도 켜짐이 몇 초 안에 보인다. 응답 없는 폴링은 바뀐 값이 없어 이벤트를 보내지 않고, 순환 재전송은 제 박자(주기마다 한 번)를 지킨다. **180초**(`wol.WAKE_TIMEOUT`, 예전 90초는 느린 부팅을 실패로 판정했다) 뒤에 **한 번 더 폴링**하고, 그래도 `waking`이면 직전 상태로 돌아가며 "깨우기 실패"를 `pcInfo.message`에 쓴다. 그 사이 폴링이나 푸시(서비스의 부팅 알림 `power.started`, §3.5)가 성공하면 타임아웃과 빠른 폴링을 함께 끝내고 평소 주기로 돌아간다. 구독이 끊긴 채 받은 푸시면 1초 뒤 다시 구독한다(`push.resubscribe_if_lapsed`).
 - 어댑터의 WoL이 꺼져 있다는 것을 이미 알고 있으면 패킷은 그대로 보내되 미리 안내를 띄운다. 마지막 폴링이 어댑터 이름까지 기억해 두므로(persist) PC가 꺼져 있어도 어느 랜카드를 열어야 하는지 말해 준다.

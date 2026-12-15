@@ -1028,6 +1028,17 @@ function T.test_wol_off_follows_the_selected_adapter()
   h.assert_true(state.wol_off({}), "nothing known means nothing promised")
 end
 
+function T.test_an_unreadable_adapter_is_not_wol_off()
+  -- #190: the Linux rc2 unit could not read Wake-on (no CAP_NET_ADMIN) and
+  -- the device said "WoL 꺼짐" on a NIC with Wake-on: g. Unknown is not off.
+  local status = { wol = { ready = false, adapters = {},
+    selected = { name = "enp130s0", mac = "B4-2E-99-45-B4-F5", wol_enabled = false,
+      wol_capable = false, wol_unknown = true } } }
+  h.assert_false(state.wol_off(status))
+  status.wol.selected.wol_unknown = nil
+  h.assert_true(state.wol_off(status), "read and off is still off")
+end
+
 --------------------------------------------------------------------------------
 -- switch derivation (§6.2)
 --------------------------------------------------------------------------------

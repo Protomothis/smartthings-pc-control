@@ -109,7 +109,11 @@ func figure(v *float64, unit string) string {
 func printWoL(w io.Writer, st stapi.Status, daemonOK bool, plat platform) {
 	if daemonOK {
 		if sel := st.WoL.Selected; sel != nil {
-			fmt.Fprintf(w, "WoL:       %s (%s) %s\n", sel.Name, sel.MAC, map[bool]string{true: "ready", false: "NOT ready"}[st.WoL.Ready])
+			ready := map[bool]string{true: "ready", false: "NOT ready"}[st.WoL.Ready]
+			if sel.WoLUnknown {
+				ready = "state unknown"
+			}
+			fmt.Fprintf(w, "WoL:       %s (%s) %s\n", sel.Name, sel.MAC, ready)
 		} else {
 			fmt.Fprintln(w, "WoL:       no adapter chosen")
 		}
@@ -125,7 +129,7 @@ func printWoL(w io.Writer, st stapi.Status, daemonOK bool, plat platform) {
 	}
 	scan := wolStatus(ifaces, plat.Addrs)
 	for _, a := range scan.Adapters {
-		fmt.Fprintf(w, "  %-12s %s %-4s wol %s\n", a.Name, a.MacAddress, a.Status, map[bool]string{true: "on", false: "off"}[a.WoLEnabled])
+		fmt.Fprintf(w, "  %-12s %s %-4s wol %s\n", a.Name, a.MacAddress, a.Status, wolWord(a))
 		if adv := wolAdvice(a); adv != "" {
 			fmt.Fprintf(w, "    %s\n", adv)
 		}
