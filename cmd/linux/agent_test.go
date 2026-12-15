@@ -49,7 +49,8 @@ func expectRan(t *testing.T, plat *fakePlatform, want string) {
 }
 
 // The desktop commands, and sleep where logind refuses it, answer 501
-// unsupported; the status lists no desktop feature.
+// unsupported; the status lists no desktop feature, and of the sleep
+// commands only the one logind allows (#191: the driver hides the other).
 func TestAgentRefusesDesktopCommands(t *testing.T) {
 	plat := newFakePlatform() // no suspend, hibernate allowed
 	a := newTestAgent(t, plat, config.Config{})
@@ -75,8 +76,13 @@ func TestAgentRefusesDesktopCommands(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("status: %d", code)
 	}
-	if f, ok := st["features"].([]any); !ok || len(f) != 0 {
-		t.Errorf("features = %#v, want []", st["features"])
+	if f, ok := st["features"].([]any); !ok || len(f) != 1 || f[0] != "hibernate" {
+		t.Errorf("features = %#v, want [hibernate]", st["features"])
+	}
+	plat.canHibernate = false
+	bare := newTestAgent(t, plat, config.Config{}) // the catalogue is read at start
+	if got := featuresOf(statusOf(t, bare)); len(got) != 0 {
+		t.Errorf("features without sleep = %q, want []", got)
 	}
 	if st["machine_id"] != "6c3f0e7a-0000-4000-8000-000000000001" || st["power"] != "on" {
 		t.Errorf("status = %v", st)

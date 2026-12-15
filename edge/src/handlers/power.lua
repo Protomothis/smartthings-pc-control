@@ -44,6 +44,11 @@ function power.switch_off(driver, device)
   end
   local prefs = device.preferences or {}
   local command = prefs.offAction or "shutdown"
+  if common.refuse_unoffered(device, command, function(d)
+    rows.emit_power(d, fields.state(d), true)
+  end) then
+    return
+  end
   local ok, body, kind = client.command(device, command, "default", 0)
   if not ok then
     common.report_error(device, kind, body)
@@ -109,6 +114,9 @@ local function run_command(driver, device, service_command, mode, minutes)
   if busy_action then
     -- The command list was already answered above.
     return common.refuse(device, busy_action)
+  end
+  if common.refuse_unoffered(device, service_command) then
+    return
   end
   minutes = math.floor(tonumber(minutes) or 0)
   local ok, body, kind = client.command(device, service_command, mode, minutes)

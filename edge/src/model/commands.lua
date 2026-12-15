@@ -56,7 +56,26 @@ commands.EXECUTE_KEYS = {
 -- #185: the entries the Linux client's menu leaves out (linux-agent.md §4.1),
 -- each unless the status lists it as a feature: a Linux desktop lists `lock`
 -- (features.LOCK) while it has a graphical session; nothing lists the screen.
-commands.SERVER_HIDDEN = { lock = true, turnscreenoff = true, turnscreenon = true }
+-- #191: and `suspend` / `hibernate`, which the Linux client lists only where
+-- logind allows them (masked on most servers). Its rc1/rc2 builds listed
+-- neither, so they lose both entries; no Linux client was released before.
+commands.SERVER_HIDDEN = {
+  lock = true, turnscreenoff = true, turnscreenon = true,
+  suspend = true, hibernate = true,
+}
+
+--- #185/#191: may `key` be offered to the PC that sent `last_status`? Always
+--- on Windows (and before any status, or from a service without `platform`);
+--- on the Linux client a `SERVER_HIDDEN` command only when its `features`
+--- list it. The command list, the schedule's command and the handlers'
+--- guard all ask this.
+function commands.offered(last_status, key)
+  if features.platform(last_status) ~= features.PLATFORM_LINUX or not commands.SERVER_HIDDEN[key] then
+    return true
+  end
+  local listed = features.parse(last_status)
+  return listed ~= false and listed[key] == true
+end
 
 -- Every `lastAction` value - the same set, in the same order, as the
 -- `execute` command enum in pcRemote.json (capabilities_test.lua checks).
@@ -123,17 +142,16 @@ end
 --- the driver's guard is what enforces the rule).
 --- #185: and on the Linux client (the last status's `platform`) the menu
 --- without the `SERVER_HIDDEN` entries the status does not list - a server
---- has no screen and no session to lock; a Linux desktop keeps lock.
+--- has no screen and no session to lock, and sleeps only where logind lets it
+--- (#191); a Linux desktop keeps lock.
 function commands.supported_commands(device_state)
   if power.is_transitioning(device_state) then
     return { commands.busy_action(device_state) }
   end
   local last_status = ((device_state or {}).extras or {}).last_status
-  local linux = features.platform(last_status) == features.PLATFORM_LINUX
-  local listed = features.parse(last_status) or {}
   local out = {}
   for _, key in ipairs(commands.EXECUTE_KEYS) do
-    if not (linux and commands.SERVER_HIDDEN[key] and not listed[key]) then
+    if commands.offered(last_status, key) then
       out[#out + 1] = key
     end
   end
