@@ -115,9 +115,12 @@ type agent struct {
 	cfgMu sync.RWMutex
 	cfg   config.Config
 
-	notifier  *core.Notifier
-	state     *core.StateFile
-	latest    core.LatestRelease
+	notifier *core.Notifier
+	state    *core.StateFile
+	latest   core.LatestRelease
+	// updates is the release checker once the daemon runs it: a channel
+	// change (#198) asks it to check now. nil before that.
+	updates   atomic.Pointer[core.UpdateChecker]
 	last      core.LastCommand
 	hint      power.Hint
 	clean     atomic.Bool // last_shutdown_clean of this start
@@ -257,6 +260,7 @@ func (a *agent) setConfig(cfg config.Config) {
 // and lets Telegram control follow it. The file keeps its folder's owner
 // (keepDirOwner) and mode 0600.
 func (a *agent) saveConfig(cfg config.Config) error {
+	old := a.config().UpdateChannel
 	stored, err := config.Save(a.dirs.Config, cfg)
 	if err != nil {
 		return err
@@ -266,6 +270,9 @@ func (a *agent) saveConfig(cfg config.Config) error {
 	}
 	a.setConfig(stored)
 	a.tg.Reconcile()
+	if stored.UpdateChannel != old {
+		a.channelChanged(stored.UpdateChannel)
+	}
 	return nil
 }
 
@@ -469,7 +476,8 @@ func (s sources) MachineID() string       { return s.a.machineID() }
 func (sources) Hostname() string          { return hostname() }
 func (s sources) LastShutdownClean() bool { return s.a.clean.Load() }
 func (s sources) Update() status.Update {
-	return core.UpdateInfo(s.a.version, s.a.latest.Tag(), func() string {
+	ch := s.a.config().UpdateChannel
+	return core.UpdateInfo(s.a.version, s.a.latest.TagIn(ch), ch, func() string {
 		s.a.state.Lock()
 		defer s.a.state.Unlock()
 		return s.a.state.Load(s.a.statePath()).LastNotifiedTag
@@ -656,3 +664,15 @@ func (telegramInfo) Client(token string) *telegram.Client {
 func (telegramInfo) PCName(tg config.TelegramConfig) string { return core.TelegramPCName(tg) }
 func (t telegramInfo) Polling() bool                        { return t.a.tg.Running() }
 func (t telegramInfo) Conflict() (bool, time.Time)          { return t.a.tg.Conflict() }
+
+// channelChanged follows a new update channel (#198): the file a plain
+// user's `update --check` reads, and a check now so the status and the
+// notification do not wait for the next daily one.
+func (a *agent) channelChanged(channel string) {
+	if err := writeUpdateChannel(a.dirs.Run, channel); err != nil {
+		logx.Printf("WARNING: %s: %v", updateChannelFile, err)
+	}
+	if c := a.updates.Load(); c != nil {
+		c.Kick()
+	}
+}

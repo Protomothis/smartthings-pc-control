@@ -145,6 +145,7 @@ init → handlers/* → poll → push · wol · discovery → device/* → state
 ```
 
 - 예약이 없으면 `"schedule": {"active": false}`, 실행한 명령이 없으면 `"last_command": null`.
+- `update.latest`는 PC 설정 `update_channel`(#198) 기준의 최신이다: `stable`(기본)이면 정식 릴리스만, `pre`면 rc까지. 채널을 바꾸면 서비스가 바로 다시 확인하고, 그 전까지 다른 채널에서 본 `latest`는 내보내지 않는다. rc를 쓰는 PC가 `stable`이면 더 낮은 정식은 `available: false`다. 드라이버는 채널을 모르고 받은 값을 그대로 쓴다.
 - `wol.selected`는 **매직 패킷을 보낼 어댑터를 PC가 골라 준 결과**다(#96). 드라이버는 이 MAC을 쓰고, 없으면(옛 서비스) 예전 규칙으로 폴백한다(#97). MAC이 있는 어댑터가 하나도 없을 때만 `null`이다.
   - `source`는 `manual`(`smartthings.wol_mac`이 이 어댑터를 가리킴) 또는 `auto`.
   - 자동 규칙: **① 허브의 `/st/v1` 요청이 실제로 들어온 인터페이스를 가진 어댑터** (연결의 로컬 주소를 매 요청 기억해 어댑터의 IPv4 목록과 대조) → ② `wol_enabled` → ③ `wol_capable` → ④ MAC이 있는 첫 어댑터. ②~④에서는 가상 어댑터(`vEthernet` `Hyper-V` `VirtualBox` `VMware` `TAP` `Tailscale` `WireGuard` `Loopback` `Bluetooth`)를 실제 어댑터 뒤로 미룬다 — 실제 어댑터가 하나도 없을 때만 고른다. ①은 증거이므로 가상 어댑터에도 그대로 적용된다.

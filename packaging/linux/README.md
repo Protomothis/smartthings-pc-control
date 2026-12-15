@@ -33,7 +33,8 @@ sudo apt install ./smartthings-pc-control_<version>_<arch>.deb
 sudo apt remove smartthings-pc-control     # apt purge also removes config and state
 
 sudo smartthings-pc-control setup          # secret, WebUI remote access, Telegram
-sudo smartthings-pc-control update         # upgrade, signature-checked (update-linux.json); --check, --pre, --version, --force
+sudo smartthings-pc-control update         # upgrade, signature-checked (update-linux.json); --check, --pre/--stable, --version, --force
+sudo smartthings-pc-control update --channel pre   # save the update channel (pre or stable), then check
 # a newer release also shows at SSH login (/etc/update-motd.d/90-smartthings-pc-control, where update-motd exists)
 ```
 

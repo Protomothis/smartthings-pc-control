@@ -160,7 +160,9 @@ Linux 산출물은 Windows의 Ed25519 매니페스트(`update.json`)에 싣지 �
 `smartthings-pc-control update`:
 
 - `--check`: 설치된 버전과 최신을 보여 주고, 새 버전이 있으면 종료 코드 10(없으면 0). root 불필요.
-- 기본은 GitHub의 정식 릴리스 중 최신, `--pre`는 rc까지 포함한 semver 최신, `--version vX.Y.Z`는 그 릴리스. 새 버전이 아니면 `--force`로만 다시 깐다.
+- 어떤 릴리스를 볼지(#198): `--pre`/`--stable`(이번만) > 설정 `update_channel` > `stable`. `stable`은 정식 릴리스 중 최신, `pre`는 rc까지 포함한 semver 최신이고, `--version vX.Y.Z`는 채널과 상관없이 그 릴리스. 새 버전이 아니면 `--force`로만 다시 깐다. rc를 쓰다 `stable`로 바꿔도 더 낮은 정식으로 내리지 않는다.
+- 설정은 root면 `config.json`에서 읽는다. root가 아니면 `config.json`(0600)을 못 읽으므로 데몬이 런타임 폴더에 남긴 `update-channel`(채널 이름만, 0644, `webui-url`과 같은 방식)을 읽고, 없으면(데몬이 꺼짐) `stable`로 보고 그렇다고 알린다. 출력 첫 줄은 기준과 출처다(`Channel:   pre (config.json)`).
+- `update --channel pre|stable`(root)은 `config.json`에 저장한 뒤 그 기준으로 확인한다. 데몬은 시작 때 설정을 읽으므로 서비스가 돌고 있으면 `systemctl try-restart`로 다시 시작한다(안 그러면 뒤의 WebUI 저장이 옛 채널을 되쓴다). systemd가 없거나 재시작이 실패하면 안내만 한다. WebUI에서 바꾸면 데몬이 바로 따른다.
 - 설치(root): `update-linux.json` 서명 확인(실패하면 중단) → 이 arch와 설치 형식의 자산 → `/var/tmp` 임시 폴더에 받아 SHA-256 · 크기 확인 → 설치 → 재시작.
 - 설치 형식: `dpkg-query`가 패키지를 설치됨으로 보면 .deb(`apt-get install -y`, apt가 없으면 `dpkg -i`; postinst가 실행 중인 서비스를 다시 시작하고, 멈춰 있었으면 `systemctl restart`). 아니면 tar.gz: 풀어서 바이너리(유닛의 `ExecStart`, 없으면 `/usr/local/bin`, 없으면 실행 중인 파일)를 옆에 쓰고 rename으로 바꾼다. `install.sh`가 둔 유닛 · 앱 메뉴 항목 · 아이콘이 있으면 함께 바꾸고(`daemon-reload`), polkit 규칙과 `--user` 드롭인은 건드리지 않는다. 그다음 `systemctl restart`.
 

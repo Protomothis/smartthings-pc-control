@@ -35,11 +35,25 @@ var lastShutdownClean atomic.Bool
 // update.latest (#68).
 var latestRelease core.LatestRelease
 
-// noteLatestRelease records one successful release lookup.
-func noteLatestRelease(tag string) { latestRelease.Note(tag) }
+// noteLatestRelease records one successful release lookup on the
+// configured channel.
+func noteLatestRelease(tag string) { latestRelease.NoteIn(tag, getConfig().UpdateChannel) }
 
-// latestReleaseTag returns the cached tag, or "" before the first check.
-func latestReleaseTag() string { return latestRelease.Tag() }
+// latestReleaseTag returns the cached tag of the configured channel, or ""
+// before the first check on it (#198).
+func latestReleaseTag() string { return latestRelease.TagIn(getConfig().UpdateChannel) }
+
+// updateChecker is the running release checker, for a check right after
+// the update channel changed (kickUpdateCheck); nil until startupHooks.
+var updateChecker atomic.Pointer[core.UpdateChecker]
+
+// kickUpdateCheck checks for releases now (#198); a no-op outside the
+// running service.
+func kickUpdateCheck() {
+	if c := updateChecker.Load(); c != nil {
+		c.Kick()
+	}
+}
 
 // stateFile serialises state.json access between the startup hook, the
 // schedule slot, the update checker and the stop.
@@ -80,7 +94,9 @@ func recordVersion(path, version string) bool {
 
 // newUpdateChecker returns the production release checker for version.
 func newUpdateChecker(statePath, version string) *core.UpdateChecker {
-	return core.NewUpdateChecker(stateFile, statePath, version, &latestRelease, emit, logMsg)
+	c := core.NewUpdateChecker(stateFile, statePath, version, &latestRelease, emit, logMsg)
+	c.Channel = func() string { return getConfig().UpdateChannel }
+	return c
 }
 
 // startupHooks runs the once-per-start notifications after the servers
@@ -97,7 +113,9 @@ func startupHooks(stop <-chan struct{}) {
 	// Display timeouts a screen off left at a second (#181).
 	restoreDisplayIdle("the service stopped during a screen off")
 	go emitStarted()
-	go newUpdateChecker(path, Version).Run(stop)
+	checker := newUpdateChecker(path, Version)
+	updateChecker.Store(checker)
+	go checker.Run(stop)
 	// session.locked/unlocked for the SmartThings push (#68); it checks
 	// smartthings.expose_session on every tick and costs nothing while
 	// the option is off.

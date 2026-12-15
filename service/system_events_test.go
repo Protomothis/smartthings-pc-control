@@ -401,3 +401,69 @@ func TestBootTimeIsInThePast(t *testing.T) {
 		t.Errorf("bootTime() = %v, not plausibly in the past", bt)
 	}
 }
+
+// #198: the checker looks up the configured channel at every check, and
+// the cache answers for the channel it was filled on only.
+func TestUpdateCheckerChannel(t *testing.T) {
+	srv := newFakeReleaseServer(t, "v0.5.0-rc2")
+	events := captureNotifications(t)
+	c := newUpdateChecker(filepath.Join(t.TempDir(), "state.json"), "v0.4.0")
+	c.URL = srv.URL
+	var latest core.LatestRelease
+	c.Latest = &latest
+	channel := "stable"
+	c.Channel = func() string { return channel }
+	if c.Check(context.Background()) {
+		t.Error("stable announced an rc")
+	}
+	channel = "pre"
+	if !c.Check(context.Background()) {
+		t.Fatal("pre did not announce the rc")
+	}
+	if ev := expectNotification(t, events, "system.update_available"); ev.Fields["version"] != "v0.5.0-rc2" {
+		t.Errorf("fields = %v", ev.Fields)
+	}
+	if latest.TagIn("pre") != "v0.5.0-rc2" || latest.TagIn("stable") != "" {
+		t.Errorf("cache pre=%q stable=%q", latest.TagIn("pre"), latest.TagIn("stable"))
+	}
+}
+
+// Kick checks at once instead of waiting for the schedule.
+func TestUpdateCheckerKick(t *testing.T) {
+	srv := newFakeReleaseServer(t, "v0.4.0")
+	captureNotifications(t)
+	c := newUpdateChecker(filepath.Join(t.TempDir(), "state.json"), "v0.3.4")
+	c.URL = srv.URL
+	c.After = func(time.Duration) <-chan time.Time { return nil } // never
+	stop := make(chan struct{})
+	defer close(stop)
+	go c.Run(stop)
+	c.Kick()
+	c.Kick() // folds into the pending one or runs after it; never blocks
+	deadline := time.Now().Add(2 * time.Second)
+	for srv.hits.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if srv.hits.Load() == 0 {
+		t.Fatal("Kick did not check")
+	}
+}
+
+// Before the first check on a channel only the announced tag is on
+// record; on stable an rc announced while on pre does not count.
+func TestUpdateInfoChannel(t *testing.T) {
+	notified := func(tag string) func() string { return func() string { return tag } }
+	for _, c := range []struct {
+		latest, channel, notified string
+		want                      stUpdate
+	}{
+		{"", "stable", "v1.3.0-rc2", stUpdate{}},
+		{"", "pre", "v1.3.0-rc2", stUpdate{Available: true, Latest: "v1.3.0-rc2"}},
+		{"", "stable", "v1.3.0", stUpdate{Available: true, Latest: "v1.3.0"}},
+		{"v1.2.9", "stable", "v1.3.0-rc2", stUpdate{Available: false, Latest: "v1.2.9"}},
+	} {
+		if got := core.UpdateInfo("v1.2.9", c.latest, c.channel, notified(c.notified)); got != c.want {
+			t.Errorf("%+v: %+v", c, got)
+		}
+	}
+}

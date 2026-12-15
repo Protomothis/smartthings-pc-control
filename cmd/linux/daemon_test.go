@@ -15,7 +15,7 @@ import (
 
 func newTestDaemon(t *testing.T, plat *fakePlatform) (*daemon, chan string) {
 	t.Helper()
-	d := newDaemon(plat, "dev", paths{Config: t.TempDir(), State: filepath.Join(t.TempDir(), "state")})
+	d := newDaemon(plat, "dev", paths{Config: t.TempDir(), State: filepath.Join(t.TempDir(), "state"), Run: t.TempDir()})
 	d.poll = 20 * time.Millisecond
 	d.ssdp = false
 	d.externalIP = func() string { return "" }
@@ -55,6 +55,7 @@ func TestDaemonWaitsForSetupThenServes(t *testing.T) {
 
 	cfg := config.Default()
 	cfg.Secret = testSecret
+	cfg.UpdateChannel = "pre"
 	if err := writeConfig(d.dirs.Config, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -74,6 +75,14 @@ func TestDaemonWaitsForSetupThenServes(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
+	// A plain user's `update --check` learns the channel from here (#198).
+	if ch, ok := daemonChannel(d.dirs.Run); ch != "pre" || !ok {
+		t.Errorf("update-channel = %q %v", ch, ok)
+	}
+	d.agent.saveConfig(func() config.Config { c := d.agent.config(); c.UpdateChannel = "stable"; return c }())
+	if ch, _ := daemonChannel(d.dirs.Run); ch != "stable" {
+		t.Errorf("update-channel after a save = %q", ch)
+	}
 
 	cancel()
 	select {
@@ -83,6 +92,9 @@ func TestDaemonWaitsForSetupThenServes(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("did not stop")
+	}
+	if _, ok := daemonChannel(d.dirs.Run); ok {
+		t.Error("update-channel left after the stop")
 	}
 	if n := plat.notes(); n[len(n)-1] != "STOPPING=1" {
 		t.Errorf("sd_notify = %v", n)

@@ -46,8 +46,9 @@ commands:
   setup     set the secret, WebUI remote access and Telegram (sudo)
   status    show whether the service answers, the settings and Wake-on-LAN
   open      open the WebUI on this machine in the browser (the app menu entry)
-  update    install the newest release, signature-checked (sudo; --check, --pre,
-            --version vX.Y.Z, --force)
+  update    install the newest release, signature-checked (sudo; --check,
+            --pre/--stable for this run, --version vX.Y.Z, --force);
+            update --channel pre|stable saves the channel (sudo), then checks
   version   print the version
 `
 

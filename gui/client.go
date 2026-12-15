@@ -52,6 +52,10 @@ type Config struct {
 	// omitempty: a POST without the key keeps the stored value, so "off"
 	// has to be sent.
 	Debug bool `json:"debug"`
+	// UpdateChannel is "stable" or "pre" (#198), the update page's choice.
+	// omitempty: an empty value (an older service sent none) is not sent
+	// back, so the service keeps what it has.
+	UpdateChannel string `json:"update_channel,omitempty"`
 	// PresetsMasked is the service saying Presets come without their
 	// paths and arguments: this client has no local trusted session. Read
 	// only; never sent back (wireConfig).

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Protomothis/smartthings-pc-control/internal/release"
 	"github.com/Protomothis/smartthings-pc-control/service/notify"
 )
 
@@ -84,6 +85,11 @@ type Config struct {
 	// (internal/crashdump). Off by default, and in an older config.json;
 	// applied on save without a restart.
 	Debug bool `json:"debug"`
+	// UpdateChannel is which releases the app, the service's
+	// system.update_available and the Linux `update` command offer (#198):
+	// "stable" (releases only, the default) or "pre" (prereleases too).
+	// Missing or unknown values are "stable" (WithDefaults).
+	UpdateChannel string `json:"update_channel"`
 }
 
 // TelegramConfig is the "telegram" object in config.json (design doc §10).
@@ -177,7 +183,8 @@ func Default() Config {
 		// A missing "notify_pc" object keeps notifications on (§4).
 		NotifyPC: NotifyPCConfig{Enabled: true},
 		// A missing "telemetry" object keeps the platform default (#188).
-		Telemetry: TelemetryConfig{Enabled: DefaultTelemetry()},
+		Telemetry:     TelemetryConfig{Enabled: DefaultTelemetry()},
+		UpdateChannel: release.ChannelStable,
 		// Presets stays nil here, like Notify: WithDefaults gives every copy
 		// its own empty list.
 		// Notify stays nil here (a nil map means "all defaults"); WithDefaults
@@ -194,6 +201,7 @@ func (c Config) WithDefaults() Config {
 	c.Presets = NormalizePresets(c.Presets)
 	c.Notify = c.Notify.WithDefaults()
 	c.Activity = c.Activity.WithDefaults()
+	c.UpdateChannel = release.NormalizeChannel(c.UpdateChannel)
 	return c
 }
 

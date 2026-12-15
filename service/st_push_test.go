@@ -220,16 +220,12 @@ func TestDisplayChangedPushesOnce(t *testing.T) {
 // ---- update (§3.2) ---------------------------------------------------------
 
 func TestSTStatusUpdateUsesCheckerCache(t *testing.T) {
-	orig := latestRelease.Load()
+	orig := latestReleaseTag()
 	origVersion := Version
 	Version = "v1.1.0"
 	t.Cleanup(func() {
 		Version = origVersion
-		if s, ok := orig.(string); ok {
-			latestRelease.Store(s)
-		} else {
-			latestRelease.Store("")
-		}
+		latestRelease.Set(orig, "")
 	})
 
 	// A release older than or equal to this build: latest is reported, but

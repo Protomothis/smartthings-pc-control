@@ -19,5 +19,11 @@
   "ui.update.notes": "릴리스 노트",
   "ui.update.settings": "설정",
   "ui.update.auto.hint": "시작할 때와 하루에 한 번 확인하고, 새 버전이면 알려요",
+  "ui.update.channel": "업데이트 채널",
+  "ui.update.channel.hint": "정식만으로 바꿔도 버전을 내리지 않아요. 같거나 높은 정식이 나오면 그때 넘어가요.",
+  "ui.update.channel.stable": "정식만",
+  "ui.update.channel.pre": "시험판 포함",
+  "ui.update.channel.stable.short": "정식 채널",
+  "ui.update.channel.pre.short": "시험판 채널",
   "update.applying.installer": "UAC 승인 창이 떠요. 앱이 종료된 뒤 설치 프로그램이 서비스를 중지하고 새 버전을 설치한 다음 다시 실행해요."
 }

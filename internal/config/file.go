@@ -189,6 +189,9 @@ type trayConfig struct {
 	// Debug lets the app and the user-action runs record crashes from
 	// their first instant, before any session (#133).
 	Debug bool `json:"debug"`
+	// UpdateChannel is the app's update channel (#198): the tray checks for
+	// releases at start, before it may read /api/config.
+	UpdateChannel string `json:"update_channel"`
 }
 
 // trayConfigFrom picks the tray's settings out of cfg.
@@ -199,6 +202,7 @@ func trayConfigFrom(cfg Config) trayConfig {
 	t.Media.Enabled = cfg.Media.Enabled
 	t.Media.NowPlaying = cfg.Media.NowPlaying
 	t.Debug = cfg.Debug
+	t.UpdateChannel = cfg.UpdateChannel
 	return t
 }
 

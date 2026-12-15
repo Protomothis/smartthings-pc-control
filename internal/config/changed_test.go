@@ -14,6 +14,8 @@ import (
 // presets is audited by slot (PresetChangeKey). debug only decides whether
 // a crash leaves a file on this PC (#133). telemetry.enabled shares load
 // figures of the machine, nothing about the people using it (#188).
+// update_channel only picks which releases are offered; installing one
+// still takes the signed manifest and the user (#198).
 var notAuditedKeys = []string{
 	"shutdown_grace",
 	"grace_seconds",
@@ -23,6 +25,7 @@ var notAuditedKeys = []string{
 	"presets",
 	"debug",
 	"telemetry.enabled",
+	"update_channel",
 }
 
 // leafKeys lists every config.json path, descending into the objects

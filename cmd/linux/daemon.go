@@ -130,6 +130,11 @@ func (d *daemon) run(ctx context.Context) int {
 	// (linux-agent.md §6.4); the event names the command that does.
 	checker := core.NewUpdateChecker(a.state, statePath, d.version, &a.latest, a.notifier.Emit, logx.Printf)
 	checker.Command = updateCommand
+	checker.Channel = func() string { return a.config().UpdateChannel }
+	a.updates.Store(checker)
+	if err := writeUpdateChannel(d.dirs.Run, a.config().UpdateChannel); err != nil {
+		logx.Printf("WARNING: %s: %v (a plain user's `update --check` falls back to stable)", updateChannelFile, err)
+	}
 	// The SSH login banner's notice (motd.go) follows every lookup.
 	pruneUpdateNotice(d.dirs.State, d.version)
 	checker.Result = func(latest string, newer bool) { syncUpdateNotice(d.dirs.State, d.version, latest, newer) }
@@ -157,6 +162,7 @@ func (d *daemon) run(ctx context.Context) int {
 	shutdown(cmdSrv)
 	shutdown(webSrv)
 	removeWebUIURL(d.dirs.Run)
+	removeUpdateChannel(d.dirs.Run)
 	a.notifier.Stop() // delivers what is queued
 	if restart.Load() {
 		return 1

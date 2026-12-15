@@ -33,12 +33,14 @@ type fakeUpdater struct {
 	checks   int
 	prepares int
 	applies  int
+	channels []string // what check was asked for
 }
 
-func (f *fakeUpdater) check() (gui.UpdateCheck, error) {
+func (f *fakeUpdater) check(channel string) (gui.UpdateCheck, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.checks++
+	f.channels = append(f.channels, channel)
 	return f.chk, f.err
 }
 

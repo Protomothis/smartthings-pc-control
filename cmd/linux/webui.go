@@ -58,27 +58,30 @@ func webUISummary(cfg config.Config) string {
 	return fmt.Sprintf("WebUI %s on this machine only (sign in with the secret)", localWebUIURL(cfg.Port+1))
 }
 
-// writeWebUIURL leaves url in dir/webui-url, 0644 whatever the unit's
+// writeWebUIURL leaves url in dir/webui-url (writeRunFile).
+func writeWebUIURL(dir, url string) error { return writeRunFile(dir, webUIURLFile, url) }
+
+// writeRunFile leaves line in dir/name, 0644 whatever the unit's
 // UMask=0077 says (the folder is systemd's RuntimeDirectory, 0755). It
-// goes through a temporary file so `open` never reads half of it.
-func writeWebUIURL(dir, url string) error {
+// goes through a temporary file so a reader never sees half of it.
+func writeRunFile(dir, name, line string) error {
 	if dir == "" {
 		return nil
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, webUIURLFile+".*")
+	tmp, err := os.CreateTemp(dir, name+".*")
 	if err != nil {
 		return err
 	}
-	_, werr := tmp.WriteString(url + "\n")
+	_, werr := tmp.WriteString(line + "\n")
 	cerr := tmp.Close()
 	if err := errors.Join(werr, cerr, os.Chmod(tmp.Name(), 0o644)); err != nil {
 		os.Remove(tmp.Name())
 		return err
 	}
-	if err := os.Rename(tmp.Name(), filepath.Join(dir, webUIURLFile)); err != nil {
+	if err := os.Rename(tmp.Name(), filepath.Join(dir, name)); err != nil {
 		os.Remove(tmp.Name())
 		return err
 	}
