@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,8 +90,8 @@ func TestUpdateChannelSave(t *testing.T) {
 	if want := "Channel:   pre (--channel, saved to " + filepath.Join(u.configDir, config.FileName) + ")"; lines[0] != want {
 		t.Errorf("first line %q, want %q", lines[0], want)
 	}
-	if !strings.Contains(lines[1], "announces stable releases until it restarts") {
-		t.Errorf("no restart hint: %q", out.String())
+	if lines[1] != "Restarted smartthings-pc-control so it uses the pre channel." {
+		t.Errorf("second line %q", lines[1])
 	}
 
 	// Not root: nothing saved.
@@ -129,5 +130,54 @@ func TestUpdateChannelFlags(t *testing.T) {
 	o, err := parseUpdateFlags([]string{"--channel", " Stable "}, &strings.Builder{})
 	if err != nil || o.channel != "stable" || !o.check {
 		t.Errorf("--channel Stable = %+v, %v", o, err)
+	}
+}
+
+// After `update --channel` an active service is restarted (try-restart),
+// so a later WebUI save cannot write the old channel back; no systemd, a
+// stopped service or a failed restart leave the hint instead.
+func TestUpdateChannelRestart(t *testing.T) {
+	g := newFakeGitHub(t)
+	const hint = "The running service announces stable releases until it restarts: sudo systemctl restart smartthings-pc-control"
+	for _, tc := range []struct {
+		name     string
+		cmds     *fakeCmds
+		noSysctl bool
+		calls    string
+		second   string
+	}{
+		{"active", &fakeCmds{}, false, "systemctl is-active --quiet smartthings-pc-control\nsystemctl try-restart smartthings-pc-control", "Restarted smartthings-pc-control so it uses the pre channel."},
+		{"stopped", &fakeCmds{inactive: true}, false, "systemctl is-active --quiet smartthings-pc-control", hint},
+		{"no systemd", &fakeCmds{}, true, "", hint},
+		{"restart fails", &fakeCmds{}, false, "", hint},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u, out, _ := testUpdater(t, g, tc.cmds, "")
+			u.version = "v1.3.1"
+			u.configDir, u.runDir = t.TempDir(), t.TempDir()
+			writeUpdateChannel(u.runDir, "stable")
+			if tc.noSysctl {
+				u.lookPath = func(string) (string, error) { return "", errors.New("not found") }
+			}
+			if tc.name == "restart fails" {
+				// is-active answers, try-restart fails.
+				u.run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+					if len(args) > 0 && args[0] == "try-restart" {
+						return []byte("Job failed"), errors.New("exit status 1")
+					}
+					return nil, nil
+				}
+			}
+			runUpdate(context.Background(), u, []string{"--channel", "pre"})
+			lines := strings.Split(out.String(), "\n")
+			if len(lines) < 2 || lines[1] != tc.second {
+				t.Errorf("output %q, want second line %q", out.String(), tc.second)
+			}
+			if tc.calls != "" || tc.noSysctl {
+				if got := tc.cmds.joined(); got != tc.calls {
+					t.Errorf("ran %q, want %q", got, tc.calls)
+				}
+			}
+		})
 	}
 }

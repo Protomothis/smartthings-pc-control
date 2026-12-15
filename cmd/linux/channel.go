@@ -6,6 +6,7 @@ package main
 // webui-url and as world-readable, for a plain user's `update --check`.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -113,9 +114,11 @@ func (u *updater) chooseChannel(o updateOptions) channelChoice {
 }
 
 // saveChannel is `update --channel`: config.json gets ch (root only). The
-// running daemon reads config.json at its start, so note is a restart
-// hint when it runs with another channel ("" otherwise).
-func (u *updater) saveChannel(ch string) (note *string, err error) {
+// running daemon reads config.json at its start, so an active service is
+// restarted (else a later WebUI save would write its old channel back);
+// note says so, or is a restart hint when that failed and the daemon runs
+// with another channel ("" otherwise).
+func (u *updater) saveChannel(ctx context.Context, ch string) (note *string, err error) {
 	if !u.isRoot() {
 		return nil, errors.New("saving the update channel needs root: sudo smartthings-pc-control update --channel " + ch)
 	}
@@ -136,8 +139,27 @@ func (u *updater) saveChannel(ch string) (note *string, err error) {
 		fmt.Fprintf(u.stderr, "update: %s owner not kept: %v\n", config.FileName, err)
 	}
 	s := ""
-	if running, ok := daemonChannel(u.runDir); ok && running != ch {
+	if u.restartForChannel(ctx) {
+		s = fmt.Sprintf("Restarted %s so it uses the %s channel.", serviceName, ch)
+	} else if running, ok := daemonChannel(u.runDir); ok && running != ch {
 		s = fmt.Sprintf("The running service announces %s releases until it restarts: sudo systemctl restart %s", running, serviceName)
 	}
 	return &s, nil
+}
+
+// restartForChannel restarts the service when it is active (systemctl
+// try-restart), so it reads the saved channel. false when there is no
+// systemd, the service is not running, or the restart failed.
+func (u *updater) restartForChannel(ctx context.Context) bool {
+	if _, err := u.lookPath("systemctl"); err != nil {
+		return false
+	}
+	if _, err := u.run(ctx, "systemctl", "is-active", "--quiet", serviceName); err != nil {
+		return false
+	}
+	if out, err := u.run(ctx, "systemctl", "try-restart", serviceName); err != nil {
+		fmt.Fprintf(u.stderr, "update: systemctl try-restart %s: %v: %s\n", serviceName, err, strings.TrimSpace(string(out)))
+		return false
+	}
+	return true
 }

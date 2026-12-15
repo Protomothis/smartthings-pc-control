@@ -202,7 +202,7 @@ func runUpdate(ctx context.Context, u *updater, args []string) int {
 		return 2
 	}
 	if o.channel != "" {
-		note, err := u.saveChannel(o.channel)
+		note, err := u.saveChannel(ctx, o.channel)
 		if err != nil {
 			fmt.Fprintln(u.stderr, "update:", err)
 			return 1
