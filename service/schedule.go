@@ -1,11 +1,13 @@
 package service
 
 // The schedule slot (service/power.Scheduler) wired to the catalogue, the
-// notifications and the Telegram grace message, and the views of it.
+// notifications and the Telegram grace message (service/core), and the
+// views of it.
 
 import (
 	"time"
 
+	"github.com/Protomothis/smartthings-pc-control/service/core"
 	"github.com/Protomothis/smartthings-pc-control/service/power"
 	"github.com/Protomothis/smartthings-pc-control/service/tgcontrol"
 )
@@ -28,84 +30,21 @@ type replacedSchedule = power.Replaced
 // "5 min", "1 h 30 min", "1 d 3 h").
 func formatDelay(d time.Duration) string { return power.FormatDelay(d) }
 
-// scheduler is the single schedule slot. Its hooks announce each change:
-// a remote grace deferral is reported as remote.* (remote.grace_scheduled
-// itself comes from dispatchCommand, which knows the caller and carries
-// the cancel buttons), everything else as schedule.*; and the Telegram
-// grace message of a schedule that ends is stamped once (#62).
+// scheduler is the single schedule slot. Its hooks (core.SchedulerHooks)
+// announce each change and stamp the Telegram grace message of a schedule
+// that ends (#62).
 var scheduler = &power.Scheduler{
-	Lookup: func(command string) (func(), bool) {
-		cmd, ok := Commands[command]
-		return cmd.Execute, ok
-	},
-	Log:  logMsg,
-	Save: saveSchedule,
-	Hooks: power.Hooks{
-		Replaced: func(old power.Task, command string, origin power.Origin) {
-			emit("schedule", "replaced", map[string]string{
-				"command": command, "origin": origin.String(),
-				"old_command": old.Command, "old_origin": old.Origin.String(),
-			})
-			tgCtl.FinishGraceMessage(old.Seq, tgcontrol.GraceReplaced, "")
-		},
-		Created: func(t power.Task, delay time.Duration) {
-			if t.Origin == originRemote {
-				return
-			}
-			emit("schedule", "created", map[string]string{
-				"command": t.Command, "origin": t.Origin.String(),
-				"delay": formatDelay(delay), "execute_at": t.ExecuteAt.Format("15:04:05"),
-			})
-		},
-		Fired: func(t power.Task) {
-			if t.Origin == originRemote {
-				emit("remote", "executed", map[string]string{"command": t.Command})
-			} else {
-				emit("schedule", "executed", map[string]string{"command": t.Command, "origin": t.Origin.String()})
-			}
-			tgCtl.FinishGraceMessage(t.Seq, tgcontrol.GraceExecuted, "timer")
-		},
-		Ended: func(t power.Task, by string, runNow bool) {
-			if t.Origin == originRemote {
-				emit("remote", "grace_cancelled", map[string]string{"command": t.Command, "by": by})
-			} else {
-				emit("schedule", "cancelled", map[string]string{
-					"command": t.Command, "origin": t.Origin.String(), "by": by,
-				})
-			}
-			result := tgcontrol.GraceCancelled
-			if runNow {
-				result = tgcontrol.GraceExecuted
-			}
-			tgCtl.FinishGraceMessage(t.Seq, result, by)
-		},
-	},
+	Lookup: core.LookupIn(Commands),
+	Log:    logMsg,
+	Save:   saveSchedule,
+	Hooks: core.SchedulerHooks(emit, func(seq uint64, result tgcontrol.GraceResult, by string) {
+		tgCtl.FinishGraceMessage(seq, result, by)
+	}),
 }
 
 // getSchedule returns the current scheduled task info, the /api/schedule
-// wire form: {"active": false}, or the command, origin, executeAt
-// (RFC3339), remainingSec and, when it displaced one, replaced.
-func getSchedule() map[string]interface{} {
-	t, ok := scheduler.Current()
-	if !ok {
-		return map[string]interface{}{"active": false}
-	}
-	remaining := time.Until(t.ExecuteAt).Seconds()
-	if remaining < 0 {
-		remaining = 0
-	}
-	info := map[string]interface{}{
-		"active":       true,
-		"command":      t.Command,
-		"origin":       t.Origin.String(),
-		"executeAt":    t.ExecuteAt.Format(time.RFC3339),
-		"remainingSec": int(remaining),
-	}
-	if t.Replaced != nil {
-		info["replaced"] = t.Replaced
-	}
-	return info
-}
+// wire form (core.ScheduleView).
+func getSchedule() map[string]interface{} { return core.ScheduleView(scheduler) }
 
 // wakeTrayApp launches the tray app in the background and logs the outcome.
 // It never affects the scheduled command: a failure (no user logged in,
@@ -169,57 +108,14 @@ func activeScheduleSeq(command string, origin scheduleOrigin) (uint64, bool) {
 	return scheduler.ActiveSeq(command, origin)
 }
 
-// savedSchedule is the armed schedule in state.json (#173), so a service
-// restart (a reboot, an update) does not drop it.
-type savedSchedule struct {
-	Command string    `json:"command"`
-	Origin  string    `json:"origin"`
-	At      time.Time `json:"at"`
-}
+// savedSchedule is the armed schedule in state.json (#173).
+type savedSchedule = core.SavedSchedule
 
 // saveSchedule is the scheduler's Save: the slot into state.json, or out
-// of it when t is nil. It runs under the scheduler's lock; state.json's
-// own lock is never held while taking that one.
-func saveSchedule(t *power.Task) {
-	path := statePath()
-	if path == "" {
-		return
-	}
-	stateMu.Lock()
-	defer stateMu.Unlock()
-	st := loadState(path)
-	var next *savedSchedule
-	if t != nil {
-		next = &savedSchedule{Command: t.Command, Origin: t.Origin.String(), At: t.ExecuteAt}
-	}
-	if next == nil && st.Schedule == nil {
-		return
-	}
-	st.Schedule = next
-	if err := saveState(path, st); err != nil {
-		logMsg("WARNING: %s 저장 실패 (예약은 서비스가 다시 시작되면 사라짐): %v", stateFileName, err)
-	}
-}
+// of it when t is nil (core.StateFile.SaveSchedule).
+func saveSchedule(t *power.Task) { stateFile.SaveSchedule(statePath(), t) }
 
 // restoreSchedule arms the schedule an earlier run saved, once at start.
 // One whose time passed while the service was not running is dropped
 // with a line in the log; a schedule made since the start is kept.
-func restoreSchedule(path string) {
-	if path == "" {
-		return
-	}
-	stateMu.Lock()
-	saved := loadState(path).Schedule
-	stateMu.Unlock()
-	if saved == nil {
-		return
-	}
-	if _, busy := scheduler.Current(); busy {
-		logMsg("Saved schedule %s at %s not restored: a newer schedule took the slot", saved.Command, saved.At.Format("2006-01-02 15:04"))
-		return
-	}
-	if err := scheduler.Restore(saved.Command, saved.At, power.ParseOrigin(saved.Origin)); err != nil {
-		logMsg("Saved schedule %s dropped: %v", saved.Command, err)
-		saveSchedule(nil)
-	}
-}
+func restoreSchedule(path string) { stateFile.RestoreSchedule(path, scheduler) }

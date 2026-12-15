@@ -46,6 +46,15 @@ fields.WOL_ADAPTER = "wol_adapter"
 -- so the one the driver put the device on is kept as well.
 fields.PROFILE_NAME = "profile_name"
 fields.HAS_BATTERY = "has_battery"
+-- #185: a Linux client that has listed desktop features (profiles.apply_platform).
+fields.LINUX_DESKTOP = "linux_desktop"
+-- #188: whether the last settled statuses had telemetry on (profiles.apply_load).
+fields.HAS_LOAD = "has_load"
+-- #194: whether the last settled statuses said the PC reads no watts, and
+-- no GPU utilisation (profiles.apply_rows, profiles.CARD_ROWS): its load card
+-- goes without the power row, the GPU row.
+fields.NO_WATTS = "no_watts"
+fields.NO_GPU = "no_gpu"
 -- The row generation the device was last painted for (poll.ROWS_VERSION).
 fields.ROWS_PAINTED = "rows_painted"
 
@@ -63,6 +72,9 @@ fields.ROWS_SENT = "rows_sent_this_run"
 fields.ROWS_FORCED = "rows_forced_this_run"
 fields.ROWS_SEED_OFF = "rows_seed_off"
 fields.EMIT_BUDGET = "emit_budget"
+-- #194: the load card's back-off after the budget guard tripped
+-- (`emit.load_min_seconds`). Memory only: a restart starts at the plain wait.
+fields.LOAD_BACKOFF = "load_backoff"
 fields.PAINT_QUEUE = "paint_queue"
 fields.ROTATE_AT = "rotate_at"
 fields.ROTATE_CURSOR = "rotate_cursor"
@@ -97,6 +109,10 @@ fields.PERSISTED = {
   [fields.WOL_ADAPTER] = true,
   [fields.PROFILE_NAME] = true,
   [fields.HAS_BATTERY] = true,
+  [fields.LINUX_DESKTOP] = true,
+  [fields.HAS_LOAD] = true,
+  [fields.NO_WATTS] = true,
+  [fields.NO_GPU] = true,
   [fields.ROWS_PAINTED] = true,
   [fields.LAST_ACTION] = true,
   [fields.PLAN_COMMAND] = true,

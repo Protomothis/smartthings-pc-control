@@ -24,6 +24,24 @@ type Deps struct {
 	// security.unknown_command, remote.received for a preset.
 	Emit func(category, kind string, fields map[string]string)
 
+	// Features lists the status "features" for this client (§3.2); nil is
+	// the Windows client's set. The Linux client (#185) offers none of the
+	// desktop features. Must never return nil.
+	Features func(b status.Battery, cfg config.Config) []string
+	// Supports reports false for a /st/v1/command command (or "notify"
+	// for POST /st/v1/notify) this client knows but cannot run; nil
+	// supports everything. An unsupported one answers 501
+	// {"error":"unsupported"}, which the driver shows as "not supported on
+	// this PC". Names it does not know at all should report true, so they
+	// stay a 400 unknown command.
+	Supports func(command string) bool
+	// Extensions are the blocks optional add-ons put in the status under
+	// "extensions" (the Linux client's Proxmox extension, #186), keyed by
+	// the add-on's name; nil or an empty map leaves the key out, so the
+	// Windows client's document is unchanged. It must be a memory read:
+	// the power.stopping push builds its status from it too.
+	Extensions func() map[string]any
+
 	Status   StatusSource
 	Commands Commands
 	Awake    Awake
@@ -61,6 +79,10 @@ type StatusSource interface {
 	Media(cfg config.Config) status.Media
 	// WoLScan is the adapter scan (PowerShell); the Server caches it.
 	WoLScan() status.WoLStatus
+	// Telemetry is the newest load reading (#188, service/telemetry),
+	// Enabled unset: the status gates it with telemetry.enabled. A memory
+	// read, so the power.stopping push may take it too.
+	Telemetry() status.Telemetry
 	// TrayConnected reports whether the tray app of the target session
 	// takes the user-session commands (#164).
 	TrayConnected() bool

@@ -23,6 +23,13 @@ function schedule.set_plan_command(_driver, device, cmd)
       rows.emit_plan_command(d, rows.plan_command(d), true)
     end)
   end
+  -- #191: a Linux server that cannot sleep keeps the command it had. (A
+  -- value no schedule can carry is coerced by `emit_plan_command` instead.)
+  if state.is_plan_command(args.command) and common.refuse_unoffered(device, args.command, function(d)
+    rows.emit_plan_command(d, rows.plan_command(d), true)
+  end) then
+    return
+  end
   rows.emit_plan_command(device, args.command, true)
 end
 
@@ -69,6 +76,11 @@ function schedule.schedule(driver, device, cmd)
   end
   local had_schedule = fields.state(device).schedule_active == true
   local command = state.plan_command_for(args.command, rows.plan_command(device))
+  -- #191: never swap in another command - a sleep schedule that became a
+  -- shutdown would be worse than none.
+  if common.refuse_unoffered(device, command) then
+    return
+  end
   local ok, body, kind = client.command(device, command, "default", minutes)
   if not ok then
     common.report_error(device, kind, body)

@@ -22,12 +22,15 @@
 --                      is not sent at all, because the platform counts dropped
 --                      events against the device's budget too; on a restart a
 --                      row whose value equals the hub's state cache counts as
---                      sent (`seeding`)
+--                      sent (`seeding`); a `DAMPED` row (#188, the load
+--                      card; #194, `lastSeen`) only once its value changed
+--                      and its wait passed (to or from "—" at once)
 
 local caps = require "caps"
 local clock = require "device.clock"
 local features = require "features"
 local fields = require "device.fields"
+local profiles = require "profiles"
 local state = require "state"
 
 local emit = {}
@@ -174,6 +177,18 @@ local function resolve(device, e, log)
       tostring(e.component), tostring(e.cap), tostring(e.attr)))
     return nil
   end
+  -- #185: the server profile's main lacks the desktop rows (media, presets,
+  -- session, message); the status still carries some, and the defaults all.
+  if not component and not profiles.has_main_capability(profiles.current_name(device), e.cap) then
+    log.debug(string.format("%s not in the profile, %s skipped", tostring(e.cap), tostring(e.attr)))
+    return nil
+  end
+  -- #194: a `-nogpu` or `-nowatt` load card lacks that row.
+  if component and not profiles.has_component_capability(profiles.current_name(device), component.id, e.cap) then
+    log.debug(string.format("%s not in component %s, %s skipped", tostring(e.cap),
+      tostring(component.id), tostring(e.attr)))
+    return nil
+  end
   return cap, attr, component
 end
 
@@ -279,10 +294,57 @@ end
 -- the budget guard
 --------------------------------------------------------------------------------
 
--- How many emits in how many seconds before the driver says so in logcat. A
--- warning line only: nothing is dropped here.
+-- How many emits in how many seconds before the driver says so in logcat.
+-- Nothing is dropped here; but the load card, the one part that moves on its
+-- own, backs off (below).
 emit.BUDGET_EVENTS = 20
 emit.BUDGET_SECONDS = 10
+
+-- #194: each window the guard trips in doubles the load card's wait
+-- (`features.LOAD_MIN_SECONDS`, 15 -> 30 -> 60 s, at most `LOAD_BACKOFF_MAX`
+-- doublings), and every `LOAD_BACKOFF_SECONDS` without a trip halves it
+-- again. The card is the only thing that grows with a faster poll; what
+-- tripped the guard (a repaint, a burst of commands) is not slowed, it only
+-- gets the card out of its way for a while.
+emit.LOAD_BACKOFF_MAX = 2
+emit.LOAD_BACKOFF_SECONDS = 300
+
+-- The back-off level of `device` at `now`, after the quiet periods since it
+-- last changed have taken it down.
+local function backoff_level(device, now)
+  local backoff = fields.get(device, fields.LOAD_BACKOFF)
+  if type(backoff) ~= "table" or (tonumber(backoff.level) or 0) <= 0 then
+    return 0
+  end
+  if now < backoff.at then
+    -- A clock set back: start the quiet period over.
+    backoff.at = now
+  end
+  local steps = (now - backoff.at) // emit.LOAD_BACKOFF_SECONDS
+  if steps > 0 then
+    backoff.level = math.max(0, backoff.level - steps)
+    backoff.at = backoff.at + steps * emit.LOAD_BACKOFF_SECONDS
+    if backoff.level == 0 then
+      fields.set(device, fields.LOAD_BACKOFF, nil)
+      logger().info(string.format("event budget: %s load card back to %d s",
+        tostring((device or {}).id), features.LOAD_MIN_SECONDS))
+      return 0
+    end
+  end
+  return backoff.level
+end
+
+--- #194: how long an ordinary poll holds a load card row after it went out
+--- (`emit.DAMPED`): `features.LOAD_MIN_SECONDS`, doubled per back-off level.
+function emit.load_min_seconds(device, now)
+  return features.LOAD_MIN_SECONDS * (1 << backoff_level(device, now or clock.epoch()))
+end
+
+local function back_off(device, now)
+  local level = math.min(emit.LOAD_BACKOFF_MAX, backoff_level(device, now) + 1)
+  fields.set(device, fields.LOAD_BACKOFF, { level = level, at = now })
+  return features.LOAD_MIN_SECONDS * (1 << level)
+end
 
 local function spend(device, log)
   local now = clock.epoch()
@@ -294,8 +356,9 @@ local function spend(device, log)
   budget.count = budget.count + 1
   if budget.count > emit.BUDGET_EVENTS and not budget.warned then
     budget.warned = true
-    log.warn(string.format("event budget: %s emitted more than %d events in %d s",
-      tostring((device or {}).id), emit.BUDGET_EVENTS, emit.BUDGET_SECONDS))
+    local wait = back_off(device, now)
+    log.warn(string.format("event budget: %s emitted more than %d events in %d s, load card every %d s",
+      tostring((device or {}).id), emit.BUDGET_EVENTS, emit.BUDGET_SECONDS, wait))
   end
 end
 
@@ -478,6 +541,35 @@ end
 -- the funnel
 --------------------------------------------------------------------------------
 
+-- #188: rows whose ordinary (unforced) update waits until the value moved
+-- far enough - row key -> `fn(last_sent, new, seconds_since_sent, device)`,
+-- true to send. The load card moves every poll; sending each would cost an
+-- event per row a poll, so each row goes at most once per
+-- `emit.load_min_seconds` (#194: 15 s, the values at any change, the power
+-- meter likewise, `features.*_moved`; longer while the budget guard trips).
+-- A forced emit (answer, paint, rotate) carries the latest value regardless.
+emit.DAMPED = {}
+local function register_load_damp(cap, attr, fn)
+  emit.DAMPED[emit.row_key({ cap = cap, attr = attr, component = features.LOAD_COMPONENT })] =
+    function(old, new, elapsed, device)
+      return fn(old, new, elapsed, emit.load_min_seconds(device))
+    end
+end
+for _, row in ipairs(features.LOAD_ROWS) do
+  register_load_damp(row.cap, row.attr, features.load_moved)
+end
+register_load_damp(features.CAP_POWER_METER, "power", features.meter_moved)
+
+-- #194: `pcInfo.lastSeen` is the hub's time of the last answer ("14:05:12"),
+-- a new text every poll - the one row an idle PC changes. It goes at most
+-- once per `LAST_SEEN_SECONDS`, the old default poll, so a faster poll does
+-- not make an idle PC cost more. It is the liveness row; the back-off leaves
+-- it alone.
+emit.LAST_SEEN_SECONDS = 30
+emit.DAMPED[emit.row_key({ cap = caps.STATUS, attr = "lastSeen" })] = function(old, new, elapsed)
+  return old ~= new and features.waited(elapsed, emit.LAST_SEEN_SECONDS)
+end
+
 --- Send `records` on `device` for `opts.reason` (the table at the top).
 -- `opts.answer`: row keys forced within a "poll" (a command's answer poll).
 -- A record's own `force = true` forces that record whatever the reason.
@@ -510,10 +602,14 @@ function emit.rows(device, records, opts)
           sent[key] = last
         end
       end
+      local damp = emit.DAMPED[key]
+      local settled = not forced and last ~= nil and last.sig ~= sig and damp ~= nil
+        and not damp(last.value, e.value, last.at and clock.epoch() - last.at or nil, device)
       if queue and not forced and not last then
         -- This row's batch has not gone yet: it carries the latest value.
         enqueue(queue, key, e)
-      elseif forced or not last or last.sig ~= sig then
+      -- #188: a `settled` row moved less than a step - it keeps what it shows.
+      elseif not settled and (forced or not last or last.sig ~= sig) then
         if queue then
           queue.rows[key] = nil
         end
@@ -566,6 +662,10 @@ end
 -- over a row this very poll has just sent.
 emit.ROTATE_SECONDS = 600
 emit.ROTATE_MAX = 5
+-- #194: a step is due every `ROTATE_STEP_SECONDS` (or every poll, when the
+-- poll interval is longer: `poll.rotate_due`), not every poll - the old 30 s
+-- default's pace, so a faster poll does not re-send more rows a minute.
+emit.ROTATE_STEP_SECONDS = 30
 
 -- #174: the rows a routine's "for N minutes" condition ("10분 이상 꺼짐")
 -- watches most. The rotation never re-sends them: a forced event with the
@@ -578,10 +678,15 @@ emit.ROTATE_MAX = 5
 emit.DURATION_ROWS = {
   [state.CAP_SWITCH .. ".switch"] = true,
   [caps.POWER_STATE .. ".powerState"] = true,
+  -- #194: the power meter is a routine condition too ("200 W 이상"), and a
+  -- re-sent sample is a duplicate point in the app's history chart. A lost
+  -- one is replaced within the minute on a PC that is on.
+  [emit.row_key({ cap = features.CAP_POWER_METER, attr = "power", component = features.LOAD_COMPONENT })] = true,
 }
 
 --- How many rows a step re-sends so that `rows` rows go round in
---- `ROTATE_SECONDS` at one step per `interval` seconds: 1 to `ROTATE_MAX`.
+--- `ROTATE_SECONDS` at one step per `interval` seconds (`poll.rotate_step`):
+--- 1 to `ROTATE_MAX`.
 function emit.rotate_size(rows, interval)
   rows = tonumber(rows) or 0
   if rows <= 0 then

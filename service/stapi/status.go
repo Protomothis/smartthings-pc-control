@@ -2,6 +2,7 @@ package stapi
 
 import (
 	"net/http"
+	"runtime"
 	"sync"
 	"time"
 
@@ -10,8 +11,6 @@ import (
 	"github.com/Protomothis/smartthings-pc-control/internal/logx"
 	"github.com/Protomothis/smartthings-pc-control/service/session"
 	"github.com/Protomothis/smartthings-pc-control/service/status"
-
-	"golang.org/x/sys/windows"
 )
 
 // ---- status (§3.2) ---------------------------------------------------------
@@ -19,8 +18,11 @@ import (
 // Status is the §3.2 status document. Push bodies carry the very same
 // object (§3.5), so the driver never needs a diff.
 type Status struct {
-	Protocol          int                 `json:"protocol"`
-	ServiceVersion    string              `json:"service_version"`
+	Protocol       int    `json:"protocol"`
+	ServiceVersion string `json:"service_version"`
+	// Platform is the client's OS, runtime.GOOS ("windows" or "linux", #185).
+	// A service without the key is Windows.
+	Platform          string              `json:"platform"`
 	MachineID         string              `json:"machine_id"`
 	Hostname          string              `json:"hostname"`
 	Power             string              `json:"power"`
@@ -61,6 +63,37 @@ type Status struct {
 	// (#164); without it they answer 409 tray_unavailable. The driver
 	// does not read it (yet); unknown keys are ignored there.
 	Tray status.Tray `json:"tray"`
+	// Telemetry is CPU/GPU usage and power (#188): always an object, each
+	// figure a number or null. "telemetry" is in Features only while at
+	// least one figure is known. It never causes a push: the figures ride
+	// on polls and on pushes sent for other events.
+	Telemetry status.Telemetry `json:"telemetry"`
+	// Extensions are the optional add-ons' blocks (Deps.Extensions, #186):
+	// "proxmox" is {"running":n,"total":m} or {"error":code}. Absent while
+	// no add-on has one, and never listed in Features. The driver does not
+	// read it (yet).
+	Extensions map[string]any `json:"extensions,omitempty"`
+}
+
+// extensions is Deps.Extensions, nil when there is none or it is empty.
+func (s *Server) extensions() map[string]any {
+	if s.d.Extensions == nil {
+		return nil
+	}
+	if m := s.d.Extensions(); len(m) > 0 {
+		return m
+	}
+	return nil
+}
+
+// withTelemetry is the features list with "telemetry" added when t has a
+// figure. It sits outside features (and Deps.Features) because it depends
+// on the machine and the moment, the same on every client.
+func withTelemetry(features []string, t status.Telemetry) []string {
+	if t.Any() {
+		return append(features, "telemetry")
+	}
+	return features
 }
 
 // features lists what this service supports right now. Some entries depend
@@ -85,6 +118,14 @@ func features(b status.Battery, cfg config.Config) []string {
 	// slots through status presets.
 	out = append(out, "presets")
 	return out
+}
+
+// features is Deps.Features, or the Windows set without one.
+func (s *Server) features(b status.Battery, cfg config.Config) []string {
+	if s.d.Features != nil {
+		return s.d.Features(b, cfg)
+	}
+	return features(b, cfg)
 }
 
 // mediaFeatures are the §3 features entries media.enabled turns on, plus
@@ -207,6 +248,7 @@ func (s *Server) wolViewOf(scan status.WoLStatus, cfg config.SmartThingsConfig) 
 			IP:         adapterIPv4(a),
 			WoLEnabled: a.WoLEnabled,
 			WoLCapable: a.WoLCapable,
+			WoLUnknown: a.WoLUnknown,
 			Selected:   haveSel && mac != "" && mac == sel.MAC,
 		})
 	}
@@ -221,6 +263,7 @@ func selectedView(s wolSelection) *status.WoLSelected {
 		IP:         s.IP,
 		WoLEnabled: s.WoLEnabled,
 		WoLCapable: s.WoLCapable,
+		WoLUnknown: s.WoLUnknown,
 		Source:     s.Source,
 	}
 }
@@ -364,9 +407,11 @@ func (s *Server) buildStatus(cfg config.Config, fromCache bool) Status {
 		scan = s.wolScan()
 	}
 	block, _ := s.wolViewOf(scan, cfg.SmartThings)
+	tel := src.Telemetry().Gate(cfg.Telemetry.Enabled)
 	return Status{
 		Protocol:       Protocol,
 		ServiceVersion: s.d.Version(),
+		Platform:       runtime.GOOS,
 		MachineID:      src.MachineID(),
 		Hostname:       src.Hostname(),
 		// Answering at all proves the PC is awake (§3.2); sleep and
@@ -374,7 +419,7 @@ func (s *Server) buildStatus(cfg config.Config, fromCache bool) Status {
 		Power: "on",
 		// Uptime describes the PC, not this process: the driver shows it
 		// next to the power state.
-		UptimeSeconds:     int64(windows.DurationSinceBoot() / time.Second),
+		UptimeSeconds:     int64(sinceBoot() / time.Second),
 		LastShutdownClean: src.LastShutdownClean(),
 		SecretSet:         cfg.Secret != "",
 		Grace:             status.Grace{Enabled: cfg.ShutdownGrace, Seconds: int(cfg.GraceDuration() / time.Second)},
@@ -384,7 +429,7 @@ func (s *Server) buildStatus(cfg config.Config, fromCache bool) Status {
 		WoL:               block,
 		Display:           src.Display(),
 		Session:           s.sessionInfo(cfg.SmartThings, fromCache),
-		Features:          features(bat, cfg),
+		Features:          withTelemetry(s.features(bat, cfg), tel),
 		Awake:             s.d.Awake.View().Wire(),
 		Battery:           bat,
 		Activity:          src.Activity(cfg),
@@ -392,5 +437,7 @@ func (s *Server) buildStatus(cfg config.Config, fromCache bool) Status {
 		Media:             src.Media(cfg),
 		Presets:           presetList(cfg.Presets),
 		Tray:              status.Tray{Connected: src.TrayConnected()},
+		Telemetry:         tel,
+		Extensions:        s.extensions(),
 	}
 }

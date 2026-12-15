@@ -49,6 +49,20 @@ func Init(dir string) {
 	logger = log.New(f, "", log.LstdFlags)
 }
 
+// InitWriter sends every line to w without timestamps and without a file
+// or rotation: the Linux daemon's stderr, which journald stamps and keeps
+// (#185). It replaces whatever Init or InitWriter set before.
+func InitWriter(w io.Writer) {
+	mu.Lock()
+	defer mu.Unlock()
+	if file != nil {
+		file.Close()
+		file = nil
+	}
+	path = ""
+	logger = log.New(w, "", 0)
+}
+
 // Close closes the file; later lines are dropped until the next Init.
 func Close() {
 	mu.Lock()

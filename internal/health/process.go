@@ -8,10 +8,8 @@ package health
 // share one scale.
 
 import (
+	"os"
 	"time"
-	"unsafe"
-
-	"golang.org/x/sys/windows"
 )
 
 // Process is a reading of this process.
@@ -26,23 +24,6 @@ type Process struct {
 	Sample
 }
 
-// processMemoryCountersEx is PROCESS_MEMORY_COUNTERS_EX.
-type processMemoryCountersEx struct {
-	cb                         uint32
-	pageFaultCount             uint32
-	peakWorkingSetSize         uintptr
-	workingSetSize             uintptr
-	quotaPeakPagedPoolUsage    uintptr
-	quotaPagedPoolUsage        uintptr
-	quotaPeakNonPagedPoolUsage uintptr
-	quotaNonPagedPoolUsage     uintptr
-	pagefileUsage              uintptr
-	peakPagefileUsage          uintptr
-	privateUsage               uintptr
-}
-
-var procK32GetProcessMemoryInfo = windows.NewLazySystemDLL("kernel32.dll").NewProc("K32GetProcessMemoryInfo")
-
 // ReadProcess reads this process: its CPU time, start, memory, threads,
 // handles and goroutines. Memory left zero when it cannot be read.
 func ReadProcess() (Process, error) {
@@ -50,11 +31,7 @@ func ReadProcess() (Process, error) {
 	if err != nil {
 		return Process{}, err
 	}
-	p := Process{PID: windows.GetCurrentProcessId(), CPU: cpu, Started: started, Sample: Read()}
-	var mc processMemoryCountersEx
-	mc.cb = uint32(unsafe.Sizeof(mc))
-	if r, _, _ := procK32GetProcessMemoryInfo.Call(uintptr(windows.CurrentProcess()), uintptr(unsafe.Pointer(&mc)), uintptr(mc.cb)); r != 0 {
-		p.WorkingSet, p.Private = uint64(mc.workingSetSize), uint64(mc.privateUsage)
-	}
+	p := Process{PID: uint32(os.Getpid()), CPU: cpu, Started: started, Sample: Read()}
+	p.WorkingSet, p.Private = processMemory()
 	return p, nil
 }

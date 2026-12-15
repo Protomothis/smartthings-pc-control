@@ -34,7 +34,7 @@ func TestDispatchCommandRecordsAndRuns(t *testing.T) {
 	saved := getConfig()
 	t.Cleanup(func() { setConfig(saved) })
 	setConfig(Config{Port: 5001})
-	t.Cleanup(func() { lastRemoteMu.Lock(); lastRemote = remoteRecord{}; lastRemoteMu.Unlock() })
+	t.Cleanup(func() { lastRemote.Swap(remoteRecord{}) })
 	executed := stubCommand(t, "lock")
 
 	for _, c := range []struct {

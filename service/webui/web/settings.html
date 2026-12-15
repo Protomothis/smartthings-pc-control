@@ -2,199 +2,360 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>SmartThings PC Control</title>
-<style>
-:root{--bg:#f5f7fa;--panel:#fff;--input:#f0f2f5;--border:#e2e8f0;--text:#1a202c;--muted:#718096;--accent:#6366f1;--ok:#16a34a;--ok-bg:#ecfdf5;--danger:#ef4444;--danger-bg:#fef2f2;--warn:#b45309;--warn-bg:#fffbeb;--btn:#f1f5f9}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1419;--panel:#1c2530;--input:#151d27;--border:#2d3748;--text:#f1f5f9;--muted:#94a3b8;--accent:#818cf8;--ok:#4ade80;--ok-bg:#0d2818;--danger:#f87171;--danger-bg:#2d1515;--warn:#fbbf24;--warn-bg:#2a2210;--btn:#1e293b}}
-[data-theme="dark"]{--bg:#0f1419;--panel:#1c2530;--input:#151d27;--border:#2d3748;--text:#f1f5f9;--muted:#94a3b8;--accent:#818cf8;--ok:#4ade80;--ok-bg:#0d2818;--danger:#f87171;--danger-bg:#2d1515;--warn:#fbbf24;--warn-bg:#2a2210;--btn:#1e293b}
-*{margin:0;padding:0;box-sizing:border-box}[hidden]{display:none!important}
-body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans KR',sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5;padding:16px}
-main{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
-h1{font-size:1.15em;font-weight:600}h1 small{font-size:.65em;color:var(--muted);font-weight:400}
-.card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px}
-h2{font-size:.78em;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:10px}
-.row{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--border)}.row:last-child{border-bottom:0}
-.row>span:first-child{color:var(--muted)}.row>span:last-child{text-align:right}
-.ok{color:var(--ok)}.warn{color:var(--warn)}
-.btns{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
-.btn{padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--btn);color:var(--text);font-size:.9em;font-weight:600;cursor:pointer}
-.btn:disabled{opacity:.4;cursor:not-allowed}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
-.btn.small{padding:5px 10px;font-size:.8em}
-.sched{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.active{padding:10px 12px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-weight:500;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
-select,input[type=number],input[type=password]{padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--input);color:var(--text);font-size:.95em}
-.field{margin-bottom:12px}.field>label{display:block;font-size:.85em;color:var(--muted);margin-bottom:4px}.field input[type=number],.field input[type=password]{width:100%}
-.check{display:flex;gap:8px;align-items:center;cursor:pointer}
-.info{font-size:.8em;color:var(--muted);margin-top:3px}
-.actions{display:flex;gap:8px;flex-wrap:wrap}
-#toast{display:none;padding:10px 12px;border-radius:8px;font-weight:500}
-#toast.success{display:block;background:var(--ok-bg);color:var(--ok)}#toast.error{display:block;background:var(--danger-bg);color:var(--danger)}
-footer{text-align:center;font-size:.85em;color:var(--muted)}
-@media (max-width:420px){body{padding:10px}.sched>*{flex:1 1 auto}}
+<script>try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<style>{{.CSS}}
+body{padding:0 16px calc(32px + env(safe-area-inset-bottom))}
+main{max-width:600px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:20px 4px 4px}
+header h1{font-size:22px;font-weight:700;letter-spacing:-.03em;line-height:1.25}
+header h1 small{display:block;font-size:13px;font-weight:500;color:var(--sub);letter-spacing:0}
+.tools{display:flex;gap:8px;flex:none}
+nav{position:sticky;top:0;z-index:10;margin:0 -16px;padding:8px 16px;background:var(--bg)}
+.seg{display:flex;padding:3px;border-radius:14px;background:var(--seg);max-width:600px;margin:0 auto}
+.seg button{flex:1;height:36px;border-radius:11px;font-size:14px;font-weight:600;color:var(--sub2);white-space:nowrap;padding:0 4px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.seg button[aria-selected="true"]{background:var(--seg-on);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.hero{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+.hero .ic{width:48px;height:48px;border-radius:16px;background:var(--accent-tint);display:flex;align-items:center;justify-content:center;font-size:24px;flex:none}
+.hero .name{font-size:19px;font-weight:700;letter-spacing:-.02em;overflow-wrap:anywhere}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.tile{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px;border-radius:16px;background:var(--tile);text-align:left;font-weight:600;font-size:15px;min-height:84px;transition:transform .1s}
+.tile .em{font-size:22px;line-height:1}
+.tile.danger{color:var(--danger)}
+.tile:active{transform:scale(.97)}
+@media (hover:hover){.tile:hover{background-image:linear-gradient(rgba(127,127,127,.08) 0 0)}}
+.sched{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sched select{flex:2 1 140px;width:auto}.sched .min{display:flex;align-items:center;gap:6px;flex:1 1 120px}
+.sched .min input{width:90px}
+.active{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-radius:14px;background:var(--warn-tint);color:var(--warn);font-weight:600}
+.charts{display:grid;gap:14px}
+.chart .head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:4px}
+.chart .label{font-size:14px;color:var(--sub2);font-weight:500}
+.chart .now{font-size:20px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.chart .now small{font-size:13px;color:var(--sub);font-weight:500;margin-left:2px}
+.chart svg{display:block;width:100%;height:64px;overflow:visible}
+.chart .legend{display:flex;gap:12px;font-size:12px;color:var(--sub);margin-top:2px}
+.chart .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:0}
+.adapter{display:flex;align-items:center;gap:12px;padding:12px 0}
+.adapter + .adapter{border-top:1px solid var(--sep)}
+.adapter input[type=radio]{appearance:none;-webkit-appearance:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--sub);flex:none;cursor:pointer;display:grid;place-content:center}
+.adapter input[type=radio]:checked{border-color:var(--accent)}
+.adapter input[type=radio]:checked::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.adapter .main{flex:1;min-width:0}
+.kinds{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{height:32px;padding:0 12px;border-radius:999px;background:var(--tile);color:var(--sub2);font-size:13px;font-weight:600}
+.chip[aria-pressed="true"]{background:var(--accent-tint);color:var(--accent)}
+.cat{padding:12px 0}.cat + .cat{border-top:1px solid var(--sep)}
+.cat-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chats{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.chats button{display:flex;justify-content:space-between;gap:8px;padding:12px 14px;border-radius:12px;background:var(--tile);text-align:left;font-size:14px}
+pre.logs{font-family:var(--mono);font-size:12px;line-height:1.55;background:var(--tile);border-radius:14px;padding:12px;max-height:60vh;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.code{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 14px;border-radius:12px;background:var(--tile);margin-top:8px}
+.code code{flex:1;font-family:var(--mono);font-size:13px;overflow-x:auto;white-space:nowrap}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.actions .btn{flex:1 1 auto}
+.ext-slot{display:contents}
+.item{display:flex;align-items:center;gap:12px;padding:12px 0}
+.item + .item{border-top:1px solid var(--sep)}
+.item .main{flex:1;min-width:0}.item .title{font-weight:600}
+.item .acts{display:flex;gap:6px;flex:none}
+.ext-form{margin-top:14px}
+footer{text-align:center;font-size:13px;color:var(--sub);padding:8px}
+@media (max-width:480px){header h1{font-size:20px}.tiles{grid-template-columns:repeat(2,1fr)}.seg button{font-size:13px}}
 </style>
 </head>
 <body>
 <main>
 <header>
-<h1>⚡ SmartThings PC Control <small>{{.Version}}</small></h1>
-<div class="actions"><button class="btn small" id="btnTheme" onclick="toggleTheme()">🌙</button><button class="btn small" id="btnLang" onclick="toggleLang()">EN</button></div>
+<h1>SmartThings PC Control<small>{{.Version}}</small></h1>
+<div class="tools"><button class="btn icon" id="btnTheme" onclick="toggleTheme()" aria-label="Theme">🌗</button><button class="btn small raised" id="btnLang" onclick="toggleLang()">EN</button></div>
 </header>
-<div id="toast"></div>
+<nav><div class="seg" role="tablist">
+<button role="tab" data-tab="control" data-i18n="tabControl">Control</button>
+<button role="tab" data-tab="hub" data-i18n="tabHub">Hub</button>
+<button role="tab" data-tab="telegram" data-i18n="tabTelegram">Telegram</button>
+<button role="tab" data-tab="settings" data-i18n="tabSettings">Settings</button>
+<button role="tab" data-tab="logs" data-i18n="tabLogs">Logs</button>
+</div></nav>
 
-<section class="card" data-section="status">
-<h2 data-i18n="status">Status</h2>
-<div class="row"><span data-i18n="pc">PC</span><span id="stPC">…</span></div>
-<div class="row" id="rowSession" hidden><span data-i18n="session">Session</span><span id="stSession"></span></div>
-<div class="row"><span data-i18n="service">Service</span><span id="stService">…</span></div>
-<div class="row"><span>SmartThings</span><span id="stHub">…</span></div>
-<div class="row"><span data-i18n="grace">Grace</span><span id="stGrace">…</span></div>
+<!-- ── Control ── -->
+<section class="card" data-tab-panel="control" data-section="status">
+<div class="hero"><div class="ic" aria-hidden="true">💻</div><div><div class="name" id="stHost">…</div><div class="sub" id="stPC"></div></div></div>
+<div class="row" id="rowSession" hidden><span class="k" data-i18n="session">Session</span><span class="v" id="stSession"></span></div>
+<div class="row"><span class="k">SmartThings</span><span class="v" id="stHub">…</span></div>
+<div class="row"><span class="k" data-i18n="grace">Grace period</span><span class="v" id="stGrace">…</span></div>
+<div class="row"><span class="k" data-i18n="service">Version</span><span class="v" id="stService">…</span></div>
 </section>
 
-<section class="card" data-section="power">
-<h2 data-i18n="power">Power</h2>
-<div class="btns">
-<button class="btn" onclick="runCmd('lock')" data-i18n="lock">🔒 Lock</button>
-<button class="btn" onclick="runCmd('turnscreenoff')" data-i18n="turnscreenoff">🖥️ Screen off</button>
-<button class="btn" onclick="runCmd('turnscreenon')" data-i18n="turnscreenon">💡 Screen on</button>
-<button class="btn" onclick="runCmd('suspend')" data-i18n="suspend">😴 Sleep</button>
-<button class="btn" onclick="runCmd('hibernate')" data-i18n="hibernate">💤 Hibernate</button>
-<button class="btn" onclick="runCmd('restart')" data-i18n="restart">🔁 Restart</button>
-<button class="btn danger" onclick="runCmd('shutdown')" data-i18n="shutdown">⏻ Shut down</button>
-<button class="btn danger" onclick="runCmd('forceshutdown')" data-i18n="forceshutdown">⚠️ Force shut down</button>
-</div>
-<div class="info" data-i18n="powerInfo">Buttons here run at once; the grace period applies to SmartThings commands.</div>
+<section class="card" data-tab-panel="control" data-section="usage" id="usageCard" hidden>
+<div class="card-title"><h2 data-i18n="usage">Usage</h2><span class="aside" data-i18n="usageWindow">last 15 min</span></div>
+<div class="charts" id="charts"></div>
+<div class="hint" id="usageEmpty" data-i18n="usageWaiting">Waiting for the first readings…</div>
 </section>
 
-<section class="card" data-section="schedule">
-<h2 data-i18n="scheduleTitle">Schedule</h2>
+<section class="card" data-tab-panel="control" data-section="power">
+<div class="card-title"><h2 data-i18n="power">Power</h2></div>
+<div class="tiles" id="powerTiles"></div>
+<div class="hint" data-i18n="powerInfo">Buttons here run at once; the grace period applies to SmartThings commands.</div>
+</section>
+
+<section class="card" data-tab-panel="control" data-section="schedule">
+<div class="card-title"><h2 data-i18n="scheduleTitle">Schedule</h2></div>
 <div id="schedActive" class="active" hidden><span id="schedText"></span><button class="btn small" onclick="cancelSchedule()" data-i18n="cancel">Cancel</button></div>
 <div id="schedForm" class="sched">
-<select id="schedCmd">
-<option value="shutdown" data-i18n="optShutdown">Shut down</option>
-<option value="restart" data-i18n="optRestart">Restart</option>
-<option value="suspend" data-i18n="optSuspend">Sleep</option>
-<option value="hibernate" data-i18n="optHibernate">Hibernate</option>
-<option value="forceshutdown" data-i18n="optForce">Force shut down</option>
-</select>
-<input type="number" id="schedMin" min="1" max="10080" value="30" style="width:80px"><span data-i18n="minLater">min later</span>
+<select id="schedCmd" aria-label="Command"></select>
+<span class="min"><input type="number" id="schedMin" min="1" max="10080" value="30" aria-label="Minutes"><span data-i18n="minLater">min later</span></span>
 <button class="btn primary" onclick="scheduleCmd()" data-i18n="scheduleBtn">Schedule</button>
 </div>
 </section>
+<div class="ext-slot" id="ext-control"></div>
 
-<section class="card" data-section="settings">
-<h2 data-i18n="settings">Settings</h2>
-<div class="field"><label for="port" data-i18n="port">Port</label><input type="number" id="port" min="1" max="65535" value="{{.Port}}" oninput="checkChanges()"><div class="info" data-i18n="portInfo">SmartThings port; this page is on port + 1. Applied after a service restart.</div></div>
-<div class="field"><label for="secret" data-i18n="secret">Secret</label><input type="password" id="secret" autocomplete="new-password" placeholder="{{if .SecretSet}}••••••••{{end}}" oninput="checkChanges()"><div class="info" data-i18n="secretInfo">Type a new secret to change it; leave empty to keep the current one.</div></div>
-<div class="field"><label class="check"><input type="checkbox" id="webuiRemote" {{if .WebUIRemote}}checked{{end}} onchange="checkChanges()"><span data-i18n="webuiRemote">Allow browser access (LAN)</span></label><div class="info" data-i18n="webuiRemoteInfo">Requires a secret. Applied after a service restart — turning it off closes this page.</div></div>
-<div class="field"><label class="check"><input type="checkbox" id="shutdownGrace" {{if .ShutdownGrace}}checked{{end}} onchange="checkChanges()"><span data-i18n="shutdownGrace">Grace period for remote power commands</span></label></div>
-<div class="field"><label for="graceSeconds" data-i18n="graceSeconds">Grace period (seconds, 5–3600)</label><input type="number" id="graceSeconds" min="5" max="3600" value="{{.GraceSeconds}}" oninput="checkChanges()"></div>
-<div class="actions"><button class="btn primary" id="btnSave" onclick="saveConfig()" disabled data-i18n="save">💾 Save</button><button class="btn" onclick="restartService()" data-i18n="restartService">🔄 Restart service</button></div>
+<!-- ── SmartThings ── -->
+<section class="card" data-tab-panel="hub" data-section="smartthings">
+<div class="card-title"><h2>SmartThings</h2><span class="badge" id="hubBadge">…</span></div>
+<div class="row"><span class="k" data-i18n="hubLast">Last contact</span><span class="v" id="hubLast">…</span></div>
+<div class="row"><span class="k" data-i18n="hubIP">Hub address</span><span class="v mono" id="hubIP">–</span></div>
+<div class="row"><span class="k" data-i18n="driverVer">Driver version</span><span class="v" id="hubDriver">–</span></div>
+<div class="row"><span class="k" data-i18n="machineId">Machine ID</span><span class="v"><span class="mono" id="hubMachine">–</span> <button class="btn small" id="btnMachine" onclick="toggleMachine()" data-i18n="show">Show</button></span></div>
+<div class="row"><span class="k" data-i18n="discovery">Discovery (SSDP)</span><span class="v" id="hubSSDP">–</span></div>
 </section>
 
+<section class="card" data-tab-panel="hub" data-section="wol">
+<div class="card-title"><h2 data-i18n="wolTitle">Wake-on-LAN</h2><span class="badge" id="wolBadge">…</span></div>
+<div class="hint" style="margin:0 0 4px" data-i18n="wolInfo">The adapter SmartThings sends the wake packet to.</div>
+<div id="wolList"></div>
+</section>
+
+<!-- ── Telegram ── -->
+<section class="card" data-tab-panel="telegram" data-section="telegram">
+<div class="card-title"><h2 data-i18n="tgTitle">Telegram</h2><span class="badge" id="tgBot">…</span></div>
+<label class="row"><span class="main"><span class="title" data-i18n="tgEnabled">Send notifications</span><br><span class="sub" data-i18n="tgEnabledSub">Events from this PC go to the chat below.</span></span><input type="checkbox" class="switch" id="tgEnabled" onchange="tgDirty()"></label>
+<div class="field"><label for="tgToken" data-i18n="tgToken">Bot token</label>
+<div class="inline"><input type="password" id="tgToken" autocomplete="off" oninput="tgDirty()"><button class="btn small" id="btnTgClear" onclick="tgClearToken()" data-i18n="tgClear">Remove</button></div>
+<div class="hint" data-i18n="tgTokenInfo">From @BotFather. Leave empty to keep the saved one.</div></div>
+<div class="field"><label for="tgChat">Chat ID</label>
+<div class="inline"><input type="text" id="tgChat" inputmode="numeric" autocomplete="off" oninput="tgDirty()"><button class="btn small accent" onclick="tgFindChats()" data-i18n="tgFind">Find</button></div>
+<div class="chats" id="tgChats" hidden></div></div>
+<div class="actions"><button class="btn" id="btnTgTest" onclick="tgTest()" data-i18n="tgTest">Send test</button></div>
+</section>
+
+<section class="card" data-tab-panel="telegram" data-section="tgcontrol">
+<div class="card-title"><h2 data-i18n="tgControlTitle">Control from Telegram</h2></div>
+<div class="notice warn" id="tgConflict" hidden data-i18n="tgConflict">Another PC takes commands with the same bot. Give each PC its own bot.</div>
+<label class="row"><span class="main"><span class="title" data-i18n="tgControl">Take commands</span><br><span class="sub" data-i18n="tgControlSub">/status, /menu, /shutdown and more from the allowed chats.</span></span><input type="checkbox" class="switch" id="tgControl" onchange="tgDirty()"></label>
+<div class="field"><label for="tgAllowed" data-i18n="tgAllowed">Allowed chat IDs (comma separated, empty: the chat above)</label><input type="text" id="tgAllowed" autocomplete="off" oninput="tgDirty()"></div>
+<div class="hint" id="tgPolling"></div>
+</section>
+
+<section class="card" data-tab-panel="telegram" data-section="tgkinds">
+<div class="card-title"><h2 data-i18n="tgKinds">Notifications to send</h2><span><button class="btn small" onclick="tgAllKinds(true)" data-i18n="allOn">All on</button> <button class="btn small" onclick="tgAllKinds(false)" data-i18n="allOff">All off</button></span></div>
+<div id="tgKinds"></div>
+</section>
+
+<section class="card" data-tab-panel="telegram" data-section="tgmore">
+<div class="card-title"><h2 data-i18n="tgMore">Quiet hours and wording</h2></div>
+<label class="row"><span class="title" data-i18n="quietOn">Quiet hours</span><input type="checkbox" class="switch" id="tgQuiet" onchange="tgDirty()"></label>
+<div class="inline" style="margin:6px 0 8px"><input type="time" id="tgQuietStart" onchange="tgDirty()" aria-label="Start"><span class="sub">–</span><input type="time" id="tgQuietEnd" onchange="tgDirty()" aria-label="End"></div>
+<label class="row"><span data-i18n="quietSec">Send security alerts anyway</span><input type="checkbox" class="switch" id="tgQuietSec" onchange="tgDirty()"></label>
+<label class="row"><span data-i18n="quietDigest">One summary when it ends</span><input type="checkbox" class="switch" id="tgQuietDigest" onchange="tgDirty()"></label>
+<div class="field"><label for="tgDetail" data-i18n="detail">Detail</label><select id="tgDetail" onchange="tgDirty()"><option value="simple" data-i18n="detailSimple">Short</option><option value="full" data-i18n="detailFull">Detailed</option></select></div>
+<div class="field"><label for="tgLang" data-i18n="msgLang">Message language</label><select id="tgLang" onchange="tgDirty()"><option value="ko">한국어</option><option value="en">English</option></select></div>
+<div class="field"><label for="tgPCName" data-i18n="pcName">PC name in messages (empty: host name)</label><input type="text" id="tgPCName" autocomplete="off" oninput="tgDirty()"></div>
+<div class="actions"><button class="btn primary" id="btnTgSave" onclick="tgSave()" disabled data-i18n="save">Save</button></div>
+</section>
+
+<!-- ── Settings ── -->
+<section class="card" data-tab-panel="settings" data-section="settings">
+<div class="card-title"><h2 data-i18n="settings">Settings</h2></div>
+<div class="field" style="margin-top:4px"><label for="port" data-i18n="port">Port</label><input type="number" id="port" min="1" max="65535" value="{{.Port}}" oninput="checkChanges()"><div class="hint" data-i18n="portInfo">SmartThings port; this page is on port + 1. Applied after a service restart.</div></div>
+<div class="field"><label for="secret" data-i18n="secret">Secret</label><input type="password" id="secret" autocomplete="new-password" placeholder="{{if .SecretSet}}••••••••{{end}}" oninput="checkChanges()"><div class="hint" data-i18n="secretInfo">Type a new secret to change it; leave empty to keep the current one.</div></div>
+<label class="row" style="margin-top:8px"><span class="main"><span class="title" data-i18n="webuiRemote">Allow browser access (LAN)</span><br><span class="sub" data-i18n="webuiRemoteInfo">Requires a secret. Applied after a service restart — turning it off closes this page.</span></span><input type="checkbox" class="switch" id="webuiRemote" {{if .WebUIRemote}}checked{{end}} onchange="checkChanges()"></label>
+<label class="row"><span class="main"><span class="title" data-i18n="shutdownGrace">Grace period for remote power commands</span></span><input type="checkbox" class="switch" id="shutdownGrace" {{if .ShutdownGrace}}checked{{end}} onchange="checkChanges()"></label>
+<div class="field"><label for="graceSeconds" data-i18n="graceSeconds">Grace period (seconds, 5–3600)</label><input type="number" id="graceSeconds" min="5" max="3600" value="{{.GraceSeconds}}" oninput="checkChanges()"></div>
+<div class="actions"><button class="btn primary" id="btnSave" onclick="saveConfig()" disabled data-i18n="save">Save</button><button class="btn" onclick="restartService()" data-i18n="restartService">Restart service</button></div>
+</section>
+<div class="ext-slot" id="ext-settings"></div>
+
+<section class="card" data-tab-panel="settings" data-section="update">
+<div class="card-title"><h2 data-i18n="updateTitle">Version</h2><span class="badge" id="updBadge">…</span></div>
+<div class="row"><span class="k" data-i18n="current">Installed</span><span class="v" id="updCurrent">{{.Version}}</span></div>
+<div class="row"><span class="k" data-i18n="latest">Latest</span><span class="v" id="updLatest">–</span></div>
+<div class="field"><label for="updChannel" data-i18n="updChannel">Update channel</label><select id="updChannel" data-saved="{{.UpdateChannel}}" onchange="saveChannel()"><option value="stable" data-i18n="chStable"{{if ne .UpdateChannel "pre"}} selected{{end}}>Releases only</option><option value="pre" data-i18n="chPre"{{if eq .UpdateChannel "pre"}} selected{{end}}>Include prereleases (rc)</option></select><div class="hint" data-i18n="updChannelInfo">Going back to releases only never downgrades: a prerelease stays until a release of the same or a higher version is out.</div></div>
+<div id="updLinux" hidden><div class="hint" data-i18n="updLinuxInfo">Update on the machine itself (as root):</div><div class="code"><code id="updCmd">sudo smartthings-pc-control update</code><button class="btn small" onclick="copyCmd()" data-i18n="copy">Copy</button></div></div>
+<div class="hint" id="updWindows" hidden data-i18n="updWindowsInfo">Update from the app on the PC.</div>
+</section>
 <footer data-i18n="otherSettings">Other settings are in the PC app.</footer>
+
+<!-- ── Logs ── -->
+<section class="card" data-tab-panel="logs" data-section="logs">
+<div class="card-title"><h2 data-i18n="logsTitle">Service log</h2><button class="btn small" onclick="loadLogs()" data-i18n="refresh">Refresh</button></div>
+<div class="hint" id="logSource" style="margin:0 0 8px"></div>
+<div class="notice warn" id="logError" hidden></div>
+<pre class="logs" id="logBox"></pre>
+</section>
 </main>
+<div id="toast" role="status"></div>
 <script>
 const headers = {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'};
 const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
-function getPreferredTheme() {
-    try { const s = localStorage.getItem('theme'); if (s) return s; } catch (e) {}
-    return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-function applyTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme);
-    $('btnTheme').textContent = theme === 'dark' ? '☀️' : '🌙';
+// ── theme: the system's unless the page was told otherwise ──
+const themes = ['auto', 'light', 'dark'], themeIcon = {auto: '🌗', light: '☀️', dark: '🌙'};
+function theme() { try { return localStorage.getItem('theme') || 'auto'; } catch (e) { return 'auto'; } }
+function applyTheme(th) {
+    if (th === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', th);
+    $('btnTheme').textContent = themeIcon[th];
 }
 function toggleTheme() {
-    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    try { localStorage.setItem('theme', next); } catch (e) {}
+    const next = themes[(themes.indexOf(theme()) + 1) % themes.length];
+    try { if (next === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', next); } catch (e) {}
     applyTheme(next);
+    drawCharts();
 }
-applyTheme(getPreferredTheme());
+applyTheme(theme());
 
 const i18n = {
     en: {
-        status: 'Status', pc: 'PC', session: 'Session', service: 'Service', grace: 'Grace period',
+        tabControl: 'Control', tabHub: 'Hub', tabTelegram: 'Telegram', tabSettings: 'Settings', tabLogs: 'Logs',
+        session: 'Session', service: 'Version', grace: 'Grace period',
         on: 'On', up: 'up', screenOff: 'screen off', locked: '🔒 Locked', unlocked: 'In use', noUser: 'No one signed in',
         updateAvail: 'update available', upToDate: 'up to date',
-        hubOk: '✅ Connected', hubStale: '⚠️ No recent contact', hubNever: 'Never contacted', ago: 'ago',
+        hubOk: 'Connected', hubStale: 'No recent contact', hubNever: 'Never contacted', ago: 'ago',
         graceOn: 'On · {s}s', graceOff: 'Off',
-        power: 'Power', lock: '🔒 Lock', turnscreenoff: '🖥️ Screen off', turnscreenon: '💡 Screen on',
-        suspend: '😴 Sleep', hibernate: '💤 Hibernate', restart: '🔁 Restart', shutdown: '⏻ Shut down', forceshutdown: '⚠️ Force shut down',
+        usage: 'Usage', usageWindow: 'last 15 min', usageWaiting: 'Waiting for the first readings…',
+        cpu: 'CPU', gpu: 'GPU', powerW: 'Power', cpuW: 'CPU', gpuW: 'GPU',
+        power: 'Power', lock: 'Lock', turnscreenoff: 'Screen off', turnscreenon: 'Screen on',
+        suspend: 'Sleep', hibernate: 'Hibernate', restart: 'Restart', shutdown: 'Shut down', forceshutdown: 'Force shut down',
         powerInfo: 'Buttons here run at once; the grace period applies to SmartThings commands.',
-        scheduleTitle: 'Schedule', optShutdown: 'Shut down', optRestart: 'Restart', optSuspend: 'Sleep',
-        optHibernate: 'Hibernate', optForce: 'Force shut down', minLater: 'min later', scheduleBtn: 'Schedule',
+        scheduleTitle: 'Schedule', minLater: 'min later', scheduleBtn: 'Schedule',
         cancel: 'Cancel', schedIn: '{cmd} in {t}', originRemote: 'grace', originTelegram: 'Telegram', originSmartthings: 'SmartThings', originUi: 'app/WebUI',
+        hubLast: 'Last contact', hubIP: 'Hub address', driverVer: 'Driver version', machineId: 'Machine ID', show: 'Show', hide: 'Hide',
+        discovery: 'Discovery (SSDP)', ssdpOn: 'Answering', ssdpOff: 'Stopped', lastSearch: 'last search {ip}, {t} ago',
+        wolTitle: 'Wake-on-LAN', wolInfo: 'The adapter SmartThings sends the wake packet to.',
+        wolReady: 'Ready', wolNotReady: 'Not ready', wolUnknownBadge: 'Unknown', wolOn: 'WoL on', wolOff: 'WoL off', wolUnknown: 'WoL unknown', wolNoCap: 'no WoL',
+        wolAuto: 'Automatic', wolAutoSub: 'Now: {name}', wolNone: 'No adapter with a MAC address.', wolUnknownInfo: 'The service could not read the setting; check it with ethtool on the machine.',
+        wolSaved: 'Wake-on-LAN adapter saved',
+        tgTitle: 'Telegram', tgEnabled: 'Send notifications', tgEnabledSub: 'Events from this PC go to the chat below.',
+        tgToken: 'Bot token', tgTokenInfo: 'From @BotFather. Leave empty to keep the saved one.', tgClear: 'Remove', tgCleared: 'The token is removed when you save.',
+        tgFind: 'Find', tgTest: 'Send test', tgTestSent: 'Test message sent', tgNoChats: 'The bot has no messages. Send it any message in Telegram, then try again.',
+        tgBotNone: 'No bot', tgBotErr: 'Bot check failed',
+        tgControlTitle: 'Control from Telegram', tgControl: 'Take commands', tgControlSub: '/status, /menu, /shutdown and more from the allowed chats.',
+        tgAllowed: 'Allowed chat IDs (comma separated, empty: the chat above)', tgConflict: 'Another PC takes commands with the same bot. Give each PC its own bot.',
+        tgPolling: 'Listening for commands now.', tgNotPolling: 'Not listening for commands.',
+        tgKinds: 'Notifications to send', allOn: 'All on', allOff: 'All off', tgMore: 'Quiet hours and wording',
+        quietOn: 'Quiet hours', quietSec: 'Send security alerts anyway', quietDigest: 'One summary when it ends',
+        detail: 'Detail', detailSimple: 'Short', detailFull: 'Detailed', msgLang: 'Message language', pcName: 'PC name in messages (empty: host name)',
+        'cat.remote': 'SmartThings remote commands', 'cat.schedule': 'Schedules', 'cat.power': 'Power & service', 'cat.security': 'Security', 'cat.system': 'System',
+        'kind.remote.received': 'Command run immediately', 'kind.remote.grace_scheduled': 'Grace period started', 'kind.remote.grace_cancelled': 'Grace cancelled',
+        'kind.remote.executed': 'Run after grace', 'kind.remote.force': 'Force shutdown received',
+        'kind.schedule.created': 'Schedule created', 'kind.schedule.cancelled': 'Schedule cancelled', 'kind.schedule.executed': 'Schedule run', 'kind.schedule.replaced': 'Schedule replaced',
+        'kind.power.started': 'Service started (boot)', 'kind.power.resumed': 'Resumed from sleep', 'kind.power.stopping': 'Service stopping',
+        'kind.security.unauthorized': 'Bad secret request', 'kind.security.login_limited': 'Login rate-limited', 'kind.security.unknown_command': 'Unknown command',
+        'kind.security.config_changed': 'Settings changed', 'kind.security.unknown_chat': 'Command from unknown chat',
+        'kind.system.update_available': 'Update available', 'kind.system.updated': 'Updated', 'kind.system.exec_failed': 'Command failed', 'kind.system.tray_wake_failed': 'Tray wake failed',
         settings: 'Settings', port: 'Port', portInfo: 'SmartThings port; this page is on port + 1. Applied after a service restart.',
         secret: 'Secret', secretInfo: 'Type a new secret to change it; leave empty to keep the current one.',
         webuiRemote: 'Allow browser access (LAN)', webuiRemoteInfo: 'Requires a secret. Applied after a service restart — turning it off closes this page.',
         shutdownGrace: 'Grace period for remote power commands', graceSeconds: 'Grace period (seconds, 5–3600)',
-        save: '💾 Save', restartService: '🔄 Restart service', otherSettings: 'Other settings are in the PC app.',
+        save: 'Save', restartService: 'Restart service', otherSettings: 'Other settings are in the PC app.',
+        updateTitle: 'Version', current: 'Installed', latest: 'Latest', updLinuxInfo: 'Update on the machine itself (as root):', updWindowsInfo: 'Update from the app on the PC.',
+        copy: 'Copy', copied: 'Copied', newer: 'Update available', unknownLatest: 'Not checked yet',
+        updChannel: 'Update channel', chStable: 'Releases only', chPre: 'Include prereleases (rc)', updChannelInfo: 'Going back to releases only never downgrades: a prerelease stays until a release of the same or a higher version is out.',
+        logsTitle: 'Service log', refresh: 'Refresh', logJournal: 'From the systemd journal (newest 100 lines)', logFile: 'From the log file (newest 100 lines)', logEmpty: 'No lines.',
         confirmExec: 'Run {cmd} now? It affects the PC immediately.', confirmSchedule: 'Schedule {cmd} in {min} minutes?',
         confirmCancel: 'Cancel the scheduled task?', confirmRestart: 'Restart the service? This page disconnects briefly.',
         sent: '{cmd} sent', failed: 'Request failed', badMinutes: 'Minutes must be between 1 and 10080',
         badGrace: 'Grace period must be between 5 and 3600 seconds', badPort: 'Port must be between 1 and 65535',
-        restarting: 'Service restarting…', d: 'd', h: 'h', m: 'm', s: 's',
+        restarting: 'Service restarting…', saved: 'Saved', d: 'd', h: 'h', m: 'm', s: 's',
     },
     ko: {
-        status: '상태', pc: 'PC', session: '세션', service: '서비스', grace: '유예',
+        tabControl: '제어', tabHub: '허브', tabTelegram: '텔레그램', tabSettings: '설정', tabLogs: '로그',
+        session: '세션', service: '버전', grace: '유예',
         on: '켜짐', up: '가동', screenOff: '화면 꺼짐', locked: '🔒 잠김', unlocked: '사용 중', noUser: '로그인한 사용자 없음',
         updateAvail: '업데이트 있음', upToDate: '최신',
-        hubOk: '✅ 연결됨', hubStale: '⚠️ 최근 연락 없음', hubNever: '연락한 적 없음', ago: '전',
+        hubOk: '연결됨', hubStale: '최근 연락 없음', hubNever: '연락한 적 없음', ago: '전',
         graceOn: '켜짐 · {s}초', graceOff: '꺼짐',
-        power: '전원', lock: '🔒 잠금', turnscreenoff: '🖥️ 화면 끄기', turnscreenon: '💡 화면 켜기',
-        suspend: '😴 절전', hibernate: '💤 최대 절전', restart: '🔁 재시작', shutdown: '⏻ 종료', forceshutdown: '⚠️ 강제 종료',
+        usage: '사용률', usageWindow: '최근 15분', usageWaiting: '첫 측정을 기다리는 중…',
+        cpu: 'CPU', gpu: 'GPU', powerW: '전력', cpuW: 'CPU', gpuW: 'GPU',
+        power: '전원', lock: '잠금', turnscreenoff: '화면 끄기', turnscreenon: '화면 켜기',
+        suspend: '절전', hibernate: '최대 절전', restart: '재시작', shutdown: '종료', forceshutdown: '강제 종료',
         powerInfo: '여기 버튼은 바로 실행됩니다. 유예는 SmartThings 명령에 적용됩니다.',
-        scheduleTitle: '예약', optShutdown: '종료', optRestart: '재시작', optSuspend: '절전',
-        optHibernate: '최대 절전', optForce: '강제 종료', minLater: '분 후', scheduleBtn: '예약',
+        scheduleTitle: '예약', minLater: '분 후', scheduleBtn: '예약',
         cancel: '취소', schedIn: '{t} 후 {cmd}', originRemote: '유예', originTelegram: '텔레그램', originSmartthings: 'SmartThings', originUi: '앱/WebUI',
+        hubLast: '마지막 연락', hubIP: '허브 주소', driverVer: '드라이버 버전', machineId: 'Machine ID', show: '보기', hide: '가리기',
+        discovery: '검색 응답(SSDP)', ssdpOn: '응답 중', ssdpOff: '멈춤', lastSearch: '마지막 검색 {ip}, {t} 전',
+        wolTitle: 'Wake-on-LAN', wolInfo: 'SmartThings가 깨우기 패킷을 보낼 어댑터예요.',
+        wolReady: '준비됨', wolNotReady: '준비 안 됨', wolUnknownBadge: '모름', wolOn: 'WoL 켜짐', wolOff: 'WoL 꺼짐', wolUnknown: 'WoL 모름', wolNoCap: 'WoL 없음',
+        wolAuto: '자동', wolAutoSub: '지금: {name}', wolNone: 'MAC 주소가 있는 어댑터가 없어요.', wolUnknownInfo: '서비스가 설정을 읽지 못했어요. 그 컴퓨터에서 ethtool로 확인하세요.',
+        wolSaved: 'WoL 어댑터를 저장했어요',
+        tgTitle: '텔레그램', tgEnabled: '알림 보내기', tgEnabledSub: '이 PC의 일을 아래 채팅으로 보내요.',
+        tgToken: '봇 토큰', tgTokenInfo: 'BotFather에서 받은 토큰. 비워 두면 저장된 토큰을 그대로 써요.', tgClear: '지우기', tgCleared: '저장하면 토큰을 지워요.',
+        tgFind: '찾기', tgTest: '테스트 발송', tgTestSent: '테스트 메시지를 보냈어요', tgNoChats: '봇이 받은 메시지가 없어요. 텔레그램에서 봇에게 아무 메시지나 보낸 뒤 다시 시도하세요.',
+        tgBotNone: '봇 없음', tgBotErr: '봇 확인 실패',
+        tgControlTitle: '텔레그램으로 제어', tgControl: '명령 받기', tgControlSub: '허용한 채팅에서 /status, /menu, /shutdown 등을 받아요.',
+        tgAllowed: '허용 Chat ID (쉼표로 구분, 비우면 위의 채팅만)', tgConflict: '다른 PC가 같은 봇으로 명령을 받고 있어요. PC마다 봇을 따로 두세요.',
+        tgPolling: '지금 명령을 받고 있어요.', tgNotPolling: '명령을 받고 있지 않아요.',
+        tgKinds: '받을 알림', allOn: '모두 켬', allOff: '모두 끔', tgMore: '조용한 시간대와 문구',
+        quietOn: '조용한 시간대', quietSec: '보안 알림은 예외', quietDigest: '끝날 때 요약 1통',
+        detail: '상세 수준', detailSimple: '간단', detailFull: '자세히', msgLang: '메시지 언어', pcName: '메시지의 PC 이름 (비우면 호스트 이름)',
+        'cat.remote': 'SmartThings 원격 명령', 'cat.schedule': '예약', 'cat.power': '전원·서비스', 'cat.security': '보안', 'cat.system': '시스템',
+        'kind.remote.received': '명령 즉시 실행', 'kind.remote.grace_scheduled': '유예 시작', 'kind.remote.grace_cancelled': '유예 취소',
+        'kind.remote.executed': '유예 후 실행', 'kind.remote.force': '강제 종료 수신',
+        'kind.schedule.created': '예약 생성', 'kind.schedule.cancelled': '예약 취소', 'kind.schedule.executed': '예약 실행', 'kind.schedule.replaced': '예약 대체',
+        'kind.power.started': '서비스 시작 (부팅)', 'kind.power.resumed': '절전 해제', 'kind.power.stopping': '서비스 중지',
+        'kind.security.unauthorized': '잘못된 시크릿 요청', 'kind.security.login_limited': '로그인 실패 제한', 'kind.security.unknown_command': '알 수 없는 명령',
+        'kind.security.config_changed': '설정 변경', 'kind.security.unknown_chat': '미허용 채팅의 명령',
+        'kind.system.update_available': '새 버전 있음', 'kind.system.updated': '업데이트 완료', 'kind.system.exec_failed': '명령 실행 실패', 'kind.system.tray_wake_failed': '트레이 앱 깨우기 실패',
         settings: '설정', port: '포트', portInfo: 'SmartThings 포트이며 이 페이지는 포트 + 1입니다. 서비스를 재시작하면 적용됩니다.',
         secret: '시크릿', secretInfo: '바꿀 때만 새 시크릿을 입력하세요. 비워 두면 그대로 둡니다.',
         webuiRemote: '브라우저 접속 허용 (LAN)', webuiRemoteInfo: '시크릿이 있어야 합니다. 서비스를 재시작하면 적용되며, 끄면 이 페이지가 닫힙니다.',
         shutdownGrace: '원격 전원 명령 유예', graceSeconds: '유예 시간 (초, 5–3600)',
-        save: '💾 저장', restartService: '🔄 서비스 재시작', otherSettings: '나머지 설정은 PC의 앱에서',
+        save: '저장', restartService: '서비스 재시작', otherSettings: '나머지 설정은 PC의 앱에서',
+        updateTitle: '버전', current: '설치됨', latest: '최신', updLinuxInfo: '그 컴퓨터에서 root로 업데이트하세요:', updWindowsInfo: 'PC의 앱에서 업데이트하세요.',
+        copy: '복사', copied: '복사했어요', newer: '업데이트 있음', unknownLatest: '아직 확인 전',
+        updChannel: '업데이트 채널', chStable: '정식만', chPre: '시험판(rc) 포함', updChannelInfo: '정식만으로 바꿔도 버전을 내리지 않아요. 같거나 높은 정식이 나오면 그때 넘어가요.',
+        logsTitle: '서비스 로그', refresh: '새로고침', logJournal: 'systemd 저널에서 (최근 100줄)', logFile: '로그 파일에서 (최근 100줄)', logEmpty: '줄이 없어요.',
         confirmExec: '{cmd}을(를) 지금 실행할까요? PC에 바로 적용됩니다.', confirmSchedule: '{min}분 후 {cmd}을(를) 예약할까요?',
         confirmCancel: '예약된 작업을 취소할까요?', confirmRestart: '서비스를 재시작할까요? 잠시 연결이 끊깁니다.',
         sent: '{cmd} 보냄', failed: '요청 실패', badMinutes: '분은 1~10080 사이여야 합니다',
         badGrace: '유예 시간은 5~3600초 사이여야 합니다', badPort: '포트는 1~65535 사이여야 합니다',
-        restarting: '서비스를 재시작합니다…', d: '일 ', h: '시간 ', m: '분 ', s: '초',
+        restarting: '서비스를 재시작합니다…', saved: '저장했어요', d: '일 ', h: '시간 ', m: '분 ', s: '초',
     }
 };
-let lang = 'en';
+let lang = '';
 try { lang = localStorage.getItem('lang') || ''; } catch (e) {}
 if (!i18n[lang]) lang = navigator.language.startsWith('ko') ? 'ko' : 'en';
 function t(key) { return i18n[lang][key] || i18n.en[key] || key; }
+function fill(s, o) { return s.replace(/\{(\w+)\}/g, (_, k) => o[k] !== undefined ? o[k] : ''); }
 function applyLang() {
     document.documentElement.lang = lang;
     document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
     $('btnLang').textContent = lang === 'ko' ? 'EN' : '한국어';
-    render();
+    render(); renderHub(); renderTelegram(); drawCharts();
+    extKey = ''; loadExt();
 }
 function toggleLang() {
     lang = lang === 'ko' ? 'en' : 'ko';
     try { localStorage.setItem('lang', lang); } catch (e) {}
     applyLang();
 }
-// cmdName is the plain label of a command (no emoji) for messages.
-function cmdName(cmd) { return t(cmd).replace(/^\S+\s/, ''); }
 function fmtDur(sec) {
     sec = Math.max(0, Math.floor(sec));
     const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
     const out = d ? [d + t('d'), h + t('h')] : h ? [h + t('h'), m + t('m')] : m ? [m + t('m'), s + t('s')] : [s + t('s')];
     return out.join(lang === 'ko' ? '' : ' ').trim();
 }
+function ago(iso) { return fmtDur((Date.now() - Date.parse(iso)) / 1000) + (lang === 'ko' ? ' ' : ' ') + t('ago'); }
 
 let toastTimer = null;
 function toast(msg, type) {
     const el = $('toast');
     el.textContent = msg;
-    el.className = type;
+    el.className = 'show' + (type === 'error' ? ' error' : '');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.className = ''; }, 5000);
+    toastTimer = setTimeout(() => { el.className = ''; }, 4000);
 }
 // api does one request; it sends the CSRF header always and goes to the
 // login page when the session is gone.
@@ -205,66 +366,332 @@ async function api(method, path, body) {
     if (res.status === 401) { location.href = '/login'; throw new Error('unauthorized'); }
     let data = {};
     try { data = await res.json(); } catch (e) {}
-    if (!res.ok || data.status === 'error') throw new Error(data.message || ('HTTP ' + res.status));
+    if (!res.ok || data.status === 'error') throw new Error(data.message || data.error || ('HTTP ' + res.status));
     return data;
 }
 
-// Status card: /api/status every 5 seconds, the countdown ticks locally.
-let status = null, fetchedAt = 0;
+// ── tabs (kept in the address's #) ──
+const tabs = ['control', 'hub', 'telegram', 'settings', 'logs'];
+let tab = tabs.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'control';
+function showTab(name) {
+    if (name !== tab) window.scrollTo(0, 0);
+    tab = name;
+    document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
+    document.querySelectorAll('[data-tab-panel]').forEach(p => { p.hidden = p.dataset.tabPanel !== name || (p.id === 'usageCard' && !usageOn()); });
+    // There is no PC app to point to on Linux.
+    document.querySelector('footer').hidden = name !== 'settings' || !status || status.platform === 'linux';
+    history.replaceState(null, '', '#' + name);
+    if (name === 'hub') loadHub();
+    if (name === 'telegram') loadTelegram();
+    if (name === 'logs') loadLogs();
+    if (name === 'control') loadTelemetry();
+    if (name === 'control' || name === 'settings') loadExt();
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (tabs.includes(h) && h !== tab) showTab(h); });
+
+// ── what this PC offers (#193): the Edge driver's commands.offered rule.
+// Always everything on Windows; on Linux the lock, screen and sleep
+// commands only when the status features list them.
+const SERVER_HIDDEN = {lock: 1, turnscreenoff: 1, turnscreenon: 1, suspend: 1, hibernate: 1};
+function offered(cmd) {
+    if (!status) return false;
+    if (status.platform !== 'linux' || !SERVER_HIDDEN[cmd]) return true;
+    return (status.features || []).includes(cmd);
+}
+const POWER = [['lock', '🔒'], ['turnscreenoff', '🖥️'], ['turnscreenon', '💡'], ['suspend', '😴'], ['hibernate', '💤'], ['restart', '🔁'], ['shutdown', '🔌', 'danger'], ['forceshutdown', '⚠️', 'danger']];
+const PLAN = ['shutdown', 'restart', 'suspend', 'hibernate', 'forceshutdown'];
+let offeredKey = '';
+function renderOffered() {
+    const list = POWER.filter(p => offered(p[0]));
+    const key = lang + list.map(p => p[0]).join();
+    if (key === offeredKey) return;
+    offeredKey = key;
+    $('powerTiles').innerHTML = list.map(([c, em, cls]) =>
+        `<button class="tile ${cls || ''}" onclick="runCmd('${c}')"><span class="em">${em}</span>${esc(t(c))}</button>`).join('');
+    const sel = $('schedCmd'), keep = sel.value;
+    sel.innerHTML = PLAN.filter(offered).map(c => `<option value="${c}">${esc(t(c))}</option>`).join('');
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+}
+
+// ── status: /api/status every 5 seconds, the countdowns tick locally ──
+let status = null, fetchedAt = 0, seen = false;
 async function loadStatus() {
-    try { status = await api('GET', '/api/status'); fetchedAt = Date.now(); render(); } catch (e) {}
+    try {
+        const wasOn = usageOn();
+        status = await api('GET', '/api/status'); fetchedAt = Date.now();
+        render();
+        if (wasOn !== usageOn() || !seen) { seen = true; showTab(tab); }
+    } catch (e) {}
 }
 function render() {
     if (!status) return;
     const st = status, el = (Date.now() - fetchedAt) / 1000;
-    let pc = (st.hostname ? st.hostname + ' · ' : '') + t('on') + ' · ' + t('up') + ' ' + fmtDur(st.uptime_seconds + el);
+    $('stHost').textContent = st.hostname || 'PC';
+    let pc = t('on') + ' · ' + t('up') + ' ' + fmtDur(st.uptime_seconds + el);
     if (st.display === 'off') pc += ' · ' + t('screenOff');
     $('stPC').textContent = pc;
     const ses = st.session || {};
     $('rowSession').hidden = !ses.exposed;
-    if (ses.exposed) {
-        $('stSession').textContent = ses.locked === undefined ? t('noUser') : (ses.locked ? t('locked') : t('unlocked')) + (ses.user ? ' · ' + ses.user : '');
-    }
-    const svc = $('stService');
-    svc.textContent = st.version + ' · ' + (st.update.available ? t('updateAvail') + ' ' + st.update.latest : t('upToDate'));
-    svc.className = st.update.available ? 'warn' : '';
-    const hub = st.smartthings, hubEl = $('stHub');
-    if (!hub.last_seen) { hubEl.textContent = t('hubNever'); hubEl.className = 'warn'; }
-    else {
-        const ago = fmtDur((Date.now() - Date.parse(hub.last_seen)) / 1000);
-        hubEl.textContent = (hub.connected ? t('hubOk') : t('hubStale')) + ' · ' + ago + ' ' + t('ago');
-        hubEl.className = hub.connected ? 'ok' : 'warn';
-    }
-    $('stGrace').textContent = st.grace.enabled ? t('graceOn').replace('{s}', st.grace.seconds) : t('graceOff');
+    if (ses.exposed) $('stSession').textContent = ses.locked === undefined ? t('noUser') : (ses.locked ? t('locked') : t('unlocked')) + (ses.user ? ' · ' + ses.user : '');
+    const upd = st.update || {};
+    $('stService').innerHTML = esc(st.version) + ' ' + (upd.available ? `<span class="badge warn">${esc(t('updateAvail'))} ${esc(upd.latest)}</span>` : `<span class="badge">${esc(t('upToDate'))}</span>`);
+    const hub = st.smartthings || {};
+    $('stHub').innerHTML = !hub.last_seen ? `<span class="badge warn">${esc(t('hubNever'))}</span>`
+        : `<span class="badge ${hub.connected ? 'ok' : 'warn'}">${esc(hub.connected ? t('hubOk') : t('hubStale'))}</span> <span class="sub">${esc(ago(hub.last_seen))}</span>`;
+    $('stGrace').textContent = st.grace.enabled ? fill(t('graceOn'), {s: st.grace.seconds}) : t('graceOff');
     const sc = st.schedule || {};
     $('schedActive').hidden = !sc.active;
     $('schedForm').hidden = !!sc.active;
     if (sc.active) {
         const o = 'origin' + (sc.origin || 'ui').replace(/^./, c => c.toUpperCase());
-        $('schedText').textContent = '⏱️ ' + t('schedIn').replace('{cmd}', cmdName(sc.command)).replace('{t}', fmtDur(sc.remainingSec - el)) + ' (' + t(o) + ')';
+        $('schedText').textContent = '⏱️ ' + fill(t('schedIn'), {cmd: t(sc.command), t: fmtDur(sc.remainingSec - el)}) + ' (' + t(o) + ')';
     }
+    renderOffered();
+    // the version card
+    $('updCurrent').textContent = st.version;
+    $('updLatest').textContent = upd.latest || t('unknownLatest');
+    $('updBadge').className = 'badge ' + (upd.available ? 'warn' : 'ok');
+    $('updBadge').textContent = upd.available ? t('newer') : t('upToDate');
+    $('updLinux').hidden = st.platform !== 'linux';
+    $('updWindows').hidden = st.platform === 'linux';
 }
 
 async function runCmd(cmd) {
-    if (!['lock', 'turnscreenoff', 'turnscreenon'].includes(cmd) && !confirm(t('confirmExec').replace('{cmd}', cmdName(cmd)))) return;
-    try { await api('POST', '/api/command', {command: cmd, by: 'webui'}); toast(t('sent').replace('{cmd}', cmdName(cmd)), 'success'); }
+    if (!['lock', 'turnscreenoff', 'turnscreenon'].includes(cmd) && !confirm(fill(t('confirmExec'), {cmd: t(cmd)}))) return;
+    try { await api('POST', '/api/command', {command: cmd, by: 'webui'}); toast(fill(t('sent'), {cmd: t(cmd)})); }
     catch (e) { toast(t('failed') + ': ' + e.message, 'error'); }
 }
 async function scheduleCmd() {
     const command = $('schedCmd').value, minutes = parseInt($('schedMin').value, 10);
+    if (!command) return;
     if (!(minutes >= 1 && minutes <= 10080)) { toast(t('badMinutes'), 'error'); return; }
-    if (!confirm(t('confirmSchedule').replace('{cmd}', cmdName(command)).replace('{min}', minutes))) return;
-    try { const d = await api('POST', '/api/schedule', {command, minutes}); toast(d.message, 'success'); }
+    if (!confirm(fill(t('confirmSchedule'), {cmd: t(command), min: minutes}))) return;
+    try { const d = await api('POST', '/api/schedule', {command, minutes}); toast(d.message); }
     catch (e) { toast(t('failed') + ': ' + e.message, 'error'); }
     loadStatus();
 }
 async function cancelSchedule() {
     if (!confirm(t('confirmCancel'))) return;
-    try { const d = await api('DELETE', '/api/schedule?by=webui'); toast(d.message, 'success'); }
+    try { const d = await api('DELETE', '/api/schedule?by=webui'); toast(d.message); }
     catch (e) { toast(t('failed') + ': ' + e.message, 'error'); }
     loadStatus();
 }
 
+// ── usage graphs (#193): only while telemetry is on; /api/telemetry
+// every 5 s, only the readings newer than the last one ──
+const WINDOW_MS = 15 * 60 * 1000;
+let samples = [], lastAt = 0;
+function usageOn() { return !!(status && status.telemetry); }
+async function loadTelemetry() {
+    if (!usageOn() || tab !== 'control' || document.hidden) return;
+    try {
+        const d = await api('GET', '/api/telemetry' + (lastAt ? '?since=' + lastAt : ''));
+        if (!d.enabled) { samples = []; lastAt = 0; }
+        for (const s of d.samples) { if (s.at > lastAt) { samples.push(s); lastAt = s.at; } }
+        const cut = Date.now() - WINDOW_MS;
+        while (samples.length && samples[0].at < cut) samples.shift();
+        drawCharts();
+    } catch (e) {}
+}
+const has = k => samples.some(s => s[k] !== null && s[k] !== undefined);
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+// path is an SVG line (and its filled area) over the last 15 minutes.
+function path(key, max, w, h) {
+    const now = samples.length ? samples[samples.length - 1].at : Date.now(), from = now - WINDOW_MS;
+    let line = '', first = null, last = null, gap = true;
+    for (const s of samples) {
+        const v = s[key];
+        if (v === null || v === undefined) { gap = true; continue; }
+        const x = ((s.at - from) / WINDOW_MS * w).toFixed(1), y = (h - Math.min(v, max) / max * h).toFixed(1);
+        line += (gap ? 'M' : 'L') + x + ' ' + y;
+        if (first === null) first = x;
+        last = x; gap = false;
+    }
+    return {line, area: line && first !== null ? line + `L${last} ${h}L${first} ${h}Z` : ''};
+}
+function chart(label, unit, series, max) {
+    const w = 300, h = 64;
+    const grid = [0.5].map(f => `<line x1="0" x2="${w}" y1="${h * f}" y2="${h * f}" stroke="var(--sep)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>`).join('');
+    const body = series.map(([key, color], i) => {
+        const p = path(key, max, w, h);
+        return (i === 0 && series.length === 1 ? `<path d="${p.area}" fill="${color}" fill-opacity=".14"/>` : '') +
+            `<path d="${p.line}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+    }).join('');
+    const latest = key => { for (let i = samples.length - 1; i >= 0; i--) if (samples[i][key] != null) return samples[i][key]; return null; };
+    let now = series.reduce((a, [k]) => { const v = latest(k); return v === null ? a : (a || 0) + v; }, null);
+    const legend = series.length > 1 ? `<div class="legend">${series.map(([k, c, n]) => `<span><i style="background:${c}"></i>${esc(n)} ${latest(k) == null ? '–' : latest(k).toFixed(1) + unit}</span>`).join('')}</div>` : '';
+    return `<div class="chart"><div class="head"><span class="label">${esc(label)}</span><span class="now">${now === null ? '–' : (unit === '%' ? Math.round(now) : now.toFixed(1))}<small>${unit}</small></span></div>
+<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${esc(label)}">${grid}${body}</svg>${legend}</div>`;
+}
+function drawCharts() {
+    const card = $('usageCard');
+    if (!usageOn()) { samples = []; lastAt = 0; return; }
+    const accent = css('--accent'), orange = css('--series2'), out = [];
+    if (has('cpu_percent')) out.push(chart(t('cpu'), '%', [['cpu_percent', accent]], 100));
+    if (has('gpu_percent')) out.push(chart(t('gpu'), '%', [['gpu_percent', orange]], 100));
+    const watts = [['cpu_watts', accent, t('cpuW')], ['gpu_watts', orange, t('gpuW')]].filter(([k]) => has(k));
+    if (watts.length) {
+        let top = 0;
+        for (const s of samples) for (const [k] of watts) if (s[k] > top) top = s[k];
+        out.push(chart(t('powerW'), 'W', watts, Math.max(10, Math.ceil(top * 1.2 / 10) * 10)));
+    }
+    $('charts').innerHTML = out.join('');
+    $('usageEmpty').hidden = out.length > 0;
+    card.dataset.drawn = '1';
+}
+
+// ── SmartThings and Wake-on-LAN (/api/st/hub) ──
+let hub = null, showMachine = false;
+async function loadHub() { try { hub = await api('GET', '/api/st/hub'); renderHub(); } catch (e) {} }
+function maskId(id) { return !id ? '–' : (showMachine || id.length <= 10) ? id : id.slice(0, 4) + '…' + id.slice(-4); }
+function toggleMachine() { showMachine = !showMachine; renderHub(); }
+function wolState(a) {
+    if (a.wol_unknown) return `<span class="badge">${esc(t('wolUnknown'))}</span>`;
+    if (!a.wol_capable) return `<span class="badge">${esc(t('wolNoCap'))}</span>`;
+    return a.wol_enabled ? `<span class="badge ok">${esc(t('wolOn'))}</span>` : `<span class="badge bad">${esc(t('wolOff'))}</span>`;
+}
+function renderHub() {
+    if (!hub) return;
+    const b = $('hubBadge');
+    b.className = 'badge ' + (!hub.last_seen ? 'warn' : hub.connected ? 'ok' : 'warn');
+    b.textContent = !hub.last_seen ? t('hubNever') : hub.connected ? t('hubOk') : t('hubStale');
+    $('hubLast').textContent = hub.last_seen ? ago(hub.last_seen) : '–';
+    $('hubIP').textContent = hub.ip || '–';
+    $('hubDriver').textContent = hub.driver_version || '–';
+    $('hubMachine').textContent = maskId(hub.machine_id);
+    $('btnMachine').textContent = showMachine ? t('hide') : t('show');
+    $('btnMachine').hidden = !hub.machine_id || hub.machine_id.length <= 10;
+    const ssdp = hub.ssdp || {};
+    $('hubSSDP').innerHTML = `<span class="badge ${ssdp.running ? 'ok' : 'warn'}">${esc(ssdp.running ? t('ssdpOn') : t('ssdpOff'))}</span>` +
+        (ssdp.last_search ? `<br><span class="sub">${esc(fill(t('lastSearch'), {ip: ssdp.last_search.ip, t: fmtDur((Date.now() - Date.parse(ssdp.last_search.at)) / 1000)}))}</span>` : '');
+    const wol = hub.wol || {}, ads = wol.adapters || [], sel = wol.selected;
+    const wb = $('wolBadge');
+    if (!sel) { wb.className = 'badge warn'; wb.textContent = t('wolNotReady'); }
+    else if (sel.wol_unknown) { wb.className = 'badge'; wb.textContent = t('wolUnknownBadge'); }
+    else { const ok = sel.wol_enabled && sel.wol_capable; wb.className = 'badge ' + (ok ? 'ok' : 'warn'); wb.textContent = ok ? t('wolReady') : t('wolNotReady'); }
+    if (!ads.length) { $('wolList').innerHTML = `<div class="hint">${esc(t('wolNone'))}</div>`; return; }
+    const manual = sel && sel.source === 'manual';
+    let html = `<label class="adapter"><input type="radio" name="wol" value="" ${manual ? '' : 'checked'} onchange="chooseWoL('')"><span class="main"><span class="title">${esc(t('wolAuto'))}</span><br><span class="sub">${esc(fill(t('wolAutoSub'), {name: wol.auto ? wol.auto.name : '–'}))}</span></span></label>`;
+    html += ads.map(a => `<label class="adapter"><input type="radio" name="wol" value="${esc(a.mac)}" ${manual && a.selected ? 'checked' : ''} onchange="chooseWoL(this.value)">
+<span class="main"><span class="title">${esc(a.name)}</span><br><span class="sub mono">${esc(a.mac)}${a.ip ? ' · ' + esc(a.ip) : ''}</span></span>${wolState(a)}</label>`).join('');
+    if (ads.some(a => a.wol_unknown)) html += `<div class="hint">${esc(t('wolUnknownInfo'))}</div>`;
+    $('wolList').innerHTML = html;
+}
+async function chooseWoL(mac) {
+    try { await api('POST', '/api/config', {smartthings: {wol_mac: mac}}); toast(t('wolSaved')); }
+    catch (e) { toast(t('failed') + ': ' + e.message, 'error'); }
+    loadHub();
+}
+
+// ── Telegram (GET/POST /api/config, /api/telegram/*) ──
+// The form is filled once per visit to the tab, then left to the user
+// until they save; the bot and polling state refresh with it.
+let tgCfg = null, tgNotify = null, tgLoaded = false, tgClearing = false;
+// The notify catalogue's order (service/notify/config.go); a kind the
+// page does not know yet comes after these.
+const KIND_ORDER = {
+    remote: ['received', 'grace_scheduled', 'grace_cancelled', 'executed', 'force'],
+    schedule: ['created', 'cancelled', 'executed', 'replaced'],
+    power: ['started', 'resumed', 'stopping'],
+    security: ['unauthorized', 'login_limited', 'unknown_command', 'config_changed', 'unknown_chat'],
+    system: ['update_available', 'updated', 'exec_failed', 'tray_wake_failed'],
+};
+const ordered = (known, keys) => known.filter(k => keys.includes(k)).concat(keys.filter(k => !known.includes(k)));
+// Kinds this client never sends: Linux has no tray app to wake.
+const hiddenKind = (cat, k) => status && status.platform === 'linux' && cat === 'system' && k === 'tray_wake_failed';
+async function loadTelegram() {
+    if ($('btnTgSave').disabled || !tgLoaded) {
+        try {
+            const c = await api('GET', '/api/config');
+            tgCfg = c.telegram || {}; tgNotify = c.notify || {}; tgLoaded = true; tgClearing = false;
+            fillTelegram();
+        } catch (e) { return; }
+    }
+    api('GET', '/api/telegram/state').then(s => {
+        $('tgConflict').hidden = !s.conflict;
+        $('tgPolling').textContent = s.polling ? t('tgPolling') : t('tgNotPolling');
+    }).catch(() => {});
+    const bot = $('tgBot');
+    if (!tgCfg.bot_token_set) { bot.className = 'badge'; bot.textContent = t('tgBotNone'); return; }
+    api('GET', '/api/telegram/me').then(m => { bot.className = 'badge ok'; bot.textContent = '@' + m.username; })
+        .catch(e => { bot.className = 'badge bad'; bot.textContent = t('tgBotErr'); bot.title = e.message; });
+}
+function fillTelegram() {
+    const c = tgCfg, q = c.quiet_hours || {};
+    $('tgEnabled').checked = !!c.enabled;
+    $('tgToken').value = '';
+    $('tgToken').placeholder = c.bot_token_set ? c.bot_token : '';
+    $('btnTgClear').hidden = !c.bot_token_set;
+    $('tgChat').value = c.chat_id || '';
+    $('tgControl').checked = !!c.control_enabled;
+    $('tgAllowed').value = (c.allowed_chat_ids || []).join(', ');
+    $('tgQuiet').checked = !!q.enabled;
+    $('tgQuietStart').value = q.start || '22:00';
+    $('tgQuietEnd').value = q.end || '07:00';
+    $('tgQuietSec').checked = q.security_bypass !== false;
+    $('tgQuietDigest').checked = q.digest !== false;
+    $('tgDetail').value = c.detail || 'simple';
+    $('tgLang').value = c.lang || 'ko';
+    $('tgPCName').value = c.pc_name || '';
+    $('btnTgSave').disabled = true;
+    renderTelegram();
+}
+function renderTelegram() {
+    if (!tgNotify) return;
+    const cats = ordered(Object.keys(KIND_ORDER), Object.keys(tgNotify));
+    $('tgKinds').innerHTML = cats.map(cat => {
+        const kinds = ordered(KIND_ORDER[cat] || [], Object.keys(tgNotify[cat])).filter(k => !hiddenKind(cat, k));
+        const on = kinds.filter(k => tgNotify[cat][k]).length;
+        return `<div class="cat"><div class="cat-head"><span class="title">${esc(t('cat.' + cat))}</span><span class="sub">${on}/${kinds.length}</span></div>
+<div class="kinds">${kinds.map(k => `<button class="chip" aria-pressed="${!!tgNotify[cat][k]}" onclick="tgKind('${esc(cat)}','${esc(k)}')">${esc(t('kind.' + cat + '.' + k))}</button>`).join('')}</div></div>`;
+    }).join('');
+}
+function tgKind(cat, k) { tgNotify[cat][k] = !tgNotify[cat][k]; renderTelegram(); tgDirty(); }
+function tgAllKinds(on) { for (const c in tgNotify) for (const k in tgNotify[c]) tgNotify[c][k] = on; renderTelegram(); tgDirty(); }
+function tgDirty() { if (tgLoaded) $('btnTgSave').disabled = false; }
+function tgClearToken() { tgClearing = true; $('tgToken').value = ''; $('tgToken').placeholder = ''; toast(t('tgCleared')); tgDirty(); }
+function tgTypedToken() { return $('tgToken').value.trim(); }
+async function tgFindChats() {
+    const box = $('tgChats');
+    try {
+        const d = await api('POST', '/api/telegram/chats', {bot_token: tgTypedToken()});
+        box.hidden = false;
+        if (!d.chats.length) { box.innerHTML = `<div class="hint">${esc(t('tgNoChats'))}</div>`; return; }
+        box.innerHTML = d.chats.map(c => `<button data-id="${esc(c.chat_id)}"><span>${esc(c.title || c.username || c.chat_id)}${c.username ? ' <span class="sub">@' + esc(c.username) + '</span>' : ''}</span><span class="sub mono">${esc(c.chat_id)}</span></button>`).join('');
+        box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { $('tgChat').value = b.dataset.id; box.hidden = true; tgDirty(); }));
+    } catch (e) { toast(t('failed') + ': ' + e.message, 'error'); }
+}
+async function tgTest() {
+    const btn = $('btnTgTest');
+    btn.disabled = true;
+    try { await api('POST', '/api/telegram/test', {bot_token: tgTypedToken(), chat_id: $('tgChat').value.trim()}); toast(t('tgTestSent')); }
+    catch (e) { toast(t('failed') + ': ' + e.message, 'error'); }
+    btn.disabled = false;
+}
+async function tgSave() {
+    const allowed = $('tgAllowed').value.split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
+    const telegram = {
+        enabled: $('tgEnabled').checked,
+        // "" keeps the stored token, "-" removes it (config.Normalize)
+        bot_token: tgClearing ? '-' : tgTypedToken(),
+        chat_id: $('tgChat').value.trim(),
+        control_enabled: $('tgControl').checked,
+        allowed_chat_ids: allowed,
+        detail: $('tgDetail').value, lang: $('tgLang').value, pc_name: $('tgPCName').value.trim(),
+        quiet_hours: {enabled: $('tgQuiet').checked, start: $('tgQuietStart').value, end: $('tgQuietEnd').value,
+            security_bypass: $('tgQuietSec').checked, digest: $('tgQuietDigest').checked},
+    };
+    try {
+        await api('POST', '/api/config', {telegram, notify: tgNotify});
+        toast(t('saved'));
+        $('btnTgSave').disabled = true;
+        tgLoaded = false;
+        loadTelegram();
+    } catch (e) { toast(t('failed') + ': ' + e.message, 'error'); }
+}
+
+// ── core settings ──
 const fields = ['port', 'secret', 'webuiRemote', 'shutdownGrace', 'graceSeconds'];
 const val = id => $(id).type === 'checkbox' ? $(id).checked : $(id).value;
 let original = {};
@@ -284,22 +711,189 @@ async function saveConfig() {
         $('secret').placeholder = '••••••••';
         snapshot();
         checkChanges();
-        toast(d.message, 'success');
+        toast(d.message);
         loadStatus();
     } catch (e) { toast(t('failed') + ': ' + e.message, 'error'); }
 }
 async function restartService() {
     if (!confirm(t('confirmRestart'))) return;
     try { await api('POST', '/api/restart-service'); } catch (e) {}
-    toast(t('restarting'), 'success');
+    toast(t('restarting'));
     setTimeout(() => location.reload(), 3000);
+}
+// The update channel (#198) saves on its own: the service checks again
+// right away, so the version card catches up a moment later.
+async function saveChannel() {
+    const sel = $('updChannel');
+    try {
+        await api('POST', '/api/config', {update_channel: sel.value});
+        sel.dataset.saved = sel.value;
+        toast(t('saved'));
+        setTimeout(loadStatus, 3000);
+    } catch (e) { sel.value = sel.dataset.saved; toast(t('failed') + ': ' + e.message, 'error'); }
+}
+function copyCmd() { copyText($('updCmd')); }
+function copyText(el) {
+    const text = el.textContent;
+    const done = () => toast(t('copied'));
+    // navigator.clipboard needs a secure context, which http on the LAN is not.
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, () => {}); return; }
+    const r = document.createRange(); r.selectNodeContents(el);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    try { if (document.execCommand('copy')) done(); } catch (e) {}
+}
+
+// ── add-ons (/api/ext, #186): cards an add-on describes (the Linux
+// client's Proxmox guests and settings). Drawn with textContent only; a
+// redraw keeps what was typed into their forms. ──
+let extViews = [], extKey = '';
+async function loadExt() {
+    try {
+        const d = await api('GET', '/api/ext?lang=' + lang);
+        extViews = d.extensions || [];
+        renderExt();
+    } catch (e) {}
+}
+function mk(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = text;
+    return e;
+}
+function extButton(id, b, item) {
+    const btn = mk('button', 'btn small' + (b.tone === 'danger' ? ' danger' : b.tone === 'primary' ? ' primary' : ''), b.label);
+    btn.addEventListener('click', () => extAction(id, {item: item || '', action: b.id}, b.confirm));
+    return btn;
+}
+function extCard(id, c) {
+    const sec = mk('section', 'card');
+    sec.dataset.tabPanel = c.tab;
+    sec.hidden = c.tab !== tab;
+    const head = mk('div', 'card-title');
+    head.append(mk('h2', '', c.title));
+    if (c.badge) head.append(mk('span', 'badge' + (c.badge.tone ? ' ' + c.badge.tone : ''), c.badge.text));
+    sec.append(head);
+    if (c.notice) sec.append(mk('div', 'notice' + (c.notice.tone ? ' ' + c.notice.tone : ''), c.notice.text));
+    for (const l of c.lines || []) {
+        const row = mk('div', 'row');
+        row.append(mk('span', 'k', l.label), mk('span', 'v', l.value));
+        sec.append(row);
+    }
+    for (const it of c.items || []) {
+        const row = mk('div', 'item'), main = mk('span', 'main');
+        main.append(mk('span', 'title', it.name));
+        if (it.kind) { main.append(mk('br')); main.append(mk('span', 'sub', it.kind)); }
+        row.append(main);
+        if (it.status) row.append(mk('span', 'badge' + (it.tone ? ' ' + it.tone : ''), it.status));
+        if ((it.actions || []).length) {
+            const acts = mk('span', 'acts');
+            for (const b of it.actions) acts.append(extButton(id, b, it.id));
+            row.append(acts);
+        }
+        sec.append(row);
+    }
+    for (const tg of c.toggles || []) {
+        const row = mk('label', 'row'), main = mk('span', 'main');
+        main.append(mk('span', 'title', tg.label));
+        if (tg.sub) { main.append(mk('br')); main.append(mk('span', 'sub', tg.sub)); }
+        const sw = mk('input', 'switch');
+        sw.type = 'checkbox'; sw.checked = !!tg.on; sw.disabled = !!tg.disabled;
+        sw.addEventListener('change', () => extAction(id, {action: tg.id, value: sw.checked}));
+        row.append(main, sw);
+        sec.append(row);
+    }
+    for (const cmd of c.commands || []) {
+        if (cmd.label) sec.append(mk('div', 'hint', cmd.label));
+        const box = mk('div', 'code'), code = mk('code', '', cmd.text), btn = mk('button', 'btn small', t('copy'));
+        btn.addEventListener('click', () => copyText(code));
+        box.append(code, btn);
+        sec.append(box);
+    }
+    if (c.form) {
+        const form = mk('form', 'ext-form');
+        form.dataset.ext = id + '/' + c.form.id;
+        if (c.form.title) form.append(mk('div', 'title', c.form.title));
+        for (const f of c.form.fields) {
+            const fld = mk('div', 'field'), lab = mk('label', '', f.label), inp = mk('input');
+            inp.type = f.type === 'password' ? 'password' : 'text';
+            inp.name = f.name; inp.autocomplete = 'off'; inp.id = 'ext-' + id + '-' + c.form.id + '-' + f.name;
+            if (f.placeholder) inp.placeholder = f.placeholder;
+            lab.htmlFor = inp.id;
+            fld.append(lab, inp);
+            form.append(fld);
+        }
+        const acts = mk('div', 'actions'), sub = mk('button', 'btn primary', c.form.submit);
+        sub.type = 'submit';
+        acts.append(sub);
+        form.append(acts);
+        form.addEventListener('submit', ev => { ev.preventDefault(); extSetup(id, c.form.id, form); });
+        sec.append(form);
+    }
+    if ((c.buttons || []).length) {
+        const acts = mk('div', 'actions');
+        for (const b of c.buttons) acts.append(extButton(id, b));
+        sec.append(acts);
+    }
+    if (c.hint) sec.append(mk('div', 'hint', c.hint));
+    return sec;
+}
+function renderExt() {
+    const key = JSON.stringify(extViews);
+    if (key === extKey) return;
+    extKey = key;
+    // What was typed into a form survives the redraw.
+    const typed = {};
+    document.querySelectorAll('.ext-form input').forEach(i => { if (i.value) typed[i.id] = i.value; });
+    document.querySelectorAll('.ext-slot').forEach(s => s.replaceChildren());
+    for (const v of extViews) for (const c of v.cards || []) {
+        const slot = $('ext-' + c.tab);
+        if (slot) slot.append(extCard(v.id, c));
+    }
+    for (const id in typed) { const i = $(id); if (i) i.value = typed[id]; }
+}
+async function extAction(id, body, confirmText) {
+    if (confirmText && !confirm(confirmText)) { extKey = ''; renderExt(); return; }
+    try { const d = await api('POST', '/api/ext/' + encodeURIComponent(id) + '/action?lang=' + lang, body); toast(d.message || t('saved')); }
+    catch (e) { toast(t('failed') + ': ' + e.message, 'error'); }
+    extKey = '';
+    loadExt();
+}
+async function extSetup(id, form, el) {
+    const values = {};
+    el.querySelectorAll('input').forEach(i => { values[i.name] = i.value; });
+    try {
+        const d = await api('POST', '/api/ext/' + encodeURIComponent(id) + '/setup?lang=' + lang, {form, values});
+        el.querySelectorAll('input').forEach(i => { i.value = ''; });
+        toast(d.message || t('saved'));
+    } catch (e) { toast(t('failed') + ': ' + e.message, 'error'); }
+    extKey = '';
+    loadExt();
+}
+
+// ── logs (/api/logs: the file on Windows, the journal on Linux) ──
+async function loadLogs() {
+    try {
+        const d = await api('GET', '/api/logs');
+        $('logSource').textContent = d.source === 'journal' ? t('logJournal') : t('logFile');
+        $('logError').hidden = !d.error;
+        $('logError').textContent = d.error || '';
+        const box = $('logBox');
+        box.textContent = d.lines.length ? d.lines.join('\n') : (d.error ? '' : t('logEmpty'));
+        box.hidden = !d.lines.length && !!d.error;
+        box.scrollTop = box.scrollHeight;
+    } catch (e) { toast(t('failed') + ': ' + e.message, 'error'); }
 }
 
 snapshot();
 applyLang();
+showTab(tab);
 loadStatus();
-setInterval(loadStatus, 5000);
-setInterval(render, 1000);
+setInterval(() => { if (!document.hidden) loadStatus(); }, 5000);
+setInterval(() => { if (!document.hidden) render(); }, 1000);
+setInterval(loadTelemetry, 5000);
+setInterval(() => { if (!document.hidden && tab === 'hub') loadHub(); }, 10000);
+setInterval(() => { if (!document.hidden && (tab === 'control' || tab === 'settings')) loadExt(); }, 10000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadStatus(); loadTelemetry(); } });
 </script>
 </body>
 </html>

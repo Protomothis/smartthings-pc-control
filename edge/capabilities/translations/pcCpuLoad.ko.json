@@ -1,0 +1,10 @@
+{
+  "tag": "ko",
+  "label": "CPU 사용률",
+  "attributes": {
+    "usage": {
+      "label": "CPU"
+    }
+  },
+  "commands": {}
+}

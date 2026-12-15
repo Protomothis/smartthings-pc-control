@@ -28,8 +28,14 @@ var update = flag.Bool("update", false, "rewrite testdata/config.default.json")
 //	go test ./internal/config -run TestDefaultConfigGolden -update
 func TestDefaultConfigGolden(t *testing.T) {
 	golden := filepath.Join("testdata", "config.default.json")
+	// The golden is the Windows default; the Linux client differs only in
+	// telemetry.enabled (off, #188), checked here and then evened out.
 	encode := func(c Config) string {
 		t.Helper()
+		if c.Telemetry.Enabled != DefaultTelemetry() {
+			t.Errorf("telemetry.enabled = %v, want the platform default %v", c.Telemetry.Enabled, DefaultTelemetry())
+		}
+		c.Telemetry.Enabled = true
 		raw, err := json.MarshalIndent(c, "", "  ")
 		if err != nil {
 			t.Fatal(err)
@@ -65,7 +71,7 @@ func TestDefaultConfigGolden(t *testing.T) {
 		`{"port": 0}`,
 		// Every block a release added, absent or empty in an older file.
 		`{"port": 5001, "secret": ""}`,
-		`{"telegram": {}, "notify": {}, "smartthings": {}, "awake": {}, "activity": {}, "media": {}, "notify_pc": {}}`,
+		`{"telegram": {}, "notify": {}, "smartthings": {}, "awake": {}, "activity": {}, "media": {}, "notify_pc": {}, "telemetry": {}}`,
 	} {
 		dir := t.TempDir()
 		writeConfig(t, dir, body)
@@ -84,6 +90,8 @@ func TestLoadKeepsExplicitValues(t *testing.T) {
 		`{"shutdown_grace": false, "grace_seconds": 30}`:                  func(c Config) bool { return !c.ShutdownGrace && c.GraceSeconds == 30 },
 		`{"media": {"enabled": false}}`:                                   func(c Config) bool { return !c.Media.Enabled },
 		`{"notify_pc": {"enabled": false}}`:                               func(c Config) bool { return !c.NotifyPC.Enabled },
+		`{"telemetry": {"enabled": false}}`:                               func(c Config) bool { return !c.Telemetry.Enabled },
+		`{"telemetry": {"enabled": true}}`:                                func(c Config) bool { return c.Telemetry.Enabled },
 		`{"awake": {"default_minutes": 0, "keep_display": true}}`:         func(c Config) bool { return c.Awake.DefaultMinutes == 0 && c.Awake.KeepDisplay },
 		`{"smartthings": {"allowed_hubs": ["192.168.1.20"]}}`:             func(c Config) bool { return slices.Equal(c.SmartThings.AllowedHubs, []string{"192.168.1.20"}) },
 		`{"smartthings": {"expose_session": true}, "webui_remote": true}`: func(c Config) bool { return c.SmartThings.ExposeSession && c.WebUIRemote },

@@ -2,6 +2,20 @@
 
 Windows 서비스·트레이 앱의 변경 이력입니다. SmartThings Edge 드라이버는 버전이 따로 돌므로 [edge/CHANGELOG.md](edge/CHANGELOG.md)에 기록합니다.
 
+## [v1.3.0] - 2026-12-15
+
+### 추가
+
+- Linux 서버용 클라이언트(베타), `update`로 업데이트 (#185)
+- SmartThings 사용률 카드: CPU · GPU · 소비전력 (#188, #194)
+- WebUI 새 디자인 (#193)
+- Linux Proxmox VE 확장(선택) (#186)
+- 업데이트 채널: 정식만 / 시험판 포함 (#198)
+
+### 보안
+
+- WebUI가 PC 시크릿을 평문으로 받던 문제 (#196)
+
 ## [v1.2.8] - 2026-12-09
 
 ### 수정

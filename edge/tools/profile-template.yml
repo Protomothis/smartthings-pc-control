@@ -1,9 +1,13 @@
 # The ONE hand-written device profile (design doc §6.6, media-notify.md §14).
 #
-# tools/gen-profiles.js turns this file into the two current profiles in
-# profiles/: without and with the battery component (#116), both in the
-# Switch category (#136 - the user picks the icon in the app; the `iconStyle`
-# preference of #100 and its variants are gone). Edit this file, run
+# tools/gen-profiles.js turns this file into the fifteen current profiles
+# in profiles/: without and with the battery component (#116), and the
+# headless Linux server's (#185), each without and with the load card (#188) -
+# and that card in four shapes, with or without its GPU row (#194, -nogpu)
+# and its power row (-nowatt), all in
+# the Switch category (#136 - the user picks
+# the icon in the app; the `iconStyle` preference of #100 and its variants
+# are gone). Edit this file, run
 #
 #   bun tools/gen-profiles.js          (or: node tools/gen-profiles.js)
 #
@@ -11,10 +15,24 @@
 # while a file in profiles/ differs from what this template makes. The
 # placeholders are filled per profile:
 #
-#   __NAME__       the profile name - pc.v13, pc-battery.v13
+#   __NAME__       the profile name - pc.v20, pc-battery.v20, pc-server.v20,
+#                  and pc[-battery|-server]-load[-nogpu][-nowatt].v20
 #   __CATEGORY__   the main component's category (profiles.CATEGORY)
 #   @battery-begin … @battery-end
 #                  kept only in the -battery profiles; the marker lines go
+#   @desktop-begin … @desktop-end
+#                  #185: left out of the server profile - what a headless
+#                  Linux server cannot do (session, media, presets, message,
+#                  watch list, keep-awake, lock and screen). The main
+#                  capabilities left must match profiles.SERVER_MAIN.
+#   @load-begin … @load-end
+#                  #188: kept only in the -load profiles - the load card a
+#                  PC with telemetry off must not carry (profiles.apply_load).
+#   @gpu-begin … @gpu-end, @power-begin … @power-end
+#                  #194: the load card's optional rows, left out of the
+#                  -nogpu and the -nowatt profiles - the GPU row of a PC
+#                  that reads no GPU, the power row of one that reads no
+#                  watts (profiles.CARD_ROWS, profiles.apply_rows).
 #   @media-begin … @media-end, @media-component
 #                  #118: the media group. By default it stays where it is, in
 #                  main, and the three marker lines go. With
@@ -65,12 +83,15 @@ components:
         version: 1
       - id: numbersystem53811.pcdefer
         version: 1
+# @desktop-begin
       - id: numbersystem53811.pcuser
         version: 1
+# @desktop-end
       - id: numbersystem53811.pcinfo
         version: 1
       - id: numbersystem53811.pcversion
         version: 1
+# @desktop-begin
       # #107/#118: the media group - what is playing, play/pause, previous/
       # next, the volume slider and the mute toggle. Standard capabilities,
       # drawn by the app itself. `--media-component` moves these lines into
@@ -98,9 +119,33 @@ components:
       # never gets the event the app waits for and ends in "네트워크 오류".
       - id: numbersystem53811.pctoast
         version: 1
+# @desktop-end
     categories:
       - name: __CATEGORY__
 # @media-component
+# @load-begin
+  # #188: the load card - CPU · GPU · 전력, one row per capability, so the
+  # main screen's preview of the card (its first three state rows side by
+  # side, platform notes "화면 배치") shows all of them. Outside @desktop: a
+  # server wants it most. #194 (v20): the power row is the standard power
+  # meter alone - it carries the app's history chart and routine conditions;
+  # v17-v19's text row pcPowerDraw beside it said the same twice. The GPU and
+  # the power row go on a PC that cannot read them (-nogpu, -nowatt).
+  - id: load
+    label: 사용률
+    capabilities:
+      - id: numbersystem53811.pccpuload
+        version: 1
+# @gpu-begin
+      - id: numbersystem53811.pcgpuload
+        version: 1
+# @gpu-end
+# @power-begin
+      - id: powerMeter
+        version: 1
+# @power-end
+# @load-end
+# @desktop-begin
   # #123: the watch card - what runs on the PC (the opt-in watch list): a
   # summary row ("Steam 실행 중 · 외 1개"), the names row ("1 Steam · 3 OBS")
   # and one state per slot, which a routine reads as "감시 1".."감시 5". A
@@ -119,6 +164,7 @@ components:
     capabilities:
       - id: switch
         version: 1
+# @desktop-end
 # @battery-begin
   - id: battery
     label: 배터리
@@ -193,10 +239,11 @@ preferences:
     definition:
       options:
         "10": 10초마다 (10 s)
+        "15": 15초마다 (15 s)
         "30": 30초마다 (30 s)
         "60": 1분마다 (1 min)
         "300": 5분마다 (5 min)
-      default: "30"
+      default: "15"
   - name: offAction
     title: 스위치 끄기 동작 (Off action)
     description: "스위치를 끌 때 보낼 명령. 강제 종료 외에는 PC의 유예를 따릅니다. / Command for switch off."
@@ -207,8 +254,10 @@ preferences:
         shutdown: 종료 (Shut down)
         suspend: 절전 (Sleep)
         hibernate: 최대 절전 (Hibernate)
+# @desktop-begin
         lock: 잠금 (Lock)
         turnscreenoff: 화면 끄기 (Screen off)
+# @desktop-end
         restart: 재시작 (Restart)
         forceshutdown: 강제 종료 (Force shutdown)
       default: shutdown
@@ -233,6 +282,7 @@ preferences:
         ko: 한국어 (Korean)
         en: English
       default: auto
+# @desktop-begin
   - name: awakeMinutes
     title: 잠들지 않기 시간 (Keep-awake min)
     description: "잠들지 않기를 켰을 때 유휴 절전을 막는 시간(분, 최대 1440). 0이면 끌 때까지. / Keep-awake minutes; 0 = until off."
@@ -242,3 +292,4 @@ preferences:
       minimum: 0
       maximum: 1440
       default: 60
+# @desktop-end

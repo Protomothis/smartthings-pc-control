@@ -53,7 +53,16 @@ func TestWatchLogsBaselineAndOver(t *testing.T) {
 		watch(stop, Limits{Goroutines: 1, Threads: 1 << 20, Handles: 1 << 20}, logf, 5*time.Millisecond, time.Hour)
 		close(done)
 	}()
-	time.Sleep(60 * time.Millisecond)
+	// Wait for the first "over" line instead of a fixed sleep: on a busy
+	// machine the first Read (CPU meter, handle count) can outlast it.
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		mu.Lock()
+		n := len(lines)
+		mu.Unlock()
+		if n >= 2 {
+			break
+		}
+	}
 	close(stop)
 	<-done
 	mu.Lock()

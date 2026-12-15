@@ -29,6 +29,22 @@ const (
 	ManifestSigName = "update.json.sig"
 )
 
+// The Linux client's signed manifest (#185, docs/design/linux-agent.md
+// §6.3): the same format and key as update.json, but a file of its own.
+// Linux files never go into update.json, where AssetFor would hand the
+// Windows updater a Linux build of the same arch. Every asset in it has a
+// Kind, which update.json assets never have.
+const (
+	LinuxManifestName    = "update-linux.json"
+	LinuxManifestSigName = "update-linux.json.sig"
+)
+
+// ManifestAsset.Kind values of the Linux manifest.
+const (
+	KindDeb   = "deb"    // smartthings-pc-control_<ver>_<arch>.deb
+	KindTarGz = "tar.gz" // smartthings-pc-control_<ver>_linux_<arch>.tar.gz
+)
+
 // PublicKeyBase64 is the production verification key (standard base64 of
 // the 32-byte ed25519 public key). Rotating the key means embedding the new
 // public key here and shipping a release; older apps then refuse
@@ -95,6 +111,9 @@ type ManifestAsset struct {
 	// Arch is "amd64"/"arm64" (runtime.GOARCH); empty matches any arch.
 	Arch string `json:"arch,omitempty"`
 	Size int64  `json:"size"`
+	// Kind is the package format in the Linux manifest (KindDeb,
+	// KindTarGz); always empty, and so absent, in update.json.
+	Kind string `json:"kind,omitempty"`
 }
 
 // EncodeManifest renders m as the canonical bytes that get signed and
@@ -182,21 +201,34 @@ func FetchManifest(ctx context.Context, client *http.Client, rel *Info) (*Manife
 }
 
 func fetchManifest(ctx context.Context, client *http.Client, rel *Info, pub ed25519.PublicKey) (*Manifest, error) {
+	return FetchSignedManifest(ctx, client, rel, ManifestName, ManifestSigName, pub)
+}
+
+// FetchLinuxManifest is FetchManifest for update-linux.json and its .sig
+// (#185), verified with the same embedded PublicKey.
+func FetchLinuxManifest(ctx context.Context, client *http.Client, rel *Info) (*Manifest, error) {
+	return FetchSignedManifest(ctx, client, rel, LinuxManifestName, LinuxManifestSigName, PublicKey)
+}
+
+// FetchSignedManifest downloads the release assets name and sigName,
+// verifies them with pub and checks that the manifest is for rel.TagName,
+// with the same errors as FetchManifest.
+func FetchSignedManifest(ctx context.Context, client *http.Client, rel *Info, name, sigName string, pub ed25519.PublicKey) (*Manifest, error) {
 	if rel == nil {
 		return nil, ErrNoManifest
 	}
-	manURL := AssetURL(rel, ManifestName)
-	sigURL := AssetURL(rel, ManifestSigName)
+	manURL := AssetURL(rel, name)
+	sigURL := AssetURL(rel, sigName)
 	if manURL == "" || sigURL == "" {
 		return nil, ErrNoManifest
 	}
 	data, err := download(ctx, client, manURL, maxManifestSize)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", ManifestName, err)
+		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	sig, err := download(ctx, client, sigURL, maxSigSize)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", ManifestSigName, err)
+		return nil, fmt.Errorf("%s: %w", sigName, err)
 	}
 	m, err := VerifyManifest(data, sig, pub)
 	if err != nil {
@@ -260,6 +292,32 @@ func (m *Manifest) AssetFor(arch string) (*ManifestAsset, bool) {
 	var wild *ManifestAsset
 	for i := range m.Assets {
 		a := &m.Assets[i]
+		switch {
+		case strings.EqualFold(a.Arch, arch):
+			return a, true
+		case a.Arch == "" && wild == nil:
+			wild = a
+		}
+	}
+	if wild != nil {
+		return wild, true
+	}
+	return nil, false
+}
+
+// AssetForKind picks the Linux manifest asset built for arch (an empty
+// Arch matches any) in package format kind (KindDeb, KindTarGz). Assets
+// without a Kind never match, so an update.json yields nothing here.
+func (m *Manifest) AssetForKind(arch, kind string) (*ManifestAsset, bool) {
+	if m == nil || kind == "" {
+		return nil, false
+	}
+	var wild *ManifestAsset
+	for i := range m.Assets {
+		a := &m.Assets[i]
+		if !strings.EqualFold(a.Kind, kind) {
+			continue
+		}
 		switch {
 		case strings.EqualFold(a.Arch, arch):
 			return a, true

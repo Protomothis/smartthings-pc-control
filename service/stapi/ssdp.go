@@ -23,6 +23,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,8 +34,6 @@ import (
 	"github.com/Protomothis/smartthings-pc-control/internal/logx"
 	"github.com/Protomothis/smartthings-pc-control/internal/ratelimit"
 	"github.com/Protomothis/smartthings-pc-control/service/status"
-
-	"golang.org/x/sys/windows"
 )
 
 const (
@@ -181,8 +180,7 @@ var (
 
 func ssdpOS() string {
 	ssdpOSOnce.Do(func() {
-		v := windows.RtlGetVersion()
-		ssdpOSName = fmt.Sprintf("Windows/%d.%d.%d", v.MajorVersion, v.MinorVersion, v.BuildNumber)
+		ssdpOSName = osVersion()
 	})
 	return ssdpOSName
 }
@@ -486,6 +484,7 @@ type description struct {
 	MachineID      string `json:"machine_id"`
 	Hostname       string `json:"hostname"`
 	ServiceVersion string `json:"service_version"`
+	Platform       string `json:"platform"` // runtime.GOOS (#185)
 	Port           int    `json:"port"`
 	SecretSet      bool   `json:"secret_set"`
 }
@@ -511,6 +510,7 @@ func (s *Server) handleDescription(w http.ResponseWriter, r *http.Request) {
 		MachineID:      s.d.Status.MachineID(),
 		Hostname:       s.d.Status.Hostname(),
 		ServiceVersion: s.d.Version(),
+		Platform:       runtime.GOOS,
 		Port:           cfg.Port,
 		SecretSet:      cfg.Secret != "",
 	})

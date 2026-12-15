@@ -51,6 +51,11 @@ func newRecorder() (*Scheduler, *recorder) {
 
 func TestSchedulerLifecycle(t *testing.T) {
 	s, r := newRecorder()
+	// A frozen clock: the delay Created reports is ExecuteAt minus now,
+	// so the real clock would let it drift below the hour between
+	// Schedule and the hook. Nothing here waits for the timer to fire.
+	now := time.Date(2026, 12, 5, 21, 0, 0, 0, time.UTC)
+	s.Now = func() time.Time { return now }
 	if err := s.Schedule("shutdown", time.Hour, OriginUI); err != nil {
 		t.Fatal(err)
 	}

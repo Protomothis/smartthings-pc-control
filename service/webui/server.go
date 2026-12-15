@@ -19,6 +19,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -26,8 +27,6 @@ import (
 	"github.com/Protomothis/smartthings-pc-control/internal/httpx"
 	"github.com/Protomothis/smartthings-pc-control/internal/ratelimit"
 	"github.com/Protomothis/smartthings-pc-control/service/secret"
-
-	"golang.org/x/sys/windows"
 )
 
 // maxBody caps a small JSON request body (a command, a slot, a test
@@ -41,6 +40,9 @@ type Server struct {
 
 	// Uptime is how long the PC has been up (the page's status card).
 	Uptime func() time.Duration
+	// goos is the status card's platform: runtime.GOOS, but for the
+	// preview of the other client's page (preview_test.go).
+	goos string
 
 	// The lookups behind the local login (#131).
 	peerTable   func() ([]tcpRow, error)
@@ -68,7 +70,8 @@ type Server struct {
 func New(d Deps) *Server {
 	s := &Server{
 		d:        d,
-		Uptime:   windows.DurationSinceBoot,
+		Uptime:   sinceBoot,
+		goos:     runtime.GOOS,
 		loginNow: time.Now,
 	}
 	s.peerTable = readTCPTable
@@ -84,6 +87,15 @@ func New(d Deps) *Server {
 // the WebUI port; remote is whether browser access from the LAN is on.
 func (s *Server) Handler(port int, remote bool) http.Handler {
 	return hostGuard(s.Routes(remote), port, remote)
+}
+
+// LoopbackHandler is the WebUI for a client that serves the pages on
+// loopback only, with no desktop app in front of them (the Linux client,
+// #185): the pages are on, behind the secret login, and the Host check
+// stays the loopback one (127.0.0.1, localhost, ::1 on port), as for
+// Handler(port, false). Handler itself is unchanged.
+func (s *Server) LoopbackHandler(port int) http.Handler {
+	return hostGuard(s.Routes(true), port, false)
 }
 
 // SetSessionToken replaces the browser login's session token and returns

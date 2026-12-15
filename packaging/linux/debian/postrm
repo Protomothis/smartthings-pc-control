@@ -1,0 +1,22 @@
+#!/bin/sh
+# .deb postrm: "apt purge" also removes the config (secret, tokens) and state.
+set -e
+
+NAME=smartthings-pc-control
+
+case "$1" in
+purge)
+	rm -rf "/etc/$NAME" "/var/lib/$NAME"
+	;;
+esac
+
+case "$1" in
+remove | purge)
+	if [ -d /run/systemd/system ]; then
+		systemctl daemon-reload || true
+		systemctl reset-failed "$NAME.service" >/dev/null 2>&1 || true
+	fi
+	;;
+esac
+
+exit 0

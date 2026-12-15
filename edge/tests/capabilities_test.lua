@@ -211,8 +211,10 @@ function T.test_the_current_profile_lists_every_capability()
   -- left exactly as they shipped - a device still on one of them keeps the
   -- screen it was created with until the migration moves it (platform notes "프로필과 화면 생성").
   local profiles = require "profiles"
-  local name, text = profile_file_for(profiles.current())
-  h.assert_true(text ~= nil, "no profile file declares " .. profiles.current())
+  -- #188: the load card is only on the `-load` twins, so the fullest file
+  -- is the current one's twin.
+  local name, text = profile_file_for(profiles.PC_LOAD)
+  h.assert_true(text ~= nil, "no profile file declares " .. profiles.PC_LOAD)
   for _, id in pairs(caps.ids) do
     h.assert_contains(text, id, "profiles/" .. tostring(name) .. " is missing ")
   end
@@ -400,7 +402,8 @@ function T.test_the_watch_card_is_its_own_component_on_every_current_profile()
   local profiles = require "profiles"
   local checked = 0
   for file, text in pairs(profile_files) do
-    if profiles.is_current(profile_name(text)) then
+    -- #185: the server profile has no watch card at all (profilegen_test).
+    if profiles.is_current(profile_name(text)) and not profiles.is_server(profile_name(text)) then
       checked = checked + 1
       text = text:gsub("\r\n", "\n")
       h.assert_contains(text, "\n  - id: apps\n    label: 감시 목록\n    capabilities:\n      - id: "
@@ -410,7 +413,15 @@ function T.test_the_watch_card_is_its_own_component_on_every_current_profile()
       h.assert_nil(main:find("pcwatch", 1, true), "profiles/" .. file .. " main")
     end
   end
-  h.assert_equal(checked, 2)
+  -- Every current desktop name has a file (#188 the -load twins, #194 their
+  -- -nogpu/-nowatt shapes).
+  local desktop = 0
+  for _, name in ipairs(profiles.CURRENT_NAMES) do
+    if not profiles.is_server(name) then
+      desktop = desktop + 1
+    end
+  end
+  h.assert_equal(checked, desktop)
 end
 
 function T.test_the_watch_definition_is_summary_names_and_five_slots()

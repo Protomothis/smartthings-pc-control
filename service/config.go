@@ -21,6 +21,7 @@ type (
 	ActivityWatch     = config.ActivityWatch
 	MediaConfig       = config.MediaConfig
 	NotifyPCConfig    = config.NotifyPCConfig
+	TelemetryConfig   = config.TelemetryConfig
 	Preset            = config.Preset
 )
 
@@ -80,6 +81,7 @@ func loadConfigAtStart() Config {
 // lets the parts that follow the settings catch up.
 func saveConfig(cfg Config) error {
 	dir := configDir()
+	old := getConfig().UpdateChannel
 	stored, err := config.Save(dir, cfg)
 	if err != nil {
 		return err
@@ -97,5 +99,10 @@ func saveConfig(cfg Config) error {
 	// The activity scanner looks again right away instead of on its next
 	// tick (a no-op while it is not running).
 	kickActivityScan()
+	// Another update channel (#198): the status and the notification follow
+	// it now rather than at the next daily check.
+	if stored.UpdateChannel != old {
+		kickUpdateCheck()
+	}
 	return nil
 }

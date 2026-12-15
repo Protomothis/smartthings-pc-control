@@ -1,0 +1,10 @@
+{
+  "tag": "en",
+  "label": "GPU load",
+  "attributes": {
+    "usage": {
+      "label": "GPU"
+    }
+  },
+  "commands": {}
+}

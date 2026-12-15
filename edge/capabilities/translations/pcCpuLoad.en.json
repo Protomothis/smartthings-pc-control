@@ -1,0 +1,10 @@
+{
+  "tag": "en",
+  "label": "CPU load",
+  "attributes": {
+    "usage": {
+      "label": "CPU"
+    }
+  },
+  "commands": {}
+}

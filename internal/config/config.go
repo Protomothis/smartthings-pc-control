@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Protomothis/smartthings-pc-control/internal/release"
 	"github.com/Protomothis/smartthings-pc-control/service/notify"
 )
 
@@ -17,7 +18,8 @@ const (
 	// MaskedTokenPrefix is what secret.Mask produces; a POSTed token that
 	// starts with it is the GET placeholder echoed back, not a new token.
 	MaskedTokenPrefix = "****"
-	// ClearTokenSentinel in a POSTed bot_token removes the stored token.
+	// ClearTokenSentinel in a POSTed bot_token or secret removes the
+	// stored value.
 	ClearTokenSentinel = "-"
 	// DefaultPort is the SmartThings command port when config.json has
 	// none, or an invalid one. The WebUI/API listens on port+1.
@@ -35,7 +37,10 @@ const (
 
 // Config holds the service configuration
 type Config struct {
-	Port   int    `json:"port"`
+	Port int `json:"port"`
+	// Secret authenticates the hub (X-PC-Secret) and the WebUI login.
+	// /api/config GET hands it only to the local trusted session (#196);
+	// POST: empty or omitted keeps it, "-" clears it (see Normalize).
 	Secret string `json:"secret"`
 	// WebUIRemote exposes the WebUI on all interfaces (LAN) instead of
 	// 127.0.0.1 only. Requires a secret; applied on service restart.
@@ -67,6 +72,10 @@ type Config struct {
 	// NotifyPC controls PC notifications from SmartThings and Telegram
 	// (#106, service/pc_notify.go).
 	NotifyPC NotifyPCConfig `json:"notify_pc"`
+	// Telemetry gates the CPU/GPU usage and power readings of the status
+	// (#188, service/telemetry). Hot-reloaded: the sampler reads it on
+	// every tick.
+	Telemetry TelemetryConfig `json:"telemetry"`
 	// Presets are the actions SmartThings and Telegram may run by slot
 	// number (#109, presets.go). Invalid entries are refused on save and
 	// dropped (with a log line) on load.
@@ -76,6 +85,11 @@ type Config struct {
 	// (internal/crashdump). Off by default, and in an older config.json;
 	// applied on save without a restart.
 	Debug bool `json:"debug"`
+	// UpdateChannel is which releases the app, the service's
+	// system.update_available and the Linux `update` command offer (#198):
+	// "stable" (releases only, the default) or "pre" (prereleases too).
+	// Missing or unknown values are "stable" (WithDefaults).
+	UpdateChannel string `json:"update_channel"`
 }
 
 // TelegramConfig is the "telegram" object in config.json (design doc §10).
@@ -168,6 +182,9 @@ func Default() Config {
 		Media: MediaConfig{Enabled: true},
 		// A missing "notify_pc" object keeps notifications on (§4).
 		NotifyPC: NotifyPCConfig{Enabled: true},
+		// A missing "telemetry" object keeps the platform default (#188).
+		Telemetry:     TelemetryConfig{Enabled: DefaultTelemetry()},
+		UpdateChannel: release.ChannelStable,
 		// Presets stays nil here, like Notify: WithDefaults gives every copy
 		// its own empty list.
 		// Notify stays nil here (a nil map means "all defaults"); WithDefaults
@@ -184,6 +201,7 @@ func (c Config) WithDefaults() Config {
 	c.Presets = NormalizePresets(c.Presets)
 	c.Notify = c.Notify.WithDefaults()
 	c.Activity = c.Activity.WithDefaults()
+	c.UpdateChannel = release.NormalizeChannel(c.UpdateChannel)
 	return c
 }
 
@@ -268,6 +286,15 @@ func Normalize(cfg Config, current Config) Config {
 	// masked placeholder sent back means "keep the stored one". The literal
 	// "-" clears it; anything else is a new (plaintext) token, which
 	// Save encrypts.
+	// The PC secret follows the same rules (#196): GET /api/config never
+	// hands it to a browser, so an empty or omitted secret keeps the
+	// stored one and only "-" clears it.
+	switch cfg.Secret {
+	case "":
+		cfg.Secret = current.Secret
+	case ClearTokenSentinel:
+		cfg.Secret = ""
+	}
 	switch tok := cfg.Telegram.BotToken; {
 	case tok == "" || strings.HasPrefix(tok, MaskedTokenPrefix):
 		cfg.Telegram.BotToken = current.Telegram.BotToken

@@ -15,8 +15,6 @@ import (
 	"path/filepath"
 	"sync"
 
-	"golang.org/x/sys/windows"
-
 	"github.com/Protomothis/smartthings-pc-control/internal/logx"
 	"github.com/Protomothis/smartthings-pc-control/internal/secureacl"
 	"github.com/Protomothis/smartthings-pc-control/service/secret"
@@ -160,14 +158,7 @@ func Save(dir string, cfg Config) (Config, error) {
 // the service (LocalSystem) and the elevated installer do. A console run
 // or a test as a plain user would lock itself out of its own config, so
 // it writes them as before. A var for the tests.
-var PrivateFilesOn = sync.OnceValue(func() bool {
-	tok := windows.GetCurrentProcessToken()
-	if tok.IsElevated() {
-		return true
-	}
-	u, err := tok.GetTokenUser()
-	return err == nil && u.User.Sid.IsWellKnown(windows.WinLocalSystemSid)
-})
+var PrivateFilesOn = sync.OnceValue(privateFilesOn)
 
 // WritePrivateFile writes config.json or state.json. A file that was saved
 // but could not be restricted (a FAT drive, say) is logged, not failed:
@@ -198,6 +189,9 @@ type trayConfig struct {
 	// Debug lets the app and the user-action runs record crashes from
 	// their first instant, before any session (#133).
 	Debug bool `json:"debug"`
+	// UpdateChannel is the app's update channel (#198): the tray checks for
+	// releases at start, before it may read /api/config.
+	UpdateChannel string `json:"update_channel"`
 }
 
 // trayConfigFrom picks the tray's settings out of cfg.
@@ -208,6 +202,7 @@ func trayConfigFrom(cfg Config) trayConfig {
 	t.Media.Enabled = cfg.Media.Enabled
 	t.Media.NowPlaying = cfg.Media.NowPlaying
 	t.Debug = cfg.Debug
+	t.UpdateChannel = cfg.UpdateChannel
 	return t
 }
 

@@ -107,13 +107,11 @@ func tapDeviceEvents(t *testing.T) func() []string {
 	t.Cleanup(stopNotifier)
 	var mu sync.Mutex
 	var got []string
-	busMu.RLock()
-	bus.Tap(func(ev notify.Event) {
+	currentBus().Tap(func(ev notify.Event) {
 		mu.Lock()
 		got = append(got, ev.Key())
 		mu.Unlock()
 	})
-	busMu.RUnlock()
 	return func() []string {
 		mu.Lock()
 		defer mu.Unlock()

@@ -1,0 +1,117 @@
+# SmartThings PC Control, headless Linux client (docs/design/linux-agent.md section 4.3).
+# install.sh puts it in /etc/systemd/system/ (binary /usr/local/bin), the .deb
+# in /usr/lib/systemd/system/ (binary /usr/bin); both rewrite ExecStart= to
+# their binary. Runs as root by default: Proxmox VE hosts often have no
+# polkitd, and the polkit of PVE 7 cannot read JavaScript rules. install.sh
+# --user stpc adds a drop-in (smartthings-pc-control.service.d/user.conf)
+# that runs it as a dedicated user with a polkit rule instead.
+[Unit]
+Description=SmartThings PC Control
+Documentation=https://github.com/Protomothis/smartthings-pc-control
+Wants=network-online.target
+# pve-cluster and pveproxy: on a Proxmox VE node the Proxmox extension
+# (#186) reads /etc/pve and asks pveproxy on 127.0.0.1:8006; ordering after
+# them saves a "not ready" round at boot. Elsewhere the names are unknown
+# and systemd ignores them.
+After=network-online.target pve-cluster.service pveproxy.service
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/smartthings-pc-control run
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+
+# /etc/smartthings-pc-control (config.json, 0600) and
+# /var/lib/smartthings-pc-control (state.json, update-available: the SSH
+# login notice, read by /etc/update-motd.d). The installers create both;
+# systemd only creates them if they are missing. The config directory is
+# written at runtime (WebUI settings), and ProtectSystem=strict does not
+# open ConfigurationDirectory= for writing, hence ReadWritePaths=.
+ConfigurationDirectory=smartthings-pc-control
+ConfigurationDirectoryMode=0700
+StateDirectory=smartthings-pc-control
+StateDirectoryMode=0700
+ReadWritePaths=/etc/smartthings-pc-control
+# /run/smartthings-pc-control/webui-url: the local WebUI address (never a
+# secret), world-readable so "smartthings-pc-control open" (the app-menu
+# entry, run as the desktop user) finds the port without config.json.
+# systemd makes it writable under ProtectSystem=strict and removes it at
+# the stop.
+RuntimeDirectory=smartthings-pc-control
+RuntimeDirectoryMode=0755
+
+# Hardening. What the service still needs:
+#  - CAP_SYS_BOOT: logind allows PowerOff/Reboot/Suspend/Hibernate to a
+#    caller holding it without asking polkit, so power works on hosts
+#    without polkitd.
+#  - CAP_NET_ADMIN (#190): the kernel lets only it read an adapter's
+#    Wake-on-LAN setting (ethtool's netlink WOL_GET and the ETHTOOL_GWOL
+#    ioctl alike); without it ethtool prints
+#    "netlink error: Operation not permitted" and the state is unknown.
+#    The service itself never changes the network (linux-agent.md 4.2):
+#    it starts ethtool with a fixed "ethtool <interface>" and no other
+#    network tool. A narrower reader does not exist: sysfs power/wakeup
+#    is the PCI device's wake flag, which not every driver keeps in step,
+#    and it says nothing about magic packets.
+#    These two are all root keeps; without CAP_DAC_OVERRIDE root can still
+#    write the root-owned 0700 config and state directories (install.sh
+#    hands them back to root). The --user drop-in empties the set, so
+#    there WoL reads as unknown.
+#  - TCP 5001 (hub API), 5002 (WebUI: 127.0.0.1, every address with remote
+#    access) and UDP 1900 + multicast 239.255.255.250 (SSDP).
+#  - AF_UNIX for the system D-Bus (logind via systemctl/busctl) and for
+#    sd_notify; AF_NETLINK for ethtool (Wake-on-LAN state) and interface
+#    addresses.
+#  - Starting systemctl, busctl, ethtool, loginctl, journalctl (the WebUI
+#    log card reads this unit's journal, #193: root reads the journal files
+#    as their owner, so no capability is needed; under the --user drop-in
+#    the journal is unreadable unless that user is in systemd-journal, and
+#    the card says so) and (telemetry on, #188) nvidia-smi as children, and on a
+#    desktop systemd-inhibit (keep-awake's idle inhibitor, which logind
+#    grants to anyone by default). Locking (LockSessions) is not covered by
+#    CAP_SYS_BOOT: logind wants CAP_SYS_ADMIN or polkit. CAP_SYS_ADMIN is
+#    deliberately not kept; root passes polkit, which every desktop has, so
+#    lock works there and stays 501 on a polkit-less server anyway (it has
+#    no graphical session).
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SYS_BOOT CAP_NET_ADMIN
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# Not PrivateDevices=: its private /dev has no /dev/nvidia*, which
+# nvidia-smi needs for the telemetry GPU figures (#188, off by default).
+# The device cgroup gives the same closure: only the pseudo devices
+# (/dev/null, zero, random, …) and the NVIDIA driver's nodes (major
+# nvidia-frontend: /dev/nvidia0…, nvidiactl). A host without the driver has
+# no such group, and systemd skips the line. powercap and amdgpu are sysfs
+# files, which ProtectKernelTunables= leaves readable.
+DevicePolicy=closed
+DeviceAllow=char-nvidia-frontend rw
+DeviceAllow=char-nvidia-caps rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# Left out on purpose:
+#  - PrivateNetwork=, IPAddressDeny=: the service is a LAN server.
+#  - ProcSubset=pid: hides /proc/uptime, which the status reports.
+#  - PrivateUsers=: logind must see the real caller (root and its
+#    CAP_SYS_BOOT, or the --user account for polkit).
+#  - RemoveIPC=: no effect for root; the --user drop-in sets it.
+
+[Install]
+WantedBy=multi-user.target

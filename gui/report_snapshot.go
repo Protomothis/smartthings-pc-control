@@ -23,6 +23,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/Protomothis/smartthings-pc-control/service/telemetry"
 )
 
 const (
@@ -232,7 +234,7 @@ func pct(part, whole time.Duration) float64 { return float64(part) / float64(who
 
 func realSnapSource() snapSource {
 	return snapSource{
-		systemTimes: systemTimes,
+		systemTimes: telemetry.SystemTimes,
 		processes:   listProcesses,
 		servicePID:  servicePID,
 		selfPID:     windows.GetCurrentProcessId,
@@ -242,23 +244,9 @@ func realSnapSource() snapSource {
 
 var (
 	snapKernel32               = windows.NewLazySystemDLL("kernel32.dll")
-	procGetSystemTimes         = snapKernel32.NewProc("GetSystemTimes")
 	procGetProcessHandleCount  = snapKernel32.NewProc("GetProcessHandleCount")
 	procK32GetProcessMemoryInf = snapKernel32.NewProc("K32GetProcessMemoryInfo")
 )
-
-// ticks reads a FILETIME that holds a span (100ns ticks).
-func ticks(ft windows.Filetime) time.Duration {
-	return time.Duration(int64(ft.HighDateTime)<<32|int64(ft.LowDateTime)) * 100
-}
-
-func systemTimes() (idle, kernel, user time.Duration, err error) {
-	var i, k, u windows.Filetime
-	if r, _, e := procGetSystemTimes.Call(uintptr(unsafe.Pointer(&i)), uintptr(unsafe.Pointer(&k)), uintptr(unsafe.Pointer(&u))); r == 0 {
-		return 0, 0, 0, e
-	}
-	return ticks(i), ticks(k), ticks(u), nil
-}
 
 // processMemoryCountersEx is PROCESS_MEMORY_COUNTERS_EX.
 type processMemoryCountersEx struct {
@@ -315,7 +303,7 @@ func readProcess(p *procSample) {
 		p.err = err.Error()
 		return
 	}
-	p.open, p.cpu = true, ticks(kernel)+ticks(user)
+	p.open, p.cpu = true, telemetry.FiletimeSpan(kernel)+telemetry.FiletimeSpan(user)
 	var mc processMemoryCountersEx
 	mc.cb = uint32(unsafe.Sizeof(mc))
 	if r, _, _ := procK32GetProcessMemoryInf.Call(uintptr(h), uintptr(unsafe.Pointer(&mc)), uintptr(mc.cb)); r != 0 {

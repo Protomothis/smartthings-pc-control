@@ -50,6 +50,26 @@ function common.refuse(device, busy_action, answer)
     tostring(device.id), tostring(busy_action)))
 end
 
+--- #191: hold back a command the PC does not offer (`state.offered`: on the
+--- Linux client, sleep where logind refuses it, lock and the screen on a
+--- server). The app may still show the entry - the schedule's command list
+--- has no `supportedValues`, and whether the command list honours it is
+--- unmeasured - so the guard is what keeps the request from going out.
+--- Answers like `refuse`: `answer(device)` re-sends the row, and both pcInfo
+--- rows say "이 PC에서 지원 안 함". True when it was held back.
+function common.refuse_unoffered(device, service_command, answer)
+  local last_status = (fields.extras(device) or {}).last_status
+  if state.offered(last_status, service_command) then
+    return false
+  end
+  if answer then
+    answer(device)
+  end
+  rows.emit_note(device, features.note_text(fields.lang(device), "feature_missing"))
+  log.info(string.format("%s not sent on %s: not offered", tostring(service_command), tostring(device.id)))
+  return true
+end
+
 --- Run one v1.2.0 command (media-notify.md §3, §5).
 --
 -- These need what the PC may not have - a new enough service, the feature,

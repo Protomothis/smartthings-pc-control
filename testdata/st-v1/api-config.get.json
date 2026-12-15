@@ -79,6 +79,7 @@
     }
   ],
   "secret": "golden-secret",
+  "secret_set": true,
   "shutdown_grace": true,
   "smartthings": {
     "allowed_hubs": [],
@@ -104,5 +105,9 @@
       "start": "22:00"
     }
   },
+  "telemetry": {
+    "enabled": true
+  },
+  "update_channel": "stable",
   "webui_remote": false
 }

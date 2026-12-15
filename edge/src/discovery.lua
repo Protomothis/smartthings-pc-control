@@ -29,7 +29,8 @@ function discovery.use(hooks)
 end
 
 -- The profile new devices are created with; src/profiles.lua is the single
--- source of truth for the version (§6.6).
+-- source of truth for the version (§6.6). #185: a description that names
+-- the Linux client creates the device on `profiles.SERVER` instead (`plan`).
 discovery.PROFILE = profiles.PC
 discovery.DNI_PREFIX = "pc-control-"
 discovery.MANUFACTURER = "Protomothis"
@@ -247,6 +248,8 @@ function discovery.plan(device, found)
         -- named after the id its model carries rather than after a problem.
         or discovery.model_for(found.machine_id),
       model = discovery.model_for(found.machine_id),
+      -- #185: the description's `platform`; missing is Windows.
+      profile = found.platform == "linux" and profiles.SERVER or discovery.PROFILE,
       ip = found.ip,
       port = found.port,
       hostname = found.hostname,
@@ -351,7 +354,7 @@ end
 
 --- §3.6: M-SEARCH, then `GET LOCATION` for every responder.
 --
--- Returns a list of `{ ip, port, machine_id, hostname, service_version,
+-- Returns a list of `{ ip, port, machine_id, hostname, service_version, platform,
 -- secret_set, location }`, merged by machine_id (§6.5). Any socket failure
 -- yields an empty list: discovery is best effort, manual add is the fallback.
 function discovery.ssdp_search(timeout, deps)
@@ -387,6 +390,7 @@ function discovery.ssdp_search(timeout, deps)
         machine_id = description.machine_id or response.machine_id,
         hostname = description.hostname,
         service_version = description.service_version,
+        platform = description.platform,
         secret_set = description.secret_set,
         location = response.location,
       }
@@ -445,7 +449,7 @@ function discovery.create(driver, found)
     type = "LAN",
     device_network_id = plan.device_network_id,
     label = plan.label,
-    profile = discovery.PROFILE,
+    profile = plan.profile,
     manufacturer = discovery.MANUFACTURER,
     -- #94: `PC Control · <id 8자리>`, so the app's device information screen
     -- shows the same id the Windows app does.
@@ -459,6 +463,7 @@ function discovery.create(driver, found)
     discovery.remember(plan.device_network_id, {
       ip = plan.ip, port = plan.port,
       machine_id = plan.machine_id, hostname = plan.hostname,
+      profile = plan.profile,
     })
   end
   return created
@@ -471,6 +476,13 @@ function discovery.remember(dni, info)
   if type(dni) == "string" and dni ~= "" then
     pending[dni] = info
   end
+end
+
+--- #185: the profile a device SSDP just created was created on, or nil when
+--- this run did not create it. Read before `adopt` takes the entry.
+function discovery.created_profile(dni)
+  local info = pending[dni or ""]
+  return info and info.profile or nil
 end
 
 --- Take the remembered address for a DNI (`adopt` calls this once).

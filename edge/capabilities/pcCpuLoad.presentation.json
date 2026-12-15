@@ -1,0 +1,21 @@
+{
+  "id": "numbersystem53811.pccpuload",
+  "version": 1,
+  "dashboard": {
+    "states": [],
+    "actions": []
+  },
+  "detailView": [
+    {
+      "label": "{{i18n.attributes.usage.label}}",
+      "displayType": "state",
+      "state": {
+        "label": "{{usage.value}}"
+      }
+    }
+  ],
+  "automation": {
+    "conditions": [],
+    "actions": []
+  }
+}

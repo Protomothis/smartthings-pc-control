@@ -19,9 +19,16 @@ const windowTitle = "SmartThings PC Control"
 // until it is first shown (the Gio window is made on Show), so there is
 // nothing to find. The running instance waits on the event and
 // opens the window the way the tray's Open entry does.
+//
+// A second event of the same kind, the activation event's name plus
+// updateEventSuffix, asks for more: open the window on the update page
+// with its question (the update toast's [지금 업데이트], which arrives as
+// `exe toast stpc://update`). An event carries no data, so each request
+// has one of its own.
 const (
 	instanceMutexName = "SmartThingsPCControl-GUI"
 	activateEventName = "SmartThingsPCControl-GUI-Activate"
+	updateEventSuffix = "-OpenUpdate"
 )
 
 // guiInstance is this process's claim on the single-instance slot.
@@ -34,24 +41,37 @@ type guiInstance struct {
 	// it, so a running instance listens on it (one older than the event
 	// has none).
 	activateExisted bool
+	// update and updateExisted are the same for the update-page event; a
+	// running instance older than it has the activation event only.
+	update        windows.Handle
+	updateExisted bool
 }
 
-// claimInstance opens the activation event, then claims the mutex. The
-// event comes first so that whoever holds the mutex already has it: a
-// launch that loses the mutex and finds no event is up against an older
-// version. Neither handle is closed while this process is the app, so both
-// live as long as it does.
+// openEvent creates (or opens) the named auto-reset event and tells
+// whether it was there already; 0 when it cannot be had.
+func openEvent(eventName string) (windows.Handle, bool) {
+	name, err := windows.UTF16PtrFromString(eventName)
+	if err != nil {
+		return 0, false
+	}
+	// Auto-reset: one request per SetEvent, and a signal sent before the
+	// waiter runs (the running instance still starting) waits for it.
+	h, err := windows.CreateEvent(nil, 0, 0, name)
+	if h == 0 {
+		return 0, false
+	}
+	return h, errors.Is(err, windows.ERROR_ALREADY_EXISTS)
+}
+
+// claimInstance opens the activation and update-page events, then claims
+// the mutex. The events come first so that whoever holds the mutex already
+// has them: a launch that loses the mutex and finds no event is up against
+// an older version. No handle is closed while this process is the app, so
+// they live as long as it does.
 func claimInstance(mutexName, eventName string) guiInstance {
 	var inst guiInstance
-	if name, err := windows.UTF16PtrFromString(eventName); err == nil {
-		// Auto-reset: one activation per SetEvent, and a signal sent before
-		// the waiter runs (the running instance still starting) waits for it.
-		h, err := windows.CreateEvent(nil, 0, 0, name)
-		if h != 0 {
-			inst.activate = h
-			inst.activateExisted = errors.Is(err, windows.ERROR_ALREADY_EXISTS)
-		}
-	}
+	inst.activate, inst.activateExisted = openEvent(eventName)
+	inst.update, inst.updateExisted = openEvent(eventName + updateEventSuffix)
 	name, _ := windows.UTF16PtrFromString(mutexName)
 	_, err := windows.CreateMutex(nil, false, name)
 	// Access denied: the mutex is there, made by an elevated GUI (the
@@ -94,6 +114,19 @@ func activateRunning(inst guiInstance) {
 		}
 	}
 	focusExistingWindow()
+}
+
+// requestUpdatePage asks the running instance to open its window on the
+// update page with the update question. A running version older than the
+// update-page event only opens its window (activateRunning).
+func requestUpdatePage(inst guiInstance) {
+	if inst.update != 0 && inst.updateExisted {
+		allowForeground()
+		if windows.SetEvent(inst.update) == nil {
+			return
+		}
+	}
+	activateRunning(inst)
 }
 
 // watchActivation calls activate each time a later launch sets ev, until

@@ -4,9 +4,9 @@ package service
 // notification bus the bot pauses and resumes.
 
 import (
-	"sync"
 	"time"
 
+	"github.com/Protomothis/smartthings-pc-control/service/core"
 	"github.com/Protomothis/smartthings-pc-control/service/notify"
 )
 
@@ -14,55 +14,26 @@ import (
 var serviceStartedAt = time.Now()
 
 // remoteRecord is the last SmartThings command, for /status.
-type remoteRecord struct {
-	Command string
-	From    string
-	// Origin is the path it arrived on: "remote" for the legacy
-	// /{secret}/{command} URL, "smartthings" for /st/v1/command (#67).
-	Origin string
-	At     time.Time
-	// Preset is set for a "preset" command (#109): which slot ran, under
-	// which name, and the outcome ("started" or an error code).
-	Preset *presetRecord
-}
+type remoteRecord = core.Remote
 
 // presetRecord is the preset part of a remoteRecord.
-type presetRecord struct {
-	Slot   int
-	Name   string
-	Result string
-}
+type presetRecord = core.PresetRecord
+
+// lastRemote is the last remote command (core.LastCommand).
+var lastRemote = &core.LastCommand{}
 
 // noteRemoteCommandBy records the last command and the path it arrived on
-// (recordCommand in dispatch.go decides which commands count).
+// (recordCommand decides which commands count).
 func noteRemoteCommandBy(command, from, origin string) {
-	lastRemoteMu.Lock()
-	lastRemote = remoteRecord{Command: command, From: from, Origin: origin, At: time.Now()}
-	lastRemoteMu.Unlock()
+	lastRemote.Note(command, from, origin)
 }
 
 // notePresetCommand records a preset run as the last remote command.
 func notePresetCommand(p Preset, from, origin, result string) {
-	lastRemoteMu.Lock()
-	lastRemote = remoteRecord{Command: "preset", From: from, Origin: origin, At: time.Now(),
-		Preset: &presetRecord{Slot: p.Slot, Name: p.Name, Result: result}}
-	lastRemoteMu.Unlock()
+	lastRemote.NotePreset(p.Slot, p.Name, from, origin, result)
 }
 
-func getLastRemote() remoteRecord {
-	lastRemoteMu.Lock()
-	defer lastRemoteMu.Unlock()
-	return lastRemote
-}
+func getLastRemote() remoteRecord { return lastRemote.Get() }
 
 // currentBus returns the notification bus or nil (before startNotifier).
-func currentBus() *notify.Bus {
-	busMu.RLock()
-	defer busMu.RUnlock()
-	return bus
-}
-
-var (
-	lastRemote   remoteRecord
-	lastRemoteMu sync.Mutex
-)
+func currentBus() *notify.Bus { return notifier.Bus() }

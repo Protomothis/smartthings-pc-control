@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=SmartThings PC Control
+Comment=Open the SmartThings PC Control settings (WebUI) in the browser
+Comment[ko]=SmartThings PC Control 설정 화면(WebUI)을 브라우저로 열어요
+Exec=/usr/local/bin/smartthings-pc-control open
+Icon=smartthings-pc-control
+Terminal=false
+Categories=Utility;System;
+Keywords=SmartThings;power;shutdown;WebUI;

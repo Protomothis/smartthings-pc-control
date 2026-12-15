@@ -11,13 +11,23 @@
  *        # to compare the two screens; do not commit its output (the sync test
  *        # fails on purpose), run the plain command again afterwards.
  *
- * `node` works the same. One template, two files: without and with the
+ * `node` works the same. One template, three files: without and with the
  * `battery` component (#116 - a desktop must not carry an empty battery
- * card), both in the Switch category (#136). Up to v12 there were twenty, one
- * per `iconStyle` value (#100) - the user picks the icon in the app now.
+ * card), and #185's headless Linux server, all in the Switch category (#136).
+ * Up to v12 there were twenty, one per `iconStyle` value (#100) - the user
+ * picks the icon in the app now.
  *
- *   pc.v13            profiles/pc-v13.yml             no battery
- *   pc-battery.v13    profiles/pc-battery-v13.yml     battery
+ *   pc.v20            profiles/pc-v20.yml             no battery
+ *   pc-battery.v20    profiles/pc-battery-v20.yml     battery
+ *   pc-server.v20     profiles/pc-server-v20.yml      server: no battery, no desktop lines
+ *
+ * and each again with `-load` (#188): pc-load.v20, pc-battery-load.v20,
+ * pc-server-load.v20 - the load card for a PC with telemetry on. #194: the
+ * card's optional rows (`CARD_ROWS`: the GPU row, the power row) make each
+ * `-load` name four - `-load`, `-load-nogpu`, `-load-nowatt`,
+ * `-load-nogpu-nowatt` - for a PC that cannot read them. Fifteen in all:
+ * the rows exist only inside the card, so they multiply the three card
+ * names, not the six.
  *
  * The rules are deliberately small; `--check` (CI: npm run check-profiles)
  * fails when a file on disk is not what they produce:
@@ -28,6 +38,15 @@
  *      category is `CATEGORY`).
  *   3. Keep the lines between `# @battery-begin` and `# @battery-end` only for
  *      a battery profile; drop the two marker lines always.
+ *   3a. (#185) Keep the lines between `# @desktop-begin` and `# @desktop-end`
+ *      only for a desktop (non-server) profile; drop the marker lines always.
+ *      What a headless server cannot do: lock, screen, session, media,
+ *      presets, messages, the watch list, keep-awake.
+ *   3a'. (#188) Keep the lines between `# @load-begin` and `# @load-end` only
+ *      for a load profile; drop the marker lines always.
+ *   3a''. (#194) For each of `CARD_ROWS`: keep the lines between
+ *      `# @<row>-begin` and `# @<row>-end` unless the profile hides the row
+ *      (`-nogpu`, `-nowatt`); drop the marker lines always.
  *   3b. (#118) The lines between `# @media-begin` and `# @media-end` stay where
  *      they are by default; with --media-component they move, under a
  *      `- id: media` component header, to the `# @media-component` line. The
@@ -87,12 +106,62 @@ const OUT_DIR = path.join(EDGE, 'profiles');
 // 13: #136 - the switch default gave the app's own "change icon" option, so
 //    the `iconStyle` preference and its eighteen variants are gone: two
 //    profiles, Switch. v12 was never published either.
-const VERSION = 13;
+// 14-16: edge-v1.3.0 Dev builds, rolled back (profiles.ROLLBACK).
+// 17: #188 - the load card (component `load`: pcCpuLoad, pcGpuLoad,
+//    pcPowerDraw) and a `-load` twin of every name; v13 stays packaged.
+// 18: #194 - the load card gains a trend row per value (pcCpuTrend,
+//    pcGpuTrend, pcPowerTrend) and the standard powerMeter; v17 lived on the
+//    Dev channel only (edge-v1.3.0 rc).
+// 19: #194 - the trend rows go again (the sparklines looked out of place in
+//    the app); the load card is the three values and powerMeter. v18 lived
+//    on the Dev channel only. `pollInterval` gains 15 s, its new default.
+//    #194 later: three more names, the load card without its power rows
+//    (`-nowatt`), still v19 (new names, the six unchanged).
+// 20: #194 - the power row is powerMeter alone (pcPowerDraw said the same in
+//    text beside it), which changes the card names' capability lists; and a
+//    `-nogpu` card for a PC without a GPU reading. v17-v19 lived on the Dev
+//    channel only.
+const VERSION = 20;
 
 const CATEGORY = 'Switch';
 
-function profileName(battery) {
-  return (battery ? 'pc-battery' : 'pc') + '.v' + VERSION;
+// #194: the load card's optional rows, in name order - the template marker
+// (`# @<marker>-begin`) and the name suffix of a card without the row. The
+// same list as `profiles.CARD_ROWS` in src/profiles.lua.
+const CARD_ROWS = [
+  { key: 'gpu', marker: 'gpu', suffix: '-nogpu' },
+  { key: 'watts', marker: 'power', suffix: '-nowatt' },
+];
+
+// Every subset of CARD_ROWS to hide, the empty one (the full card) first.
+function hiddenSets() {
+  let sets = [{}];
+  for (const row of CARD_ROWS) {
+    sets = sets.concat(sets.map((set) => ({ ...set, [row.key]: true })));
+  }
+  return sets;
+}
+
+// The profiles this template makes. #185: `server` drops the desktop lines.
+// A server battery twin would be `{ battery: true, server: true }`. #188:
+// `load` keeps the load card. #194: `hide` drops card rows - only with
+// `load`.
+const VARIANTS = [];
+for (const [load, hide] of [[false, {}], ...hiddenSets().map((set) => [true, set])]) {
+  VARIANTS.push({ battery: false, server: false, load, hide });
+  VARIANTS.push({ battery: true, server: false, load, hide });
+  VARIANTS.push({ battery: false, server: true, load, hide });
+}
+
+function profileName({ battery, server, load, hide }) {
+  let name = 'pc' + (server ? '-server' : '') + (battery ? '-battery' : '');
+  if (load) {
+    name += '-load';
+    for (const row of CARD_ROWS) {
+      if (hide[row.key]) name += row.suffix;
+    }
+  }
+  return name + '.v' + VERSION;
 }
 
 // pc.v3 -> pc-v3.yml, pc-tv-battery.v3 -> pc-tv-battery-v3.yml
@@ -100,12 +169,16 @@ function fileName(name) {
   return name.replace(/\.v(\d+)$/, '-v$1') + '.yml';
 }
 
-function header(battery, mediaComponent) {
-  return [
+function header({ battery, server, load, hide }, mediaComponent) {
+  const hidden = CARD_ROWS.filter((row) => hide[row.key]).map((row) => 'no ' + row.marker + ' row');
+  const lines = [
     '# GENERATED by tools/gen-profiles.js from tools/profile-template.yml - do not edit.',
     '# battery component: ' + (battery ? 'yes' : 'no')
-      + ' · media group: ' + (mediaComponent ? 'component media' : 'main'),
-  ].join('\n') + '\n';
+      + ' · load component: ' + (load ? ['yes', ...hidden].join(', ') : 'no')
+      + ' · media group: ' + (server ? 'none' : mediaComponent ? 'component media' : 'main'),
+  ];
+  if (server) lines.push('# server (#185): the @desktop lines are left out');
+  return lines.join('\n') + '\n';
 }
 
 // #118: the component the media group becomes with --media-component.
@@ -119,7 +192,8 @@ function replaceOnce(text, placeholder, value) {
   return parts.join(value);
 }
 
-function render(template, battery, mediaComponent) {
+function render(template, variant, mediaComponent) {
+  const { battery, server, load, hide } = variant;
   const lines = template.replace(/\r\n/g, '\n').split('\n');
   const first = lines.findIndex((line) => line.startsWith('name:'));
   if (first < 0) throw new Error('the template has no `name:` line');
@@ -128,12 +202,30 @@ function render(template, battery, mediaComponent) {
   const media = [];
   let inBattery = false;
   let inMedia = false;
+  let inDesktop = false;
+  let inLoad = false;
+  // #194: the open card-row block, if any (`CARD_ROWS`).
+  let inRow = null;
   let mediaAt = -1;
   for (const line of lines.slice(first)) {
     if (line === '# @battery-begin') {
       inBattery = true;
     } else if (line === '# @battery-end') {
       inBattery = false;
+    } else if (line === '# @desktop-begin') {
+      if (inDesktop) throw new Error('nested # @desktop-begin');
+      inDesktop = true;
+    } else if (line === '# @desktop-end') {
+      inDesktop = false;
+    } else if (line === '# @load-begin') {
+      inLoad = true;
+    } else if (line === '# @load-end') {
+      inLoad = false;
+    } else if (CARD_ROWS.some((row) => line === '# @' + row.marker + '-begin')) {
+      if (inRow) throw new Error('nested card-row block in # @' + inRow.marker);
+      inRow = CARD_ROWS.find((row) => line === '# @' + row.marker + '-begin');
+    } else if (inRow && line === '# @' + inRow.marker + '-end') {
+      inRow = null;
     } else if (line === '# @media-begin') {
       inMedia = true;
     } else if (line === '# @media-end') {
@@ -144,6 +236,12 @@ function render(template, battery, mediaComponent) {
       // a template comment
     } else if (inBattery && !battery) {
       // not a battery profile
+    } else if (inLoad && !load) {
+      // not a load profile
+    } else if (inRow && hide[inRow.key]) {
+      // #194: a card without this row
+    } else if (inDesktop && server) {
+      // not on a server
     } else if (inMedia && mediaComponent) {
       media.push(line);
     } else {
@@ -152,15 +250,18 @@ function render(template, battery, mediaComponent) {
   }
   if (inBattery) throw new Error('# @battery-begin without # @battery-end');
   if (inMedia) throw new Error('# @media-begin without # @media-end');
-  if (mediaComponent) {
+  if (inDesktop) throw new Error('# @desktop-begin without # @desktop-end');
+  if (inLoad) throw new Error('# @load-begin without # @load-end');
+  if (inRow) throw new Error('# @' + inRow.marker + '-begin without its end');
+  if (mediaComponent && media.length > 0) {
     if (mediaAt < 0) throw new Error('the template has no # @media-component line');
     out.splice(mediaAt, 0, ...MEDIA_COMPONENT, ...media);
   }
 
   let body = out.join('\n');
-  body = replaceOnce(body, '__NAME__', profileName(battery));
+  body = replaceOnce(body, '__NAME__', profileName(variant));
   body = replaceOnce(body, '__CATEGORY__', CATEGORY);
-  return header(battery, mediaComponent) + body;
+  return header(variant, mediaComponent) + body;
 }
 
 function main() {
@@ -177,9 +278,9 @@ function main() {
   const stale = [];
   let written = 0;
 
-  for (const battery of [false, true]) {
-    const file = path.join(OUT_DIR, fileName(profileName(battery)));
-    const text = render(template, battery, mediaComponent);
+  for (const variant of VARIANTS) {
+    const file = path.join(OUT_DIR, fileName(profileName(variant)));
+    const text = render(template, variant, mediaComponent);
     let current = null;
     try {
       current = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
@@ -203,7 +304,7 @@ function main() {
     process.stdout.write('profiles are in sync with tools/profile-template.yml\n');
     return;
   }
-  process.stdout.write('wrote ' + written + ' of 2 profiles'
+  process.stdout.write('wrote ' + written + ' of ' + VARIANTS.length + ' profiles'
     + (mediaComponent ? ' with the media group in component `media` - do not commit these' : '') + '\n');
 }
 

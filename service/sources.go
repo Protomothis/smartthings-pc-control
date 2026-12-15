@@ -28,12 +28,16 @@ type serviceSources struct {
 	// tray is whether the target session's tray app takes jobs (#164);
 	// the contract tests fix it.
 	tray func() bool
+	// telemetry is the newest load reading (#188); the contract tests
+	// fix it.
+	telemetry func() status.Telemetry
 }
 
 var sources = &serviceSources{
 	sessionQuery: querySessionInfo,
 	wolScan:      wolscan.Scan,
 	tray:         func() bool { return trayConnected(sessionActiveUser) },
+	telemetry:    telemetrySampler.Latest,
 }
 
 func (*serviceSources) MachineID() string                { return machineID() }
@@ -52,25 +56,11 @@ func (s *serviceSources) WoLScan() WoLStatus             { return s.wolScan() }
 func (*serviceSources) LastCommand() *status.LastCommand { return lastCommandBlock() }
 func (*serviceSources) Processes() ([]string, error)     { return runningProcessNames() }
 func (s *serviceSources) TrayConnected() bool            { return s.tray() }
+func (s *serviceSources) Telemetry() status.Telemetry    { return s.telemetry() }
 
 // lastCommandBlock is the last remote command as the status reports it,
 // nil before one.
-func lastCommandBlock() *status.LastCommand {
-	lr := getLastRemote()
-	if lr.Command == "" {
-		return nil
-	}
-	out := &status.LastCommand{
-		Command: lr.Command,
-		Origin:  lr.Origin,
-		At:      lr.At.Format(time.RFC3339),
-	}
-	if p := lr.Preset; p != nil {
-		out.Preset = &status.PresetRef{Slot: p.Slot, Name: p.Name}
-		out.Result = p.Result
-	}
-	return out
-}
+func lastCommandBlock() *status.LastCommand { return lastRemote.Block() }
 
 // awakeControl is the keep-awake controller of the moment (currentAwake:
 // the tests swap it).

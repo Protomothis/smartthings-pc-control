@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Protomothis/smartthings-pc-control/service/core"
 )
 
 // --- system.updated (state.json version comparison) ----------------------
@@ -135,9 +138,11 @@ func TestUpdateCheckerNotifiesOncePerTag(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	events := captureNotifications(t)
 	c := newUpdateChecker(path, "v0.3.4")
-	c.url = srv.URL
+	c.URL = srv.URL
+	var results []string
+	c.Result = func(latest string, newer bool) { results = append(results, fmt.Sprintf("%s %v", latest, newer)) }
 
-	if !c.check(context.Background()) {
+	if !c.Check(context.Background()) {
 		t.Fatalf("first check with a newer tag did not emit")
 	}
 	ev := expectNotification(t, events, "system.update_available")
@@ -147,38 +152,45 @@ func TestUpdateCheckerNotifiesOncePerTag(t *testing.T) {
 			t.Errorf("field %s = %q, want %q", k, ev.Fields[k], v)
 		}
 	}
+	if _, ok := ev.Fields["command"]; ok || len(ev.Fields) != len(want) {
+		t.Errorf("Windows event fields = %v, want exactly %v", ev.Fields, want)
+	}
 	if st := loadState(path); st.LastNotifiedTag != "v0.4.0" {
 		t.Errorf("last_notified_tag = %q", st.LastNotifiedTag)
 	}
 
 	// Same tag on the next check: silent, even though it is still newer.
-	if c.check(context.Background()) {
+	if c.Check(context.Background()) {
 		t.Errorf("second check for the same tag emitted")
 	}
 	expectNoNotification(t, events)
 
 	// A newer tag is announced again, once.
 	srv.tag.Store("v0.4.1")
-	if !c.check(context.Background()) {
+	if !c.Check(context.Background()) {
 		t.Errorf("newer tag did not emit")
 	}
 	if ev := expectNotification(t, events, "system.update_available"); ev.Fields["version"] != "v0.4.1" {
 		t.Errorf("version = %q, want v0.4.1", ev.Fields["version"])
 	}
-	c.check(context.Background())
+	c.Check(context.Background())
 	expectNoNotification(t, events)
 
 	// An older or equal tag never notifies and does not touch the state,
 	// and neither does a newer rc tag (only plain vX.Y.Z is offered, #119).
 	for _, tag := range []string{"v0.3.4", "v0.3.0", "garbage", "v0.9.0-rc1"} {
 		srv.tag.Store(tag)
-		if c.check(context.Background()) {
+		if c.Check(context.Background()) {
 			t.Errorf("tag %q emitted", tag)
 		}
 	}
 	expectNoNotification(t, events)
 	if st := loadState(path); st.LastNotifiedTag != "v0.4.1" {
 		t.Errorf("last_notified_tag after older tags = %q", st.LastNotifiedTag)
+	}
+	// Result hears every lookup, newer or not (Linux login notice, #185).
+	if want := `["v0.4.0 true" "v0.4.0 true" "v0.4.1 true" "v0.4.1 true" "v0.3.4 false" "v0.3.0 false"]`; fmt.Sprintf("%q", results) != want {
+		t.Errorf("results = %q, want %s", results, want)
 	}
 }
 
@@ -187,12 +199,27 @@ func TestUpdateCheckerOffersReleaseToRC(t *testing.T) {
 	srv := newFakeReleaseServer(t, "v0.4.0")
 	events := captureNotifications(t)
 	c := newUpdateChecker(filepath.Join(t.TempDir(), "state.json"), "v0.4.0-rc3")
-	c.url = srv.URL
-	if !c.check(context.Background()) {
+	c.URL = srv.URL
+	if !c.Check(context.Background()) {
 		t.Fatalf("v0.4.0 not offered to v0.4.0-rc3")
 	}
 	if ev := expectNotification(t, events, "system.update_available"); ev.Fields["version"] != "v0.4.0" || ev.Fields["current"] != "v0.4.0-rc3" {
 		t.Errorf("fields = %v", ev.Fields)
+	}
+}
+
+// The Linux client names its update command in the event (#185).
+func TestUpdateCheckerCommandField(t *testing.T) {
+	srv := newFakeReleaseServer(t, "v0.4.0")
+	events := captureNotifications(t)
+	c := newUpdateChecker(filepath.Join(t.TempDir(), "state.json"), "v0.3.4")
+	c.URL = srv.URL
+	c.Command = "sudo smartthings-pc-control update"
+	if !c.Check(context.Background()) {
+		t.Fatal("no event")
+	}
+	if ev := expectNotification(t, events, "system.update_available"); ev.Fields["command"] != c.Command {
+		t.Errorf("command = %q", ev.Fields["command"])
 	}
 }
 
@@ -201,17 +228,17 @@ func TestUpdateCheckerSkipsDevBuildAndErrors(t *testing.T) {
 	events := captureNotifications(t)
 	for _, v := range []string{"dev", ""} {
 		c := newUpdateChecker(filepath.Join(t.TempDir(), "state.json"), v)
-		c.url = srv.URL
-		if c.check(context.Background()) {
+		c.URL = srv.URL
+		if c.Check(context.Background()) {
 			t.Errorf("version %q emitted", v)
 		}
 		// run must return immediately for dev builds without scheduling.
 		done := make(chan struct{})
-		c.after = func(time.Duration) <-chan time.Time {
+		c.After = func(time.Duration) <-chan time.Time {
 			t.Errorf("run(%q) scheduled a check", v)
 			return nil
 		}
-		go func() { c.run(make(chan struct{})); close(done) }()
+		go func() { c.Run(make(chan struct{})); close(done) }()
 		select {
 		case <-done:
 		case <-time.After(2 * time.Second):
@@ -229,8 +256,8 @@ func TestUpdateCheckerSkipsDevBuildAndErrors(t *testing.T) {
 	defer bad.Close()
 	path := filepath.Join(t.TempDir(), "state.json")
 	c := newUpdateChecker(path, "v0.3.4")
-	c.url = bad.URL
-	if c.check(context.Background()) {
+	c.URL = bad.URL
+	if c.Check(context.Background()) {
 		t.Errorf("HTTP 403 emitted")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -244,13 +271,13 @@ func TestUpdateCheckerRunSchedule(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	events := captureNotifications(t)
 	c := newUpdateChecker(path, "v0.3.4")
-	c.url = srv.URL
+	c.URL = srv.URL
 
 	// Fake clock: run asks for a wait, the test releases it.
 	var mu sync.Mutex
 	var waits []time.Duration
 	ticks := make(chan chan time.Time, 4)
-	c.after = func(d time.Duration) <-chan time.Time {
+	c.After = func(d time.Duration) <-chan time.Time {
 		mu.Lock()
 		waits = append(waits, d)
 		mu.Unlock()
@@ -260,7 +287,7 @@ func TestUpdateCheckerRunSchedule(t *testing.T) {
 	}
 	stop := make(chan struct{})
 	done := make(chan struct{})
-	go func() { c.run(stop); close(done) }()
+	go func() { c.Run(stop); close(done) }()
 
 	fire := func() {
 		select {
@@ -296,7 +323,7 @@ func TestUpdateCheckerRunSchedule(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
-	if len(waits) != 4 || waits[0] != updateCheckFirst || waits[1] != updateCheckEvery || waits[3] != updateCheckEvery {
+	if len(waits) != 4 || waits[0] != core.UpdateCheckFirst || waits[1] != core.UpdateCheckEvery || waits[3] != core.UpdateCheckEvery {
 		t.Errorf("waits = %v, want [10m 24h 24h 24h]", waits)
 	}
 	if srv.hits.Load() != 3 {
@@ -372,5 +399,71 @@ func TestBootTimeIsInThePast(t *testing.T) {
 	bt := bootTime()
 	if bt.After(time.Now()) || time.Since(bt) < time.Second {
 		t.Errorf("bootTime() = %v, not plausibly in the past", bt)
+	}
+}
+
+// #198: the checker looks up the configured channel at every check, and
+// the cache answers for the channel it was filled on only.
+func TestUpdateCheckerChannel(t *testing.T) {
+	srv := newFakeReleaseServer(t, "v0.5.0-rc2")
+	events := captureNotifications(t)
+	c := newUpdateChecker(filepath.Join(t.TempDir(), "state.json"), "v0.4.0")
+	c.URL = srv.URL
+	var latest core.LatestRelease
+	c.Latest = &latest
+	channel := "stable"
+	c.Channel = func() string { return channel }
+	if c.Check(context.Background()) {
+		t.Error("stable announced an rc")
+	}
+	channel = "pre"
+	if !c.Check(context.Background()) {
+		t.Fatal("pre did not announce the rc")
+	}
+	if ev := expectNotification(t, events, "system.update_available"); ev.Fields["version"] != "v0.5.0-rc2" {
+		t.Errorf("fields = %v", ev.Fields)
+	}
+	if latest.TagIn("pre") != "v0.5.0-rc2" || latest.TagIn("stable") != "" {
+		t.Errorf("cache pre=%q stable=%q", latest.TagIn("pre"), latest.TagIn("stable"))
+	}
+}
+
+// Kick checks at once instead of waiting for the schedule.
+func TestUpdateCheckerKick(t *testing.T) {
+	srv := newFakeReleaseServer(t, "v0.4.0")
+	captureNotifications(t)
+	c := newUpdateChecker(filepath.Join(t.TempDir(), "state.json"), "v0.3.4")
+	c.URL = srv.URL
+	c.After = func(time.Duration) <-chan time.Time { return nil } // never
+	stop := make(chan struct{})
+	defer close(stop)
+	go c.Run(stop)
+	c.Kick()
+	c.Kick() // folds into the pending one or runs after it; never blocks
+	deadline := time.Now().Add(2 * time.Second)
+	for srv.hits.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if srv.hits.Load() == 0 {
+		t.Fatal("Kick did not check")
+	}
+}
+
+// Before the first check on a channel only the announced tag is on
+// record; on stable an rc announced while on pre does not count.
+func TestUpdateInfoChannel(t *testing.T) {
+	notified := func(tag string) func() string { return func() string { return tag } }
+	for _, c := range []struct {
+		latest, channel, notified string
+		want                      stUpdate
+	}{
+		{"", "stable", "v1.3.0-rc2", stUpdate{}},
+		{"", "pre", "v1.3.0-rc2", stUpdate{Available: true, Latest: "v1.3.0-rc2"}},
+		{"", "stable", "v1.3.0", stUpdate{Available: true, Latest: "v1.3.0"}},
+		{"v1.2.9", "stable", "v1.3.0-rc2", stUpdate{Available: false, Latest: "v1.2.9"}},
+	} {
+		if got := core.UpdateInfo("v1.2.9", c.latest, c.channel, notified(c.notified)); got != c.want {
+			t.Errorf("%+v: %+v", c, got)
+		}
 	}
 }

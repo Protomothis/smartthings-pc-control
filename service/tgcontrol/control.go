@@ -150,7 +150,7 @@ var texts = map[string][2]string{
 	"btn_screenoff":  {"🖥 화면 끄기", "🖥 Screen off"},
 	"btn_sleep":      {"🌙 절전", "🌙 Sleep"},
 	"btn_restart":    {"🔄 재시작", "🔄 Restart"},
-	"btn_shutdown":   {"⏻ 종료", "⏻ Shut down"},
+	"btn_shutdown":   {"🔌 종료", "🔌 Shut down"},
 	"btn_cancel_sch": {"⏱ 예약 취소", "⏱ Cancel schedule"},
 	// /status
 	"st_uptime":    {"가동", "Uptime"},
@@ -372,12 +372,28 @@ func (c *Control) confirmKeyboard(name string) *telegram.InlineKeyboard {
 // power commands go through confirm:, and the last row cancels a schedule.
 // cancel:menu (rather than the grace message's bare cancel:) tells
 // HandleCallback the press came from the menu, which stays usable.
+//
+// A button whose command the catalogue does not have (the Linux client has
+// no lock, screen or sleep there, #185) is left out, and the rest close up
+// two to a row.
 func (c *Control) menuKeyboard() *telegram.InlineKeyboard {
-	return &telegram.InlineKeyboard{InlineKeyboard: [][]telegram.InlineButton{
-		{c.button("btn_lock", "cmd:lock"), c.button("btn_screenoff", "cmd:turnscreenoff")},
-		{c.button("btn_sleep", "confirm:suspend"), c.button("btn_restart", "confirm:restart")},
-		{c.button("btn_shutdown", "confirm:shutdown"), c.button("btn_cancel_sch", "cancel:menu")},
-	}}
+	all := []telegram.InlineButton{
+		c.button("btn_lock", "cmd:lock"), c.button("btn_screenoff", "cmd:turnscreenoff"),
+		c.button("btn_sleep", "confirm:suspend"), c.button("btn_restart", "confirm:restart"),
+		c.button("btn_shutdown", "confirm:shutdown"), c.button("btn_cancel_sch", "cancel:menu"),
+	}
+	var keep []telegram.InlineButton
+	for _, b := range all {
+		_, name, _ := strings.Cut(b.CallbackData, ":")
+		if strings.HasPrefix(b.CallbackData, "cancel:") || c.d.Commands.Known(name) {
+			keep = append(keep, b)
+		}
+	}
+	var rows [][]telegram.InlineButton
+	for i := 0; i < len(keep); i += 2 {
+		rows = append(rows, keep[i:min(i+2, len(keep))])
+	}
+	return &telegram.InlineKeyboard{InlineKeyboard: rows}
 }
 
 // ---- actions ------------------------------------------------------------------
@@ -459,7 +475,7 @@ func (c *Control) HandleCommand(ctx context.Context, chatID string, cmd string, 
 func (c *Control) handleCommand(ctx context.Context, chatID string, cmd string, args []string) (string, *telegram.InlineKeyboard, error) {
 	switch cmd {
 	case "help", "start":
-		return c.text("help"), nil, nil
+		return c.text("help") + c.extHelp(), nil, nil
 	case telegram.StaleCommand:
 		// Sent while the PC was asleep / offline; the poller already logged it.
 		text := ""
@@ -521,6 +537,10 @@ func (c *Control) handleCommand(ctx context.Context, chatID string, cmd string, 
 			return c.text("unmuted"), nil, nil
 		}
 		return c.mute(args)
+	}
+	if x, ok := c.extCommand(cmd); ok {
+		h, kb := x.Handle(ctx, c.lang(), args)
+		return h, kb, nil
 	}
 	return c.text("unknown_command", html.EscapeString("/"+cmd)) + "\n\n" + c.text("help"), nil, nil
 }
@@ -688,7 +708,7 @@ func (c *Control) HandleCallback(ctx context.Context, chatID string, msgID int, 
 	return c.WithHeader(h), toast, err
 }
 
-func (c *Control) handleCallback(_ context.Context, chatID string, msgID int, msgText string, data string) (string, string, error) {
+func (c *Control) handleCallback(ctx context.Context, chatID string, msgID int, msgText string, data string) (string, string, error) {
 	verb, arg, _ := strings.Cut(data, ":")
 	switch verb {
 	case "exec":
@@ -747,6 +767,8 @@ func (c *Control) handleCallback(_ context.Context, chatID string, msgID int, ms
 			return grace.html + "\n" + c.stamp("stamp_ran"), c.text("toast_executed"), nil
 		}
 		return appendStamp(keep(msgText), c.commandLabel(name), c.stamp("stamp_ran")), c.text("toast_executed"), nil
+	case ExtCallbackVerb:
+		return c.extCallback(ctx, data, arg)
 	}
 	return "", c.text("unknown_button"), fmt.Errorf("unknown callback %q", data)
 }
@@ -794,6 +816,8 @@ func (c *Control) EditKeyboard(data string) *telegram.InlineKeyboard {
 		if arg == "menu" {
 			return c.menuKeyboard()
 		}
+	case ExtCallbackVerb:
+		return c.extKB.take(data)
 	}
 	return nil
 }
@@ -864,6 +888,7 @@ func (c *Control) statusText() string {
 	if c.d.TrayMissing != nil && c.d.TrayMissing(session.ActiveUser) {
 		b.WriteString("\n" + c.text("tray_off_note"))
 	}
+	b.WriteString(c.extStatus())
 	return b.String()
 }
 
@@ -973,6 +998,9 @@ func (c *Control) Reconcile() {
 	}
 	cfg := c.d.Config().Telegram
 	key := controlKey(cfg)
+	if key != "" {
+		key += "\x00" + c.extKey()
+	}
 	if key == c.runner.key {
 		return
 	}
@@ -1075,7 +1103,7 @@ func (c *Control) startLocked(cfg config.TelegramConfig, key string) {
 	lang := cfg.Lang
 	go func() {
 		defer close(done)
-		if err := cli.SetMyCommands(ctx, botCommands(lang)); err != nil && ctx.Err() == nil {
+		if err := cli.SetMyCommands(ctx, append(botCommands(lang), c.extBotCommands(lang)...)); err != nil && ctx.Err() == nil {
 			logx.Printf("Telegram control: setMyCommands failed: %v", err)
 		}
 		logx.Printf("Telegram control: polling started")

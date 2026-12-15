@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Protomothis/smartthings-pc-control/internal/config"
@@ -112,5 +113,42 @@ func TestWebUISessionFollowsExposure(t *testing.T) {
 	ts.session = func() (session.Info, error) { return session.Info{}, errors.New("no session") }
 	if s := ts.sessionBlock(config.SmartThingsConfig{ExposeSession: true}); !s.Exposed || s.Locked != nil {
 		t.Errorf("nobody signed in = %+v, want exposed with locked unset", s)
+	}
+}
+
+// LoopbackHandler (the Linux client's local WebUI, #185) serves the pages
+// behind the secret login but keeps the loopback Host check: a rebound
+// domain is refused, 127.0.0.1 and localhost reach the login page.
+func TestLoopbackHandlerPagesWithLoopbackHost(t *testing.T) {
+	ts := newTestServer(t, config.Config{Secret: "s3cret"})
+	h := ts.LoopbackHandler(5002)
+	cases := []struct {
+		host string
+		want int
+	}{
+		{"127.0.0.1:5002", http.StatusOK},
+		{"localhost:5002", http.StatusOK},
+		{"evil.example:5002", http.StatusForbidden},
+		{"127.0.0.1:5003", http.StatusForbidden},
+	}
+	for _, c := range cases {
+		r := httptest.NewRequest("GET", "/login", nil)
+		r.Host = c.host
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != c.want {
+			t.Errorf("GET /login Host %s = %d, want %d", c.host, w.Code, c.want)
+		}
+		if c.want == http.StatusOK && !strings.Contains(w.Body.String(), `type="password"`) {
+			t.Errorf("GET /login Host %s: not the login page", c.host)
+		}
+	}
+	// The settings page still wants the login.
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Host = "127.0.0.1:5002"
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "/login" {
+		t.Errorf("GET / without login = %d %q, want 302 /login", w.Code, w.Header().Get("Location"))
 	}
 }

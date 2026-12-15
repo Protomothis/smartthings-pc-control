@@ -1,0 +1,3 @@
+# Everything here is installed on Linux as is (systemd unit, polkit rule, sh
+# scripts): LF in the working tree too, whatever core.autocrlf says.
+* text eol=lf

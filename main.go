@@ -100,9 +100,15 @@ func main() {
 		ui.Run(Version, minimized)
 
 	case "toast":
-		// Invoked by toast notification action buttons (stpc:// protocol)
+		// Invoked by toast notification action buttons (stpc:// protocol).
+		// The update toast's [지금 업데이트] goes to the app (its update
+		// page and question), the grace toast's buttons to the service.
 		if len(os.Args) > 2 {
-			gui.HandleToastAction(os.Args[2])
+			if gui.IsUpdateToastAction(os.Args[2]) {
+				ui.RunUpdateRequest(Version)
+			} else {
+				gui.HandleToastAction(os.Args[2])
+			}
 		}
 
 	case "user-action":

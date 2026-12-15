@@ -6,6 +6,8 @@
   "ui.sharing.user.hint": "Also sends the signed-in Windows account name",
   "ui.sharing.nowplaying.hint": "Sends title, artist and app. Off, only whether something plays",
   "ui.sharing.activity.hint": "Sends only whether the listed programs run",
+  "ui.sharing.telemetry": "Share usage (CPU, GPU, power)",
+  "ui.sharing.telemetry.hint": "Shows CPU and GPU usage and power on the PC device card",
   "ui.sharing.watch.priority": "Lower numbers win. Routines pick them as 'Watch 1–5' on the PC device",
   "ui.sharing.watch.hint": "File names only, no path. Removing one breaks routines using its slot",
   "ui.sharing.watch.full": "All five slots are taken. Remove one to add another",

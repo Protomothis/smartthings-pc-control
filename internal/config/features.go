@@ -1,5 +1,7 @@
 package config
 
+import "runtime"
+
 const (
 	// AwakeMaxMinutes caps one keep-awake period at a day; 0 (until turned
 	// off) is the way to ask for longer.
@@ -55,6 +57,22 @@ type MediaConfig struct {
 	// the playback status alone follows Enabled (service/nowplaying.go).
 	NowPlaying bool `json:"now_playing"`
 }
+
+// TelemetryConfig is the "telemetry" object in config.json (#188): whether
+// the service samples CPU/GPU usage and power for the status document. A
+// missing key keeps the platform default (DefaultTelemetry) because Load
+// decodes over Default.
+type TelemetryConfig struct {
+	// Enabled runs the sampler and reports its readings; off, the four
+	// status fields are null and "telemetry" is not in features.
+	Enabled bool `json:"enabled"`
+}
+
+// DefaultTelemetry is telemetry.enabled without the key: on for the
+// Windows desktop, off for the Linux client, where reading GPU figures
+// starts nvidia-smi every few seconds and a server operator opts in
+// (`setup --telemetry on`).
+func DefaultTelemetry() bool { return runtime.GOOS != "linux" }
 
 // NotifyPCConfig is the "notify_pc" object in config.json (§4). The
 // "speak" and "voice" keys of the dropped read-aloud feature (2026-10-01)

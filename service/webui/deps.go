@@ -10,9 +10,8 @@ import (
 	"github.com/Protomothis/smartthings-pc-control/service/session"
 	"github.com/Protomothis/smartthings-pc-control/service/status"
 	"github.com/Protomothis/smartthings-pc-control/service/telegram"
+	"github.com/Protomothis/smartthings-pc-control/service/telemetry"
 	"github.com/Protomothis/smartthings-pc-control/useraction"
-
-	"golang.org/x/sys/windows"
 )
 
 // Deps is everything the WebUI and /api read and drive. The root service
@@ -34,7 +33,23 @@ type Deps struct {
 	Logins *ratelimit.Lockout
 	// UserToken is WTSQueryUserToken: who is logged on to a session, for
 	// the local login's "is it that session's own user" check (#131).
-	UserToken func(session uint32) (windows.Token, error)
+	UserToken func(session uint32) (Token, error)
+	// Features is the status "features" list of this client (stapi's
+	// Deps.Features, edge-driver.md §3.2), handed to the page so it hides
+	// what the driver hides (#193). nil is the Windows client, which offers
+	// every command.
+	Features func() []string
+	// Logs is the newest lines of the service log, at most n, oldest first
+	// (#193): the Linux client reads its unit's journal. nil reads the log
+	// file logx writes (Windows).
+	Logs func(ctx context.Context, n int) ([]string, error)
+	// TelemetryHistory is the sampler's kept readings after since, oldest
+	// first (telemetry.Sampler.History), for the page's usage graphs
+	// (#193); nil has none.
+	TelemetryHistory func(since time.Time) []telemetry.Sample
+	// Extensions are the optional add-ons' cards (ext.go, #186): the Linux
+	// client's Proxmox extension. Nil on Windows.
+	Extensions []Extension
 
 	Status    Status
 	Hub       Hub

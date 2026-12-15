@@ -43,6 +43,7 @@ import (
 
 	"github.com/Protomothis/smartthings-pc-control/internal/config"
 	"github.com/Protomothis/smartthings-pc-control/service/stapi"
+	"github.com/Protomothis/smartthings-pc-control/service/status"
 	"github.com/Protomothis/smartthings-pc-control/useraction"
 )
 
@@ -293,6 +294,7 @@ func goldenConfig() Config {
 		Activity:      goldenActivityConfig(),
 		Media:         MediaConfig{Enabled: true, NowPlaying: true},
 		NotifyPC:      NotifyPCConfig{Enabled: true},
+		Telemetry:     TelemetryConfig{Enabled: true},
 		Presets: []Preset{
 			{Slot: 3, Name: "게임 모드", Type: "program", Path: `C:\Games\Steam\steam.exe`, Args: []string{"-bigpicture"}},
 			{Slot: 1, Name: "대시보드", Type: "url", Path: "https://example.com/dashboard"},
@@ -345,7 +347,7 @@ func goldenWorld(t *testing.T, cfg Config, opts worldOpts) *fakeAwake {
 	t.Cleanup(func() {
 		stPushFlush(t)
 		Version = savedVersion
-		latestRelease.Store(savedLatest)
+		latestRelease.Set(savedLatest, "")
 	})
 
 	// machine_id: read once per process from the registry. Force the real
@@ -377,6 +379,13 @@ func goldenWorld(t *testing.T, cfg Config, opts worldOpts) *fakeAwake {
 	sources.sessionQuery = func() (sessionInfo, error) { return sessionInfo{Locked: opts.locked, User: "golden"}, nil }
 	// tray: the tray app takes the user-session commands (#164).
 	sources.tray = func() bool { return true }
+	// telemetry (#188): a desktop with an NVIDIA GPU and no RAPL counter.
+	savedTelemetry := sources.telemetry
+	sources.telemetry = func() status.Telemetry {
+		f := func(v float64) *float64 { return &v }
+		return status.Telemetry{CPUPercent: f(37.2), GPUPercent: f(12), GPUWatts: f(85.3), WattsReadable: true, GPUReadable: true}
+	}
+	t.Cleanup(func() { sources.telemetry = savedTelemetry })
 	clock.idle = func() time.Time { return goldenNow }
 	noteIdleHeartbeat(754)
 	t.Cleanup(func() {
@@ -422,16 +431,9 @@ func goldenWorld(t *testing.T, cfg Config, opts worldOpts) *fakeAwake {
 	noteMediaSampleChange(goldenTrack, goldenNow.Add(-20*time.Second))
 
 	// last_command: a preset run from SmartThings five minutes ago.
-	lastRemoteMu.Lock()
-	savedRemote := lastRemote
-	lastRemote = remoteRecord{Command: "preset", From: goldenHub, Origin: "smartthings", At: goldenNow.Add(-5 * time.Minute),
-		Preset: &presetRecord{Slot: 3, Name: "게임 모드", Result: "started"}}
-	lastRemoteMu.Unlock()
-	t.Cleanup(func() {
-		lastRemoteMu.Lock()
-		lastRemote = savedRemote
-		lastRemoteMu.Unlock()
-	})
+	savedRemote := lastRemote.Swap(remoteRecord{Command: "preset", From: goldenHub, Origin: "smartthings", At: goldenNow.Add(-5 * time.Minute),
+		Preset: &presetRecord{Slot: 3, Name: "게임 모드", Result: "started"}})
+	t.Cleanup(func() { lastRemote.Swap(savedRemote) })
 
 	if opts.schedule {
 		// The stub is the safety net: the timer is cancelled at cleanup,
@@ -487,7 +489,7 @@ func offWorld(t *testing.T) {
 
 	savedVersion, savedLatest := Version, latestReleaseTag()
 	Version = "v1.2.0"
-	latestRelease.Store("")
+	latestRelease.Set("", "")
 	machineID()
 	savedID := machineIDValue
 	machineIDValue = goldenMachineID
@@ -495,7 +497,7 @@ func offWorld(t *testing.T) {
 	lastShutdownClean.Store(false)
 	t.Cleanup(func() {
 		Version = savedVersion
-		latestRelease.Store(savedLatest)
+		latestRelease.Set(savedLatest, "")
 		machineIDValue = savedID
 		lastShutdownClean.Store(savedClean)
 	})
@@ -527,17 +529,15 @@ func offWorld(t *testing.T) {
 	sys.sessionPresent = func() bool { return true }
 	// No tray app yet (#164): it has not been started since the install.
 	sources.tray = func() bool { return false }
+	// Telemetry on by default, but nothing sampled yet: every figure null
+	// and no "telemetry" feature (#188).
+	savedTelemetry := sources.telemetry
+	sources.telemetry = func() status.Telemetry { return status.Telemetry{} }
+	t.Cleanup(func() { sources.telemetry = savedTelemetry })
 	t.Cleanup(func() { sys.sessionPresent, sources.tray = savedPresent, savedTray })
 
-	lastRemoteMu.Lock()
-	savedRemote := lastRemote
-	lastRemote = remoteRecord{}
-	lastRemoteMu.Unlock()
-	t.Cleanup(func() {
-		lastRemoteMu.Lock()
-		lastRemote = savedRemote
-		lastRemoteMu.Unlock()
-	})
+	savedRemote := lastRemote.Swap(remoteRecord{})
+	t.Cleanup(func() { lastRemote.Swap(savedRemote) })
 }
 
 // TestContractStatusOff pins the other end from status.full.json: what a

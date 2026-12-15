@@ -65,6 +65,11 @@ func TestShotsUpdate(t *testing.T) {
 				u = state("v1.2.4", func(_ *UI, p *updatePage) { p.checking = true })
 				shotW(t, dir, name("checking"), w, winHt, u.layout)
 
+				// An rc build on stable, switching to pre: not saved yet (#198).
+				u = state("v1.3.0-rc2", func(_ *UI, p *updatePage) { p.latest, p.checkedAt = sampleCheck("v1.2.5"), time.Now() })
+				u.pages[pageUpdate].(*updatePage).channelSel = 1
+				shotW(t, dir, name("channel"), w, winHt, u.layout)
+
 				if w != 480 {
 					continue
 				}

@@ -19,11 +19,16 @@ import (
 // forms.base, forms.go) rather than a zero Config, or telegram/notify would be
 // reset to zero values.
 type Config struct {
-	Port          int    `json:"port"`
-	Secret        string `json:"secret"`
-	WebUIRemote   bool   `json:"webui_remote"`
-	ShutdownGrace bool   `json:"shutdown_grace"`
-	GraceSeconds  int    `json:"grace_seconds"`
+	Port int `json:"port"`
+	// Secret comes in plain text only with the local trusted session
+	// (#196); otherwise it is "" and SecretSet says whether one is stored.
+	// On POST "" keeps the stored secret and "-" clears it (wireConfig).
+	Secret string `json:"secret"`
+	// SecretSet is read only: whether the service has a secret.
+	SecretSet     bool `json:"secret_set,omitempty"`
+	WebUIRemote   bool `json:"webui_remote"`
+	ShutdownGrace bool `json:"shutdown_grace"`
+	GraceSeconds  int  `json:"grace_seconds"`
 	// Telegram is the "telegram" object (design doc §10); Notify is the
 	// "notify" catalogue: Category → Kind → enabled.
 	Telegram TelegramConfig             `json:"telegram"`
@@ -35,6 +40,9 @@ type Config struct {
 	Activity ActivityConfig `json:"activity"`
 	// Media is the "media" object (#104): volume and media-key commands.
 	Media MediaConfig `json:"media"`
+	// Telemetry is the "telemetry" object (#188): CPU/GPU usage and power
+	// in the status, the sharing tab's switch.
+	Telemetry TelemetryConfig `json:"telemetry"`
 	// NotifyPC is the "notify_pc" object (#106); Presets the "presets"
 	// list (#109): the settings tab's 미디어·알림 section (notify_section.go)
 	// and the presets tab (presets_tab.go) edit them.
@@ -44,14 +52,34 @@ type Config struct {
 	// omitempty: a POST without the key keeps the stored value, so "off"
 	// has to be sent.
 	Debug bool `json:"debug"`
+	// UpdateChannel is "stable" or "pre" (#198), the update page's choice.
+	// omitempty: an empty value (an older service sent none) is not sent
+	// back, so the service keeps what it has.
+	UpdateChannel string `json:"update_channel,omitempty"`
 	// PresetsMasked is the service saying Presets come without their
 	// paths and arguments: this client has no local trusted session. Read
 	// only; never sent back (wireConfig).
 	PresetsMasked bool `json:"presets_masked,omitempty"`
+	// clearSecret is a save that empties a shown secret: wireConfig sends
+	// "-", since "" keeps the stored one (#196). Set by the settings form.
+	clearSecret bool
 }
+
+// HasSecret reports whether the service has a secret, whether or not this
+// client was handed its value.
+func (c Config) HasSecret() bool { return c.Secret != "" || c.SecretSet }
+
+// secretHidden reports whether the service has a secret it did not hand
+// over: a session other than the local trusted one (#196).
+func (c Config) secretHidden() bool { return c.Secret == "" && c.SecretSet }
 
 // NotifyPCConfig mirrors service.NotifyPCConfig.
 type NotifyPCConfig struct {
+	Enabled bool `json:"enabled"`
+}
+
+// TelemetryConfig mirrors config.TelemetryConfig (#188).
+type TelemetryConfig struct {
 	Enabled bool `json:"enabled"`
 }
 

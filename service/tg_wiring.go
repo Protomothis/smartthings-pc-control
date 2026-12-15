@@ -4,9 +4,9 @@ package service
 
 import (
 	"context"
-	"slices"
 	"time"
 
+	"github.com/Protomothis/smartthings-pc-control/service/core"
 	"github.com/Protomothis/smartthings-pc-control/service/tgcontrol"
 	"github.com/Protomothis/smartthings-pc-control/useraction"
 )
@@ -40,14 +40,7 @@ func (tgCommands) Known(name string) bool {
 	return ok
 }
 
-func (tgCommands) GraceCommands() []string {
-	names := make([]string, 0, len(graceCommands))
-	for name := range graceCommands {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return names
-}
+func (tgCommands) GraceCommands() []string { return core.GraceCommandList() }
 
 func (tgCommands) RunNow(name string) bool {
 	_, ok := dispatchCommand(name, "telegram", originTelegram, dispatchImmediate)

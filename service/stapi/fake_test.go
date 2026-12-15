@@ -24,7 +24,10 @@ const (
 )
 
 // fakeSource answers the status with fixed values.
-type fakeSource struct{ wol status.WoLStatus }
+type fakeSource struct {
+	wol status.WoLStatus
+	tel status.Telemetry
+}
 
 func (fakeSource) MachineID() string                { return testMachineID }
 func (fakeSource) Hostname() string                 { return "TEST-PC" }
@@ -45,6 +48,7 @@ func (fakeSource) Audio(config.Config) status.Audio { return status.Audio{} }
 func (fakeSource) Media(config.Config) status.Media { return status.Media{Status: "none"} }
 func (f fakeSource) WoLScan() status.WoLStatus      { return f.wol }
 func (fakeSource) TrayConnected() bool              { return false }
+func (f fakeSource) Telemetry() status.Telemetry    { return f.tel }
 
 // fakeCommands knows no command and schedules nothing.
 type fakeCommands struct{}

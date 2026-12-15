@@ -22,21 +22,25 @@ import (
 // fast, but a stalled connection must not hang the progress dialog forever).
 const downloadTimeout = 10 * time.Minute
 
-// updateCheck is one answer from GitHub: the newest app release and the
-// release list it was picked from, for the release notes (#135).
+// updateCheck is one answer from GitHub: the newest app release on an
+// update channel, the release list it was picked from, for the release
+// notes (#135), and the channel (#198).
 type updateCheck struct {
-	rel  *release.Info
-	list []release.Info
+	rel     *release.Info
+	list    []release.Info
+	channel string
 }
 
-// checkLatestRelease asks GitHub for the newest published app release
-// (plain vX.Y.Z, no prerelease, no Edge driver tag; #119). The request,
+// checkLatestRelease asks GitHub for the newest published app release on
+// channel (#198): on stable a plain vX.Y.Z that is no prerelease, on pre
+// an rc too, never an Edge driver tag (#119). The request,
 // selection, asset lookup and version comparison live in internal/release
 // so the service can share them for system.update_available. A variable so
 // tests can answer without the network.
-var checkLatestRelease = func() (updateCheck, error) {
-	rel, list, err := release.LatestWithList(context.Background(), &http.Client{Timeout: 8 * time.Second})
-	return updateCheck{rel: rel, list: list}, err
+var checkLatestRelease = func(channel string) (updateCheck, error) {
+	channel = release.NormalizeChannel(channel)
+	rel, list, err := release.LatestIn(context.Background(), &http.Client{Timeout: 8 * time.Second}, channel)
+	return updateCheck{rel: rel, list: list, channel: channel}, err
 }
 
 // fetchManifest downloads and verifies rel's signed update manifest (#66).

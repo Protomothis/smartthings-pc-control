@@ -60,7 +60,8 @@ function lifecycle.added(driver, device)
   profiles.remove_children(driver)
   -- Created by this run, so on the current profile: record the name (the hub
   -- does not always expose it) and let `ensure` confirm there is nothing to do.
-  profiles.remember(device)
+  -- #185: SSDP may have created it on the server profile.
+  profiles.remember(device, discovery.created_profile(device.device_network_id))
   profiles.ensure(device)
   -- §6.5: a device SSDP just created arrives with the address it was found at.
   discovery.adopt(device)

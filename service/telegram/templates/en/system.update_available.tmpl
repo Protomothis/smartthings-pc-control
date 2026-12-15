@@ -1,5 +1,5 @@
 {{define "title"}}Update available{{end}}
-{{define "summary"}}Release <b>{{.Fields.version}}</b> is available (current {{.Fields.current}}){{end}}
+{{define "summary"}}Release <b>{{.Fields.version}}</b> is available (current {{.Fields.current}}){{with .Fields.command}} · <code>{{.}}</code>{{end}}{{end}}
 {{define "fields"}}
 New version: <code>{{.Fields.version}}</code>
 Current: <code>{{.Fields.current}}</code>

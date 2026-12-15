@@ -52,6 +52,13 @@ var catalogue = []notify.Event{
 	{Category: "system", Kind: "tray_wake_failed", Fields: map[string]string{"command": "screenoff", "error": "no active session"}},
 	{Category: "system", Kind: "test", Fields: map[string]string{}},
 	{Category: "system", Kind: "digest", Fields: map[string]string{"count": "3", "period": "22:00–07:00", "items": "🔌 remote.received lock\n⏱ schedule.executed sleep\n🛡 security.unauthorized 10.0.0.5"}},
+
+	// #186: the Proxmox extension's note on a host power-off and its guest
+	// actions.
+	{Category: "power", Kind: "stopping", Fields: map[string]string{"reason": "shutdown", "note": "실행 중 게스트 2개: 101 web, 102 db"}},
+	{Category: "remote", Kind: "grace_scheduled", Fields: map[string]string{"command": "shutdown", "from": "192.168.1.20", "delay": "5분", "execute_at": "14:40:00", "note": "실행 중 게스트 1개: 101 web"}},
+	{Category: "schedule", Kind: "created", Fields: map[string]string{"command": "shutdown", "origin": "telegram", "delay": "30분", "execute_at": "15:05:00", "note": "실행 중 게스트 1개: 101 web"}},
+	{Category: "extension", Kind: "action", Fields: map[string]string{"ext": "proxmox", "title": "Proxmox", "text": "▶ 101 web 켜짐 (WebUI)"}},
 }
 
 var goldenTime = time.Date(2026, 9, 10, 14, 35, 0, 0, time.Local)
@@ -212,6 +219,29 @@ func TestRenderMissingFieldIsEmptyNotNoValue(t *testing.T) {
 	}
 	if strings.Contains(out, "<no value>") {
 		t.Errorf("missing field rendered as <no value>: %q", out)
+	}
+}
+
+// The Linux client's update event carries the command that installs it
+// (#185); the summary shows it in both detail levels.
+func TestUpdateAvailableShowsCommand(t *testing.T) {
+	const cmd = "sudo smartthings-pc-control update"
+	for _, lang := range []string{LangKo, LangEn} {
+		for _, detail := range []string{DetailSimple, DetailFull} {
+			r, err := NewRenderer(lang, detail)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ev := notify.Event{Category: "system", Kind: "update_available", At: goldenTime,
+				Fields: map[string]string{"version": "v1.3.1", "current": "v1.3.0", "url": "https://x", "command": cmd}}
+			out, err := r.Render(ev, goldenPC)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out, "<code>"+cmd+"</code>") {
+				t.Errorf("%s/%s: command missing: %q", lang, detail, out)
+			}
+		}
 	}
 }
 

@@ -28,7 +28,10 @@ local poll = {}
 -- with an empty cloud record, so every row is painted once per generation
 -- (`ensure_rows`; platform notes "허브의 정의 캐시").
 poll.ROWS_VERSION = tostring(profiles.VERSION)
-poll.DEFAULT_INTERVAL = 30
+-- #194: 30 -> 15 s, the load card's pace (features.LOAD_MIN_SECONDS). What a
+-- poll costs does not grow with it: the rotation goes by time
+-- (`rotate_step`), `lastSeen` at most every 30 s (`emit.LAST_SEEN_SECONDS`).
+poll.DEFAULT_INTERVAL = 15
 -- First service release that speaks protocol 1 (§3): the floor below which the
 -- driver refuses. The feature level it nudges towards is
 -- features.RECOMMENDED_SERVICE_VERSION, next to where this is defined.
@@ -125,16 +128,46 @@ function poll.repaint_soon(driver, device, opts)
   fields.set(device, fields.REPAINT_LATE_TIMERS, timers)
 end
 
---- Follow `status.battery.present` onto the plain or the `-battery` profile
---- (`profiles.apply_battery`). A switch is repainted one second later, so the
+--- #188: true while the runtime state says the PC is on and its app answers.
+--- The load card never moves otherwise - a PC that is off, asleep, leaving
+--- or unreachable keeps the card it had (with dashes, `rows.offline_rows`).
+function poll.pc_present(device)
+  local s = fields.state(device)
+  return s.power_state == state.ON and s.app_down ~= true
+end
+
+--- Follow the status onto the profile it calls for: #185 `status.platform`
+--- and its desktop features onto the server profile and back
+--- (`profiles.apply_platform`), then
+--- `status.battery.present` onto the plain or the `-battery` profile
+--- (`profiles.apply_battery`), then #188 its telemetry onto the `-load` twin
+--- or off it (`profiles.apply_load`), then #194 whether it reads a GPU and
+--- watts onto the card with or without those rows (`profiles.apply_rows`) - one
+--- move per status, the next axis
+--- on a later one. A switch is repainted one second later, so the
 --- poll or push that got here finishes first. Returns the new profile name.
 function poll.follow_battery(driver, device, status)
-  local moved = profiles.apply_battery(device, features.battery_present(status))
+  local why = "platform-profile"
+  -- No body, no word on the platform (not "windows").
+  local moved = type(status) == "table"
+    and profiles.apply_platform(device, features.platform(status), features.offers_desktop(status))
+  if not moved then
+    why = "battery-profile"
+    moved = profiles.apply_battery(device, features.battery_present(status))
+  end
+  if not moved and type(status) == "table" and poll.pc_present(device) then
+    why = "load-profile"
+    moved = profiles.apply_load(device, features.telemetry_on(status))
+  end
+  if not moved and type(status) == "table" and poll.pc_present(device) then
+    why = "rows-profile"
+    moved = profiles.apply_rows(device, features.card_rows_readable(status))
+  end
   if moved and driver then
     pcall(function()
       driver:call_with_delay(1, function()
         poll.repaint_soon(driver, device)
-      end, "battery-profile")
+      end, why)
     end)
   end
   return moved
@@ -249,11 +282,19 @@ end
 -- the rotation (platform notes "이벤트 예산", 2026-10-01 migration)
 --------------------------------------------------------------------------------
 
---- A rotation step when one is due (`emit.rotate`): at most once per poll
---- interval (less a fifth, for timer jitter), so a command burst's answer
---- polls add none. The first step of a run only starts the clock, and there
---- is none while a paint is sending every row anyway. Called at the end of
---- every poll, successful or not. Returns how many rows went out.
+--- #194: the seconds between two rotation steps at poll `interval`:
+--- `emit.ROTATE_STEP_SECONDS`, or the interval when that is longer (a step
+--- can only come with a poll).
+function poll.rotate_step(interval)
+  return math.max(emit.ROTATE_STEP_SECONDS, math.floor(tonumber(interval) or poll.DEFAULT_INTERVAL))
+end
+
+--- A rotation step when one is due (`emit.rotate`): at most once per
+--- `rotate_step` (less a fifth, for timer jitter) - time, not polls, so a
+--- command burst's answer polls add none and a faster poll none either. The
+--- first step of a run only starts the clock, and there is none while a
+--- paint is sending every row anyway. Called at the end of every poll,
+--- successful or not. Returns how many rows went out.
 function poll.rotate_due(_driver, device, deps)
   if emit.painting(device) then
     return 0
@@ -264,12 +305,12 @@ function poll.rotate_due(_driver, device, deps)
     fields.set(device, fields.ROTATE_AT, now)
     return 0
   end
-  local interval = poll.interval((device or {}).preferences)
-  if now - at < interval * 4 / 5 then
+  local step = poll.rotate_step(poll.interval((device or {}).preferences))
+  if now - at < step * 4 / 5 then
     return 0
   end
   fields.set(device, fields.ROTATE_AT, now)
-  return emit.rotate(device, interval)
+  return emit.rotate(device, step)
 end
 
 --------------------------------------------------------------------------------

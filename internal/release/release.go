@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"sort"
@@ -86,30 +87,102 @@ func Fetch(ctx context.Context, client *http.Client, url string) (*Info, error) 
 // it (Edge driver releases, drafts and all). rel points into list; both
 // are nil when err is set.
 func FetchWithList(ctx context.Context, client *http.Client, url string) (rel *Info, list []Info, err error) {
+	return FetchIn(ctx, client, url, ChannelStable)
+}
+
+// LatestIn is LatestWithList for an update channel (#198): the newest
+// release the channel offers (NewestIn) and the whole list.
+func LatestIn(ctx context.Context, client *http.Client, channel string) (*Info, []Info, error) {
+	return FetchIn(ctx, client, API, channel)
+}
+
+// FetchIn is FetchWithList for an update channel: ErrNoRelease when the
+// channel finds nothing in the list.
+func FetchIn(ctx context.Context, client *http.Client, url, channel string) (rel *Info, list []Info, err error) {
+	if err := getJSON(ctx, client, url, &list); err != nil {
+		return nil, nil, err
+	}
+	rel = NewestIn(list, channel)
+	if rel == nil {
+		return nil, nil, ErrNoRelease
+	}
+	return rel, list, nil
+}
+
+// FetchList returns the release list at url as GitHub sent it, unfiltered
+// (see Newest and NewestPre).
+func FetchList(ctx context.Context, client *http.Client, url string) ([]Info, error) {
+	var list []Info
+	if err := getJSON(ctx, client, url, &list); err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+// TagAPI is the GitHub API URL of one release by tag; append the tag.
+const TagAPI = "https://api.github.com/repos/Protomothis/smartthings-pc-control/releases/tags/"
+
+// FetchTag returns the release tagged tag from base (TagAPI in
+// production). A draft, or a tag that is not an app release, is an error.
+func FetchTag(ctx context.Context, client *http.Client, base, tag string) (*Info, error) {
+	if !appTag.MatchString(tag) {
+		return nil, fmt.Errorf("%q is not an app release tag like v1.2.3", tag)
+	}
+	var rel Info
+	if err := getJSON(ctx, client, base+tag, &rel); err != nil {
+		return nil, err
+	}
+	if rel.Draft || rel.TagName != tag {
+		return nil, ErrNoRelease
+	}
+	return &rel, nil
+}
+
+// getJSON GETs url from the GitHub API and decodes the body into v.
+func getJSON(ctx context.Context, client *http.Client, url string, v any) error {
 	if client == nil {
 		client = http.DefaultClient
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, nil, fmt.Errorf("GitHub API: HTTP %d", resp.StatusCode)
+		return fmt.Errorf("GitHub API: HTTP %d", resp.StatusCode)
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
-		return nil, nil, err
+	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(v)
+}
+
+// appTag is any app release tag, prereleases included: v1.2.3 or
+// v1.2.3-rc1, never edge-v1.2.3.
+var appTag = regexp.MustCompile(`^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`)
+
+// NewestPre is Newest counting prereleases too (an rc tag, or a release
+// marked prerelease): the highest published app release by version. Drafts
+// and Edge driver releases are still skipped; nil when there is none.
+func NewestPre(list []Info) *Info {
+	var best *Info
+	var bestV Version
+	for i := range list {
+		r := &list[i]
+		if r.Draft || !appTag.MatchString(r.TagName) {
+			continue
+		}
+		v, ok := ParseVersion(r.TagName)
+		if !ok {
+			continue
+		}
+		if best == nil || v.Compare(bestV) > 0 {
+			best, bestV = r, v
+		}
 	}
-	rel = Newest(list)
-	if rel == nil {
-		return nil, nil, ErrNoRelease
-	}
-	return rel, list, nil
+	return best
 }
 
 // stableTag is an app release tag with no suffix: v1.2.3, never
@@ -151,13 +224,18 @@ func Newest(list []Info) *Info {
 // release (v1.2.1-rc3 gets v1.2.1, not v1.2.0); a build whose version does
 // not parse ("dev") gets nothing, as IsNewer never offers it anything.
 func NotesSince(list []Info, current string) []Info {
+	return notesSince(list, current, appRelease)
+}
+
+// notesSince is NotesSince with the release filter pick.
+func notesSince(list []Info, current string, pick func(*Info) (Version, bool)) []Info {
 	type entry struct {
 		v Version
 		r Info
 	}
 	var found []entry
 	for i := range list {
-		v, ok := appRelease(&list[i])
+		v, ok := pick(&list[i])
 		if ok && IsNewer(current, list[i].TagName) {
 			found = append(found, entry{v, list[i]})
 		}
@@ -168,6 +246,54 @@ func NotesSince(list []Info, current string) []Info {
 		out[i] = e.r
 	}
 	return out
+}
+
+// Update channels (#198): config.json's update_channel. The Windows app,
+// the service's system.update_available and the Linux `update` command
+// all offer releases by it.
+const (
+	// ChannelStable offers releases only (plain vX.Y.Z, not marked
+	// prerelease); the default.
+	ChannelStable = "stable"
+	// ChannelPre offers prereleases (rc) too.
+	ChannelPre = "pre"
+)
+
+// NormalizeChannel maps a configured channel to ChannelStable or
+// ChannelPre: "pre" in any case, surrounding space ignored, is ChannelPre;
+// anything else, "" and unknown values included, is ChannelStable.
+func NormalizeChannel(s string) string {
+	if strings.EqualFold(strings.TrimSpace(s), ChannelPre) {
+		return ChannelPre
+	}
+	return ChannelStable
+}
+
+// NewestIn is the release channel offers from list: Newest on stable,
+// NewestPre on pre. Whether it is offered to a given build is IsNewer:
+// a prerelease build on stable (v1.3.0-rc2) is never offered a lower
+// release (v1.2.8) and moves on once a release of its own version or
+// higher (v1.3.0) is out, so switching from pre to stable never
+// downgrades.
+func NewestIn(list []Info, channel string) *Info {
+	if NormalizeChannel(channel) == ChannelPre {
+		return NewestPre(list)
+	}
+	return Newest(list)
+}
+
+// NotesSinceIn is NotesSince for an update channel: on pre the
+// prereleases newer than current are listed too, highest first.
+func NotesSinceIn(list []Info, current, channel string) []Info {
+	if NormalizeChannel(channel) != ChannelPre {
+		return NotesSince(list, current)
+	}
+	return notesSince(list, current, func(r *Info) (Version, bool) {
+		if r.Draft || !appTag.MatchString(r.TagName) {
+			return Version{}, false
+		}
+		return ParseVersion(r.TagName)
+	})
 }
 
 // versionHeading is the "## [v1.2.0] - 2026-10-03" line a CHANGELOG.md
@@ -215,6 +341,15 @@ type Version struct {
 // optional suffix of letters, digits, dots and dashes.
 func ParseVersion(v string) (ver Version, ok bool) {
 	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+	// Build metadata ("+test", "+186") names a build, not a version: as in
+	// semver it takes no part in the order (#197), so a local build of rc3
+	// still sees rc4 as newer.
+	if base, build, ok := strings.Cut(v, "+"); ok {
+		if !validPre(build) || strings.Contains(build, "+") {
+			return Version{}, false
+		}
+		v = base
+	}
 	core, pre, hasPre := strings.Cut(v, "-")
 	if hasPre && !validPre(pre) {
 		return Version{}, false

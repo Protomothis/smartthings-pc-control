@@ -28,6 +28,9 @@ type shareFormState struct {
 	ExposeSession     bool
 	ExposeSessionUser bool
 	NowPlaying        bool
+	// Telemetry is telemetry.enabled (#188): load figures, not about the
+	// people using the PC.
+	Telemetry bool
 	// Activity is the running-app detection toggle and watch list.
 	Activity ActivityConfig
 }
@@ -39,6 +42,7 @@ func shareStateFromConfig(cfg Config) shareFormState {
 		ExposeSession:     cfg.SmartThings.ExposeSession,
 		ExposeSessionUser: cfg.SmartThings.ExposeSessionUser,
 		NowPlaying:        cfg.Media.NowPlaying,
+		Telemetry:         cfg.Telemetry.Enabled,
 		Activity:          cloneActivity(cfg.Activity),
 	}
 }
@@ -58,6 +62,7 @@ func (s shareFormState) applyTo(base Config) Config {
 	cfg.SmartThings.ExposeSession = s.ExposeSession
 	cfg.SmartThings.ExposeSessionUser = s.effectiveUser()
 	cfg.Media.NowPlaying = s.NowPlaying
+	cfg.Telemetry.Enabled = s.Telemetry
 	cfg.Activity = normalizeActivity(s.Activity)
 	return cfg
 }
@@ -67,6 +72,7 @@ func (s shareFormState) dirty(base Config) bool {
 	return s.ExposeSession != base.SmartThings.ExposeSession ||
 		s.effectiveUser() != base.SmartThings.ExposeSessionUser ||
 		s.NowPlaying != base.Media.NowPlaying ||
+		s.Telemetry != base.Telemetry.Enabled ||
 		!activityEqual(s.Activity, base.Activity)
 }
 

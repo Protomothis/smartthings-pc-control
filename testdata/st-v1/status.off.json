@@ -37,6 +37,7 @@
   "media": {
     "status": "none"
   },
+  "platform": "windows",
   "power": "on",
   "presets": [],
   "protocol": 1,
@@ -47,6 +48,15 @@
   "service_version": "v1.2.0",
   "session": {
     "exposed": false
+  },
+  "telemetry": {
+    "cpu_percent": null,
+    "cpu_watts": null,
+    "enabled": true,
+    "gpu_percent": null,
+    "gpu_readable": false,
+    "gpu_watts": null,
+    "watts_readable": false
   },
   "tray": {
     "connected": false

@@ -25,8 +25,9 @@ import (
 // is today's path (signed manifest, verified download, elevated swap);
 // tests use fakes and never download anything.
 type updater interface {
-	// check asks for the newest release. Network: off the window goroutine.
-	check() (gui.UpdateCheck, error)
+	// check asks for the newest release on channel (#198). Network: off
+	// the window goroutine.
+	check(channel string) (gui.UpdateCheck, error)
 	// prepare decides what can be done about chk for this version: apply
 	// in place, or only open the release page. Network too.
 	prepare(chk gui.UpdateCheck, version string) gui.UpdatePlan
@@ -39,7 +40,9 @@ type updater interface {
 // selfUpdater is the exe replacing itself (gui/export_update.go).
 type selfUpdater struct{}
 
-func (selfUpdater) check() (gui.UpdateCheck, error) { return gui.CheckLatestRelease() }
+func (selfUpdater) check(channel string) (gui.UpdateCheck, error) {
+	return gui.CheckLatestRelease(channel)
+}
 
 func (selfUpdater) prepare(chk gui.UpdateCheck, version string) gui.UpdatePlan {
 	return gui.PrepareUpdate(chk, version)
@@ -81,6 +84,11 @@ type updatePage struct {
 	auto                                        widget.Bool
 	autoSet                                     bool
 
+	// The update channel (#198): a setting of the service, so the page
+	// is a form (forms.go) for it; channelSel indexes updateChannels.
+	channelChips chipGroup
+	channelSel   int
+
 	// Window goroutine only.
 	checking  bool
 	checkErr  error
@@ -97,6 +105,10 @@ type updatePage struct {
 	running  bool
 	prog     gui.UpdateProgress
 	stopping context.CancelFunc
+
+	// askPending: the update toast's button opened the page, so the update
+	// question comes up once the release and its plan are known.
+	askPending bool
 }
 
 func newUpdatePage() screen { return &updatePage{upd: pickUpdater(gui.InstalledByInstaller())} }
@@ -106,6 +118,7 @@ func (p *updatePage) title(u *UI) string { return u.t("update.manual") }
 // shown takes the shell's answer and checks again when the page knows
 // nothing recent.
 func (p *updatePage) shown(u *UI, s snapshot) {
+	p.askPending = false // a request the user walked away from does not come back
 	p.adopt(s)
 	if !p.checking && !p.running && (!p.latest.Valid() || (!p.checkedAt.IsZero() && time.Since(p.checkedAt) > recheckAfter)) {
 		p.startCheck(u)
@@ -113,10 +126,11 @@ func (p *updatePage) shown(u *UI, s snapshot) {
 }
 
 // adopt takes the shell's check when it knows a newer release than the
-// page.
+// page on the same channel: after a channel change the shell's older
+// answer is another channel's.
 func (p *updatePage) adopt(s snapshot) {
 	c := s.updateCheck
-	if !c.Valid() {
+	if !c.Valid() || c.Channel() != channelOf(s) {
 		return
 	}
 	if !p.latest.Valid() || gui.IsNewerRelease(p.latest.Tag(), c.Tag()) {
@@ -128,9 +142,9 @@ func (p *updatePage) adopt(s snapshot) {
 // badge. Window goroutine.
 func (p *updatePage) startCheck(u *UI) {
 	p.checking, p.checkErr = true, nil
-	upd := p.upd
+	upd, channel := p.upd, u.updateChannel()
 	go func() {
-		chk, err := upd.check()
+		chk, err := upd.check(channel)
 		if err == nil {
 			tag := chk.Tag()
 			u.update(func(s *snapshot) {
@@ -209,6 +223,51 @@ func (p *updatePage) askUpdate(u *UI) {
 	})
 }
 
+// requestUpdatePage is the update toast's [지금 업데이트] reaching this app
+// (gui.Instance.WatchUpdateRequest): the window comes up on the update
+// page and asks to update. Safe from any goroutine.
+func (u *UI) requestUpdatePage() {
+	u.Show()
+	u.onWindow(u.openUpdateAsk)
+}
+
+// openUpdateAsk puts the update page in front and has it ask as soon as
+// it can (askWhenReady). The question is the page's own, so the toast
+// never installs anything by itself. Window goroutine.
+func (u *UI) openUpdateAsk() {
+	p, ok := u.pages[pageUpdate].(*updatePage)
+	if !ok {
+		return
+	}
+	if u.nav.top() != p {
+		u.open(pageUpdate)
+	}
+	p.askPending = !p.running // after open: shown drops an old request
+	u.invalidate()
+}
+
+// askWhenReady asks the pending update question once the page knows what
+// it can do: it waits for the check and the plan, asks when the update can
+// be applied, and otherwise drops the request — the page itself then shows
+// why not (up to date, a dev build, an unsigned release, a failed check).
+// Window goroutine.
+func (p *updatePage) askWhenReady(u *UI, planned bool) {
+	if !p.askPending {
+		return
+	}
+	switch {
+	case p.running:
+	case p.checking && !p.latest.Valid():
+		return // still finding out
+	case !p.offered(u):
+	case !planned:
+		return // the plan is on its way (syncPlan)
+	case p.plan.CanApply():
+		p.askUpdate(u)
+	}
+	p.askPending = false
+}
+
 // startUpdate runs the update with its progress on the page. On success
 // the installer waits for this process: the app quits. Window goroutine.
 func (p *updatePage) startUpdate(u *UI) {
@@ -245,7 +304,7 @@ func (p *updatePage) hero(u *UI) hero {
 	if cur == "" {
 		cur = "dev"
 	}
-	h := hero{icon: "update", tone: toneOff, sub: fmt.Sprintf(u.t("ui.update.current"), cur)}
+	h := hero{icon: "update", tone: toneOff, sub: fmt.Sprintf(u.t("ui.update.current"), cur) + " · " + u.channelLabel()}
 	switch {
 	case p.running:
 		h.tone, h.headline = toneAccent, u.t("ui.update.hero.running")
@@ -266,7 +325,7 @@ func (p *updatePage) hero(u *UI) hero {
 		}
 	default:
 		h.icon, h.tone, h.headline = "ok", toneOK, u.t("ui.update.hero.uptodate")
-		h.sub = fmt.Sprintf(u.t("ui.update.using"), cur)
+		h.sub = fmt.Sprintf(u.t("ui.update.using"), cur) + " · " + u.channelLabel()
 	}
 	return h
 }
@@ -277,6 +336,9 @@ func (p *updatePage) body(gtx C, u *UI, s snapshot) D {
 	}
 	if p.auto.Update(gtx) {
 		u.prefs.Set(prefCheckUpdates, p.auto.Value)
+	}
+	if i := p.channelChips.Clicked(gtx, len(updateChannels)); i >= 0 {
+		p.channelSel = i
 	}
 	p.adopt(s)
 	if p.checkBtn.Clicked(gtx) && !p.checking && !p.running {
@@ -292,6 +354,7 @@ func (p *updatePage) body(gtx C, u *UI, s snapshot) D {
 			_ = openURL(p.plan.Page)
 		}
 	}
+	p.askWhenReady(u, planned)
 	if p.page.Clicked(gtx) && p.latest.Valid() {
 		_ = openURL(p.latest.Page())
 	}
@@ -327,7 +390,10 @@ func (p *updatePage) body(gtx C, u *UI, s snapshot) D {
 		blocks = append(blocks, section(th, u.t("ui.update.notes"), func(gtx C) D { return p.notesCard(gtx, u) }))
 	}
 	blocks = append(blocks, section(th, u.t("ui.update.settings"), func(gtx C) D {
-		return toggleRow(gtx, th, &p.auto, u.t("update.check"), u.t("ui.update.auto.hint"))
+		return rows(gtx,
+			func(gtx C) D { return toggleRow(gtx, th, &p.auto, u.t("update.check"), u.t("ui.update.auto.hint")) },
+			func(gtx C) D { return p.channelRow(gtx, u) },
+		)
 	}))
 	return sections(gtx, blocks...)
 }
