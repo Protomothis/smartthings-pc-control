@@ -150,7 +150,7 @@ var texts = map[string][2]string{
 	"btn_screenoff":  {"🖥 화면 끄기", "🖥 Screen off"},
 	"btn_sleep":      {"🌙 절전", "🌙 Sleep"},
 	"btn_restart":    {"🔄 재시작", "🔄 Restart"},
-	"btn_shutdown":   {"⏻ 종료", "⏻ Shut down"},
+	"btn_shutdown":   {"🔌 종료", "🔌 Shut down"},
 	"btn_cancel_sch": {"⏱ 예약 취소", "⏱ Cancel schedule"},
 	// /status
 	"st_uptime":    {"가동", "Uptime"},
