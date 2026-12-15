@@ -58,12 +58,7 @@ local ATTRIBUTES = {
   -- #188: the load card (component `load`).
   [caps.LOAD_CPU] = { usage = true },
   [caps.LOAD_GPU] = { usage = true },
-  [caps.LOAD_POWER] = { draw = true },
-  -- #194: its trend rows (device/rows.lua `load_trend`, no status body makes
-  -- them) and the standard power meter.
-  [caps.LOAD_CPU_TREND] = { trend = true },
-  [caps.LOAD_GPU_TREND] = { trend = true },
-  [caps.LOAD_POWER_TREND] = { trend = true },
+  -- #194: and the standard power meter.
   [features.CAP_POWER_METER] = { power = true },
   [features.CAP_BATTERY] = { battery = true },
   [features.CAP_POWER_SOURCE] = { powerSource = true },

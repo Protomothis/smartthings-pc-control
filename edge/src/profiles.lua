@@ -28,21 +28,32 @@
 -- server, battery and load, and each `apply_*` changes its own axis and keeps
 -- the other two off the name the device is on.
 --
--- Everything here is pure except `remember`, `ensure`, `apply_battery`,
--- `apply_platform`, `remove_child` and `remove_children`, which touch the
+-- #194: more axes, inside the load card only - its optional rows
+-- (`CARD_ROWS`): the GPU row, which a PC without a GPU reading (a headless
+-- server, an Intel iGPU on Linux) shows as "—" for good, and the power row,
+-- which a PC that reads no watts (no RAPL counter, no NVIDIA GPU) cannot
+-- fill. A row is on the screen because the profile lists its capability, so
+-- hiding one takes a name without it: `pc[-server|-battery]-load[-nogpu]
+-- [-nowatt].vN`, four cards per base (`apply_rows`).
+--
+-- Everything here is pure except `remember`, `ensure`, the `apply_*` moves,
+-- `remove_child` and `remove_children`, which touch the
 -- device or the driver, and all of them are guarded: a hub that refuses
 -- `try_update_metadata` or `try_delete_device` must not take the lifecycle
 -- handler down with it.
 
 local caps = require "caps"
+local clock = require "device.clock"
 local fields = require "device.fields"
 
 local profiles = {}
 
--- The profile generation every current name carries (`pc.v18`, …). #194:
--- v18 adds the load card's trend rows and power meter; v17 (#188) was the
--- Dev channel's only (`DEV_ONLY`).
-profiles.VERSION = 18
+-- The profile generation every current name carries (`pc.v20`, …). #194:
+-- v18 added the load card's trend rows and power meter, v19 took the trend
+-- rows out again, v20 takes the power text row (`pcpowerdraw`) out - the
+-- meter alone is the power row - and adds the `-nogpu` cards; v17 (#188) to
+-- v19 were the Dev channel's only (`DEV_ONLY`).
+profiles.VERSION = 20
 
 -- The last generation with the `iconStyle` axis (#100, `KNOWN`), and the
 -- published one before the load card: `pc.v13` and `pc-battery.v13`. The
@@ -120,8 +131,20 @@ function profiles.name_for(style, battery, version, load)
   return string.format("%s.v%d", name, version)
 end
 
--- #188: the current name for three axes: `pc[-server|-battery][-load].vN`.
-local function compose(server, battery, load)
+-- #194: the load card's optional rows, in name order: `key` names the row in
+-- a `hidden` set (`{ gpu = true }`) and in a status's votes
+-- (`features.card_rows_readable`), `suffix` is the name of a card without
+-- it, `field` the persisted answer, `caps` what `emit` holds back from such
+-- a card. tools/gen-profiles.js has the same list (template markers
+-- `@gpu-*`, `@power-*`).
+profiles.CARD_ROWS = {
+  { key = "gpu", suffix = "-nogpu", field = fields.NO_GPU, caps = { [caps.LOAD_GPU] = true } },
+  { key = "watts", suffix = "-nowatt", field = fields.NO_WATTS, caps = { powerMeter = true } },
+}
+
+-- #188: the current name for three axes: `pc[-server|-battery][-load].vN`;
+-- #194: a `CARD_ROWS` suffix after `-load` for each row `hidden` leaves out.
+local function compose(server, battery, load, hidden)
   local name = "pc"
   if server == true then
     name = name .. "-server"
@@ -130,23 +153,47 @@ local function compose(server, battery, load)
   end
   if load == true then
     name = name .. "-load"
+    -- #194: no card, no rows to hide.
+    for _, row in ipairs(profiles.CARD_ROWS) do
+      if type(hidden) == "table" and hidden[row.key] == true then
+        name = name .. row.suffix
+      end
+    end
   end
   return string.format("%s.v%d", name, profiles.VERSION)
 end
 
 --- #188: THE current profile for the three axes - the one function every
 --- move asks. A server has no battery twin (#185), so `battery` is ignored
---- for one. Reads the constants below, so a test that stands in other names
+--- for one. #194: `hidden` (`{ gpu = bool, watts = bool }`, nil for none),
+--- the card rows left out, only counts with `load`. The cards without the
+--- load card read the constants below, so a test that stands in other names
 --- for them moves devices there.
-function profiles.target(server, battery, load)
-  load = load == true
-  if server == true then
-    return load and profiles.SERVER_LOAD or profiles.SERVER
+function profiles.target(server, battery, load, hidden)
+  if load ~= true then
+    if server == true then
+      return profiles.SERVER
+    end
+    return battery == true and profiles.BATTERY or profiles.PC
   end
-  if battery == true then
-    return load and profiles.BATTERY_LOAD or profiles.BATTERY
+  return compose(server == true, battery == true, true, hidden)
+end
+
+-- #194: every `hidden` set of `CARD_ROWS`, the full card first, in the
+-- generator's order: {}, {gpu}, {watts}, {gpu, watts}.
+local function hidden_sets()
+  local sets = { {} }
+  for _, row in ipairs(profiles.CARD_ROWS) do
+    for i = 1, #sets do
+      local set = {}
+      for k, v in pairs(sets[i]) do
+        set[k] = v
+      end
+      set[row.key] = true
+      sets[#sets + 1] = set
+    end
   end
-  return load and profiles.PC_LOAD or profiles.PC
+  return sets
 end
 
 -- What new devices are created with: no battery, no load card. A laptop
@@ -163,7 +210,8 @@ profiles.BATTERY = compose(false, true, false)
 -- No battery twin yet; one would be `pc-server-battery.vN`.
 profiles.SERVER = compose(true, false, false)
 
--- #188: the three with the load card.
+-- #188: the three with the full load card. #194: each also without its GPU
+-- row, its power row or both (`target`, `CURRENT_NAMES`).
 profiles.PC_LOAD = compose(false, false, true)
 profiles.BATTERY_LOAD = compose(false, true, true)
 profiles.SERVER_LOAD = compose(true, false, true)
@@ -180,20 +228,28 @@ for _, id in ipairs(profiles.SERVER_MAIN) do
   SERVER_MAIN_SET[id] = true
 end
 
--- Every name a device may sit on without being migrated. A set,
+-- Every name a device may sit on without being migrated, in the generator's
+-- order: the three without the card, then each `hidden` set of the card over
+-- the three bases - fifteen (#194). `CURRENT` is the same as a set,
 -- `CURRENT[name] == true`.
-profiles.CURRENT = {
-  [profiles.PC] = true, [profiles.BATTERY] = true, [profiles.SERVER] = true,
-  [profiles.PC_LOAD] = true, [profiles.BATTERY_LOAD] = true, [profiles.SERVER_LOAD] = true,
-}
+profiles.CURRENT_NAMES = { profiles.PC, profiles.BATTERY, profiles.SERVER }
+for _, hidden in ipairs(hidden_sets()) do
+  for _, base in ipairs({ { false, false }, { false, true }, { true, false } }) do
+    profiles.CURRENT_NAMES[#profiles.CURRENT_NAMES + 1] = compose(base[1], base[2], true, hidden)
+  end
+end
+profiles.CURRENT = {}
+for _, name in ipairs(profiles.CURRENT_NAMES) do
+  profiles.CURRENT[name] = true
+end
 
 -- Every profile name this driver has ever shipped, oldest first. A name that
 -- is not in here belongs to another driver, or to a version newer than this
 -- one, and is left alone. #107: the ten v1 names (the default and the nine
 -- icon variants of #100), then twenty names per generation up to v12 (every
 -- style with and without the battery, #116), then v13's two (#136),
--- then the ROLLBACK names, then v17's six (#194, DEV_ONLY), then the six
--- current ones (#188).
+-- then the ROLLBACK names, then v17's and v18's six each and v19's nine
+-- (#194, DEV_ONLY), then the fifteen current ones (#188, #194).
 profiles.KNOWN = {}
 for _, style in ipairs(profiles.STYLES) do
   profiles.KNOWN[#profiles.KNOWN + 1] = profiles.name_for(style, false, 1)
@@ -228,17 +284,26 @@ end
 for _, name in ipairs(profiles.ROLLBACK) do
   profiles.KNOWN[#profiles.KNOWN + 1] = name
 end
--- #194: the six names of v17 (#188), the edge-v1.3.0 release candidates on
--- the Dev channel. A device on one moves to the same three axes of v18.
-profiles.DEV_ONLY = {
-  "pc.v17", "pc-battery.v17", "pc-server.v17",
-  "pc-load.v17", "pc-battery-load.v17", "pc-server-load.v17",
-}
+-- #194: the names of the edge-v1.3.0 release candidates on the Dev channel:
+-- v17 (#188) and v18 (its trend rows) six each, v19 (trend rows gone) nine -
+-- its three cards also `-nowatt`. A device on one moves to the same axes
+-- of the current generation, `-nowatt` included (`migration_for`).
+profiles.DEV_ONLY = {}
+for _, version in ipairs({ 17, 18, 19 }) do
+  local suffixes = { "", "-load" }
+  if version == 19 then
+    suffixes[#suffixes + 1] = "-load-nowatt"
+  end
+  for _, suffix in ipairs(suffixes) do
+    for _, base in ipairs({ "pc", "pc-battery", "pc-server" }) do
+      profiles.DEV_ONLY[#profiles.DEV_ONLY + 1] = string.format("%s%s.v%d", base, suffix, version)
+    end
+  end
+end
 for _, name in ipairs(profiles.DEV_ONLY) do
   profiles.KNOWN[#profiles.KNOWN + 1] = name
 end
-for _, name in ipairs({ profiles.PC, profiles.BATTERY, profiles.SERVER,
-    profiles.PC_LOAD, profiles.BATTERY_LOAD, profiles.SERVER_LOAD }) do
+for _, name in ipairs(profiles.CURRENT_NAMES) do
   profiles.KNOWN[#profiles.KNOWN + 1] = name
 end
 
@@ -252,7 +317,7 @@ profiles.UNSHIPPED_VERSIONS = {
   -- edge-v1.3.0 Dev builds (ROLLBACK).
   [14] = true, [15] = true, [16] = true,
   -- #194: the edge-v1.3.0 release candidates (DEV_ONLY).
-  [17] = true,
+  [17] = true, [18] = true, [19] = true,
 }
 
 --- True when the package carries a file for this profile name.
@@ -306,9 +371,9 @@ function profiles.is_current(name)
 end
 
 --- #116: the current desktop profile with or without the battery component;
---- #188: and with or without the load card.
-function profiles.for_battery(battery, load)
-  return profiles.target(false, battery == true, load == true)
+--- #188: and with or without the load card; #194: less the card rows `hidden`.
+function profiles.for_battery(battery, load, hidden)
+  return profiles.target(false, battery == true, load == true, hidden)
 end
 
 --- #185: true for a server profile name (`pc-server.vN`, and the
@@ -333,15 +398,55 @@ function profiles.load_of(name)
   if not profiles.is_current(name) then
     return nil
   end
-  return name:match("%-load%.v%d+$") ~= nil
+  return name:match("%-load[%-%.]") ~= nil
+end
+
+-- #194: the `hidden` set a name's suffixes after `-load` spell, every
+-- `CARD_ROWS` key a boolean.
+local function hidden_in(name)
+  local hidden = {}
+  for _, row in ipairs(profiles.CARD_ROWS) do
+    -- The suffix as a pattern: its "-" escaped, then the next "-" or ".".
+    local pattern = (row.suffix:gsub("%-", "%%-")) .. "[%-%.]"
+    hidden[row.key] = name:find(pattern) ~= nil
+  end
+  return hidden
+end
+
+--- #194: the card rows a current name's load card leaves out -
+--- `{ gpu = bool, watts = bool }` (`CARD_ROWS`), all false for the full
+--- card - or nil for a name without the card or not current.
+function profiles.hidden_of(name)
+  if profiles.load_of(name) ~= true then
+    return nil
+  end
+  return hidden_in(name)
+end
+
+--- #194: may a record of capability `cap` go to `component` on a device on
+--- profile `name`? Only a card without a row (`-nogpu`, `-nowatt`) leaves
+--- capabilities out of a component, so its PC's dashes never reach the hub.
+--- Anything else answers true (an older profile's gaps are the hub's to
+--- refuse, as in `has_main_capability`).
+function profiles.has_component_capability(name, component, cap)
+  if component ~= "load" then
+    return true
+  end
+  for _, row in ipairs(profiles.CARD_ROWS) do
+    if row.caps[cap] then
+      local hidden = profiles.hidden_of(name)
+      return not (hidden and hidden[row.key])
+    end
+  end
+  return true
 end
 
 --- #185: the current profile for `platform` (`features.platform`): `SERVER`
 --- for a headless "linux", else - Windows, or a Linux `desktop` (one that has
 --- shown desktop features, `apply_platform`) - the desktop one with or without
 --- the battery.
-function profiles.for_platform(platform, battery, desktop, load)
-  return profiles.target(platform == "linux" and not desktop, battery, load)
+function profiles.for_platform(platform, battery, desktop, load, hidden)
+  return profiles.target(platform == "linux" and not desktop, battery, load, hidden)
 end
 
 --- #185: may a record of capability `cap` go to main on a device on profile
@@ -373,7 +478,10 @@ end
 -- @param load #188: whether the target carries the load card - what the
 --   statuses last settled on (`has_load`). No older name had the card, so a
 --   v13 device lands without it and its first statuses move it on.
-function profiles.migration_for(device_profile_name, battery, load)
+-- @param hidden #194: the rows that card goes without (`{ gpu, watts }`) -
+--   what the statuses last settled on (`card_hidden`). A v19 `-nowatt` name
+--   keeps its row hidden whatever the caller passes, as `-battery` above.
+function profiles.migration_for(device_profile_name, battery, load, hidden)
   if type(device_profile_name) ~= "string" or device_profile_name == "" then
     return nil
   end
@@ -382,16 +490,22 @@ function profiles.migration_for(device_profile_name, battery, load)
   end
   for _, known in ipairs(profiles.known()) do
     if device_profile_name == known then
-      -- #194: a v17 `-load` name keeps the card, like a `-battery` name its
-      -- battery: the device got there on two statuses that agreed.
-      local with_load = load == true or device_profile_name:match("%-load%.v%d+$") ~= nil
+      -- #194: a v17-v19 `-load` name keeps the card, like a `-battery` name
+      -- its battery: the device got there on two statuses that agreed - and so
+      -- does the row a v19 `-nowatt` card left out.
+      local with_load = load == true or device_profile_name:match("%-load[%-%.]") ~= nil
+      local named = hidden_in(device_profile_name)
+      local rows = {}
+      for _, row in ipairs(profiles.CARD_ROWS) do
+        rows[row.key] = named[row.key] or (type(hidden) == "table" and hidden[row.key] == true)
+      end
       -- #185: an older server name stays a server.
       if profiles.is_server(device_profile_name) then
-        return profiles.target(true, false, with_load)
+        return profiles.target(true, false, with_load, rows)
       end
       local on_battery = battery == true
         or device_profile_name:match("%-battery[%-%.]") ~= nil
-      return profiles.for_battery(on_battery, with_load)
+      return profiles.for_battery(on_battery, with_load, rows)
     end
   end
   return nil
@@ -529,7 +643,8 @@ function profiles.ensure(device)
   -- `fields.HAS_BATTERY`, which a v1 device never wrote), so it lands on the plain
   -- one and the first statuses move a laptop on (`apply_battery`). A v2 device
   -- keeps its battery half (`migration_for`).
-  local target = profiles.migration_for(name, profiles.has_battery(device), profiles.has_load(device))
+  local target = profiles.migration_for(name, profiles.has_battery(device), profiles.has_load(device),
+    profiles.card_hidden(device))
   if not target then
     -- Nothing to do, but keep the field in step with reality when the device
     -- is already on a current profile.
@@ -614,7 +729,7 @@ function profiles.apply_battery(device, present)
   if votes.count < profiles.BATTERY_VOTES then
     return nil
   end
-  local target = profiles.for_battery(present, profiles.load_of(name))
+  local target = profiles.for_battery(present, profiles.load_of(name), profiles.hidden_of(name))
   if refused[key] == target then
     return nil
   end
@@ -700,7 +815,7 @@ function profiles.apply_platform(device, platform, desktop)
     return nil
   end
   local target = profiles.for_platform(platform, profiles.has_battery(device), desktop,
-    profiles.load_of(name))
+    profiles.load_of(name), profiles.hidden_of(name))
   if refused[key] == target then
     return nil
   end
@@ -780,7 +895,10 @@ function profiles.apply_load(device, on)
   if votes.count < profiles.LOAD_VOTES then
     return nil
   end
-  local target = profiles.target(profiles.is_server(name), profiles.battery_of(name), on)
+  -- #194: onto the card the settled rows say (`card_hidden`): a PC known to
+  -- read no watts or no GPU comes back to the card without those rows.
+  local target = profiles.target(profiles.is_server(name), profiles.battery_of(name), on,
+    profiles.card_hidden(device))
   if refused[key] == target then
     return nil
   end
@@ -800,6 +918,129 @@ function profiles.apply_load(device, on)
   remember_load(device, on)
   logger().info(string.format("switched %s from %s to %s (telemetry %s)",
     tostring(device.id), name, target, on and "on" or "off"))
+  return target
+end
+
+-- #194: consecutive statuses that disagreed with the device's load card about
+-- one of its optional rows, per device and row:
+-- `{ [row.key] = { readable = bool, count = n, since = epoch } }`.
+local row_votes = {}
+
+-- #194: hiding a card row takes `ROW_OFF_VOTES` statuses in a row that say
+-- "not readable", the first at least `ROW_OFF_SECONDS` before the last. The
+-- service's `watts_readable` and `gpu_readable` are false from its start
+-- until the first reading (a rate counter needs two samples, a missing
+-- counter is retried a minute later), so a PC that does read them is never
+-- hidden over a restart. Showing a row again takes `ROW_ON_VOTES` statuses:
+-- a true is a real reading, and the service keeps it true for its run (no
+-- flapping on a reading that misses once).
+profiles.ROW_OFF_VOTES = 2
+profiles.ROW_OFF_SECONDS = 180
+profiles.ROW_ON_VOTES = 2
+
+--- #194: the card rows the last settled statuses said this PC cannot read
+--- (the persisted `CARD_ROWS` fields, `fields.NO_GPU`, `fields.NO_WATTS`):
+--- `{ gpu = bool, watts = bool }`, all false when none has - the card starts
+--- whole.
+function profiles.card_hidden(device)
+  local hidden = {}
+  for _, row in ipairs(profiles.CARD_ROWS) do
+    hidden[row.key] = fields.get(device, row.field) == true
+  end
+  return hidden
+end
+
+local function remember_row(device, row, readable)
+  if (fields.get(device, row.field) == true) == readable then
+    fields.set(device, row.field, not readable)
+  end
+end
+
+-- Whether `votes` (one row's) are enough to move at `now`.
+local function row_settled(votes, now)
+  if votes.readable then
+    return votes.count >= profiles.ROW_ON_VOTES
+  end
+  return votes.count >= profiles.ROW_OFF_VOTES and now - votes.since >= profiles.ROW_OFF_SECONDS
+end
+
+--- #194: move `device` between the shapes of its load card (`-nogpu`,
+--- `-nowatt`) when the status's votes (`features.card_rows_readable`:
+--- `{ gpu = bool|nil, watts = bool|nil }`) disagree with the one it is on.
+--- Server, battery and the card stay what the name says.
+--
+-- Each row counts on its own; a status on which one or both settle makes
+-- one move, to the card with every settled row changed and the others as
+-- they are. Returns the new profile name, or nil when nothing was done. A
+-- row's vote nil (telemetry off, a client too old to say and no figure to go
+-- by) is no vote either way: its count stands. The caller asks only with a
+-- status from a PC that is on, and only on a status the other axes did not
+-- move on (`poll.follow_battery`). A device without the card, or not on a
+-- current profile, is left alone; a refused target is not asked for again
+-- in this run.
+function profiles.apply_rows(device, readable, now)
+  if type(device) ~= "table" then
+    return nil
+  end
+  local key = attempt_key(device)
+  local name = profiles.current_name(device)
+  local hidden = profiles.hidden_of(name)
+  if hidden == nil then
+    row_votes[key] = nil
+    return nil
+  end
+  readable = type(readable) == "table" and readable or {}
+  now = now or clock.epoch()
+  local votes = row_votes[key] or {}
+  row_votes[key] = votes
+  local want, settled = {}, {}
+  for _, row in ipairs(profiles.CARD_ROWS) do
+    want[row.key] = hidden[row.key]
+    local vote = readable[row.key]
+    if vote == true and not hidden[row.key] or vote == false and hidden[row.key] then
+      votes[row.key] = nil
+      remember_row(device, row, vote)
+    elseif vote ~= nil then
+      local v = votes[row.key]
+      if v and v.readable == vote and now >= v.since then
+        v.count = v.count + 1
+      else
+        v = { readable = vote, count = 1, since = now }
+        votes[row.key] = v
+      end
+      if row_settled(v, now) then
+        want[row.key] = not vote
+        settled[#settled + 1] = row
+      end
+    end
+  end
+  if #settled == 0 then
+    return nil
+  end
+  local target = profiles.target(profiles.is_server(name), profiles.battery_of(name), true, want)
+  if refused[key] == target then
+    return nil
+  end
+  local ok, err = pcall(function()
+    return device:try_update_metadata({ profile = target })
+  end)
+  if not ok then
+    refused[key] = target
+    logger().warn(string.format("could not switch %s to %s: %s",
+      tostring(device.id), target, tostring(err)))
+    return nil
+  end
+  local why = {}
+  for _, row in ipairs(settled) do
+    votes[row.key] = nil
+    remember_row(device, row, not want[row.key])
+    why[#why + 1] = row.key .. (want[row.key] and " unreadable" or " readable")
+  end
+  switched[key] = target
+  refused[key] = nil
+  profiles.remember(device, target)
+  logger().info(string.format("switched %s from %s to %s (%s)",
+    tostring(device.id), name, target, table.concat(why, ", ")))
   return target
 end
 
@@ -860,6 +1101,7 @@ function profiles.reset()
   battery_votes = {}
   platform_votes = {}
   load_votes = {}
+  row_votes = {}
 end
 
 return profiles

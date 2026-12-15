@@ -280,3 +280,56 @@ func (r *countingReader) read() status.Telemetry {
 	return status.Telemetry{CPUPercent: &v}
 }
 func (r *countingReader) close() { *r.closed++ }
+
+// seqReader hands out its readings in turn, the last one for good.
+type seqReader struct{ ts *[]status.Telemetry }
+
+func (r seqReader) read() status.Telemetry {
+	t := (*r.ts)[0]
+	if len(*r.ts) > 1 {
+		*r.ts = (*r.ts)[1:]
+	}
+	return t
+}
+func (r seqReader) close() {}
+
+// #194: watts_readable and gpu_readable each turn true with the first
+// figure of their kind and stay true through a reading that misses one;
+// telemetry off starts both over. A server without a GPU says false for
+// gpu_readable while it reads CPU watts.
+func TestSamplerReadableFlags(t *testing.T) {
+	on := true
+	readings := []status.Telemetry{
+		{CPUPercent: f(5)},                   // first rate tick: nothing yet
+		{CPUPercent: f(5), CPUWatts: f(20)},  // RAPL answers, no GPU
+		{CPUPercent: f(5), GPUPercent: f(0)}, // a GPU counter shows up late
+		{CPUPercent: f(5)},                   // a missed reading of both
+	}
+	s := &Sampler{Enabled: func() bool { return on }, newReader: func() reader {
+		return seqReader{ts: &readings}
+	}}
+	want := []struct{ watts, gpu bool }{{false, false}, {true, false}, {true, true}, {true, true}}
+	for i, w := range want {
+		s.tick()
+		got := s.Latest()
+		if got.WattsReadable != w.watts || got.GPUReadable != w.gpu {
+			t.Fatalf("tick %d: watts_readable %v gpu_readable %v, want %v %v",
+				i, got.WattsReadable, got.GPUReadable, w.watts, w.gpu)
+		}
+	}
+	on = false
+	s.tick()
+	if got := s.Latest(); got.WattsReadable || got.GPUReadable {
+		t.Fatalf("off: flags stayed true: %+v", got)
+	}
+	on = true
+	readings = []status.Telemetry{{CPUPercent: f(5)}}
+	s.tick()
+	if got := s.Latest(); got.WattsReadable || got.GPUReadable {
+		t.Fatalf("on again: flags carried over from the last run: %+v", got)
+	}
+	// The flags are the sampler's; a gate invents neither.
+	if g := (status.Telemetry{CPUPercent: f(1), GPUPercent: f(1)}).Gate(true); g.WattsReadable || g.GPUReadable {
+		t.Error("gate invented a flag")
+	}
+}

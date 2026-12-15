@@ -50,6 +50,11 @@ fields.HAS_BATTERY = "has_battery"
 fields.LINUX_DESKTOP = "linux_desktop"
 -- #188: whether the last settled statuses had telemetry on (profiles.apply_load).
 fields.HAS_LOAD = "has_load"
+-- #194: whether the last settled statuses said the PC reads no watts, and
+-- no GPU utilisation (profiles.apply_rows, profiles.CARD_ROWS): its load card
+-- goes without the power row, the GPU row.
+fields.NO_WATTS = "no_watts"
+fields.NO_GPU = "no_gpu"
 -- The row generation the device was last painted for (poll.ROWS_VERSION).
 fields.ROWS_PAINTED = "rows_painted"
 
@@ -61,16 +66,15 @@ fields.LAST_PRESET = "last_preset"
 fields.LAST_PRESET_AT = "last_preset_at"
 fields.LAST_PRESET_CONFIRM = "last_preset_confirm"
 fields.LAST_TOAST = "last_toast"
--- #194: the load card's trend buckets (rows.load_trend). Memory only: kept
--- over a restart it would be a flash write a minute per device, for a few
--- minutes of gaps after a driver update or hub reboot.
-fields.LOAD_TREND = "load_trend"
 
 -- The emit funnel (device/emit.lua).
 fields.ROWS_SENT = "rows_sent_this_run"
 fields.ROWS_FORCED = "rows_forced_this_run"
 fields.ROWS_SEED_OFF = "rows_seed_off"
 fields.EMIT_BUDGET = "emit_budget"
+-- #194: the load card's back-off after the budget guard tripped
+-- (`emit.load_min_seconds`). Memory only: a restart starts at the plain wait.
+fields.LOAD_BACKOFF = "load_backoff"
 fields.PAINT_QUEUE = "paint_queue"
 fields.ROTATE_AT = "rotate_at"
 fields.ROTATE_CURSOR = "rotate_cursor"
@@ -107,6 +111,8 @@ fields.PERSISTED = {
   [fields.HAS_BATTERY] = true,
   [fields.LINUX_DESKTOP] = true,
   [fields.HAS_LOAD] = true,
+  [fields.NO_WATTS] = true,
+  [fields.NO_GPU] = true,
   [fields.ROWS_PAINTED] = true,
   [fields.LAST_ACTION] = true,
   [fields.PLAN_COMMAND] = true,

@@ -223,10 +223,22 @@ type Telemetry struct {
 	// CPUWatts is CPU package power; GPUWatts GPU board power.
 	CPUWatts *float64 `json:"cpu_watts"`
 	GPUWatts *float64 `json:"gpu_watts"`
+	// WattsReadable (#194) says this machine reports power at all: true
+	// once a reading since sampling started (service start, or telemetry
+	// turned on) had cpu_watts or gpu_watts, and it stays true for that run
+	// even when a later reading misses one. The driver hides its power rows
+	// on a PC that settles on false (no RAPL counter and no NVIDIA GPU), so
+	// a missed reading must not flip it. False while telemetry is off.
+	WattsReadable bool `json:"watts_readable"`
+	// GPUReadable (#194) is the same for the GPU's utilisation: true once a
+	// reading of this run had gpu_percent. A machine without a GPU source
+	// the client reads (no GPU, or an Intel iGPU on Linux) stays false, and
+	// the driver drops the card's GPU row. False while telemetry is off.
+	GPUReadable bool `json:"gpu_readable"`
 }
 
 // Any reports whether at least one figure is known: "telemetry" is listed
-// in features only then.
+// in features only then. WattsReadable and GPUReadable are not figures.
 func (t Telemetry) Any() bool {
 	return t.CPUPercent != nil || t.GPUPercent != nil || t.CPUWatts != nil || t.GPUWatts != nil
 }

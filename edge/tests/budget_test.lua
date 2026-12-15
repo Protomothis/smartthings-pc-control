@@ -279,11 +279,27 @@ function T.test_a_steady_poll_sends_nothing_or_only_the_time()
     poll.once(d, device)
     h.assert_deep_equal(keys_of(since(device, mark)), {},
       "an identical status at the same clock time emits nothing")
+    -- #194: the time moves every poll, but goes out at most every 30 s
+    -- (emit.LAST_SEEN_SECONDS) - a 15 s poll costs an idle PC no more.
+    pc.now = pc.now + 15
+    pc.seen = "14:05:27"
+    mark = #device.emitted
+    poll.once(d, device)
+    h.assert_deep_equal(keys_of(since(device, mark)), {}, "15 s later the time waits")
+    pc.now = pc.now + 15
     pc.seen = "14:05:42"
     mark = #device.emitted
     poll.once(d, device)
-    h.assert_deep_equal(keys_of(since(device, mark)), { caps.STATUS .. ".lastSeen" },
+    local changed = {}
+    for _, e in ipairs(since(device, mark)) do
+      -- (30 s is also a rotation step: those go forced.)
+      if not (e.options or {}).state_change then
+        changed[#changed + 1] = e
+      end
+    end
+    h.assert_deep_equal(keys_of(changed), { caps.STATUS .. ".lastSeen" },
       "30 s later only the time moved")
+    h.assert_equal(emit.sent_value(device, caps.STATUS .. ".lastSeen"), "14:05:42", "the latest time")
   end)
 end
 
@@ -403,8 +419,9 @@ function T.test_four_spaced_commands_send_a_bounded_number_of_events()
     h.assert_equal(pc.polls, 1 + 4, "one answer poll per command, none stacked")
     h.assert_equal(count_forced(out, MUTE), 4, "every command's row is answered forced")
     h.assert_equal(h.last_value(out, nil, features.CAP_MUTE, "mute"), "unmuted")
-    -- mute + volume (the rows the command answers) + lastSeen, per command.
-    h.assert_equal(#out, 12, "4 commands -> " .. #out .. " events")
+    -- mute + volume (the rows the command answers) per command; #194:
+    -- lastSeen waits its 30 s (12 before).
+    h.assert_equal(#out, 8, "4 commands -> " .. #out .. " events")
   end)
 end
 
@@ -487,14 +504,17 @@ end
 function T.test_the_rotation_re_sends_every_row_within_ten_minutes()
   -- The 2026-10-01 migration: a row lost after the hub's cache took it stays
   -- wrong for as long as nothing re-sends it. Now every row this run has
-  -- sent goes out forced again within one cycle, a few per poll.
+  -- sent goes out forced again within one cycle, a few per step. #194: a
+  -- step every 30 s whatever the poll (every other poll at the 15 s default).
   with_pc(function(pc)
     local device = new_device()
     local d = Driver("budget", {})
     poll.once(d, device)
     local row_keys = sent_keys(device)
-    local size = emit.rotate_size(#row_keys, poll.DEFAULT_INTERVAL)
-    h.assert_true(size >= 1 and size <= 3, "rows per poll at 30 s: " .. size)
+    local every = poll.rotate_step(poll.DEFAULT_INTERVAL) // poll.DEFAULT_INTERVAL
+    h.assert_equal(every, 2)
+    local size = emit.rotate_size(#row_keys, poll.rotate_step(poll.DEFAULT_INTERVAL))
+    h.assert_true(size >= 1 and size <= 3, "rows per step at 30 s: " .. size)
     local forced = {}
     local polls = emit.ROTATE_SECONDS // poll.DEFAULT_INTERVAL
     for i = 1, polls do
@@ -512,8 +532,9 @@ function T.test_the_rotation_re_sends_every_row_within_ten_minutes()
           forced[key] = (forced[key] or 0) + 1
         end
       end
-      h.assert_equal(extra, size,
-        "poll " .. i .. ": the time and " .. size .. " rows")
+      local due = i % every == 0
+      h.assert_equal(extra, due and size or 0,
+        "poll " .. i .. ": the time and " .. (due and size or 0) .. " rows")
     end
     for _, key in ipairs(row_keys) do
       if emit.DURATION_ROWS[key] then
@@ -553,6 +574,43 @@ function T.test_the_rotation_waits_a_poll_interval_between_steps()
     poll.once(d, device)
     h.assert_equal(#since(device, mark), 0)
   end)
+end
+
+function T.test_an_idle_pc_costs_the_same_at_any_fast_poll()
+  -- #194: the default went 30 -> 15 s. An idle PC (the same status, the
+  -- clock moving) sends only what liveness needs - the time (at most every
+  -- 30 s) and the rotation's steps (every 30 s) - so ten minutes cost the
+  -- same 80 events at 10, 15 and 30 s.
+  local per_interval = {}
+  for _, interval in ipairs({ 10, 15, 30 }) do
+    with_pc(function(pc)
+      local device = new_device()
+      device.preferences.pollInterval = interval
+      local d = Driver("budget", {})
+      poll.once(d, device)
+      local mark = #device.emitted
+      local seconds = 0
+      local times = 0
+      for _ = 1, emit.ROTATE_SECONDS // interval do
+        pc.now = pc.now + interval
+        seconds = seconds + interval
+        pc.seen = string.format("t%05d", seconds)
+        poll.once(d, device)
+      end
+      for _, e in ipairs(since(device, mark)) do
+        local key = emit.row_key(e)
+        if not (e.options or {}).state_change then
+          h.assert_equal(key, LAST_SEEN, interval .. " s: only the time changes on an idle PC")
+          times = times + 1
+        end
+      end
+      h.assert_equal(times, emit.ROTATE_SECONDS // emit.LAST_SEEN_SECONDS, interval .. " s: the time")
+      per_interval[interval] = #since(device, mark)
+    end)
+  end
+  h.assert_equal(per_interval[15], per_interval[30], "15 s costs what 30 s did")
+  h.assert_equal(per_interval[10], per_interval[30], "and 10 s too")
+  h.assert_true(per_interval[30] <= 80, "ten minutes: " .. per_interval[30])
 end
 
 function T.test_the_rotation_also_runs_while_the_pc_is_off()
@@ -784,7 +842,8 @@ function T.test_a_burst_of_commands_brings_the_resync_forward()
     pc.now = pc.now + 60
     mark = #device.emitted
     poll.once(d, device)
-    h.assert_equal(#since(device, mark), emit.rotate_size(#sent_keys(device), poll.DEFAULT_INTERVAL))
+    h.assert_equal(#since(device, mark),
+      emit.rotate_size(#sent_keys(device), poll.rotate_step(poll.DEFAULT_INTERVAL)))
   end)
 end
 
@@ -930,7 +989,7 @@ local function migrate(pc, minutes, landing)
   local d = clocked(Driver("budget", {}), pc)
   local start = pc.now
   init_driver.lifecycle_handlers.init(d, device)
-  h.assert_equal(device:get_field(fields.PROFILE_NAME), "pc.v18")
+  h.assert_equal(device:get_field(fields.PROFILE_NAME), "pc.v20")
   if landing then
     run_until(d, pc, start + landing)
     init_driver.lifecycle_handlers.infoChanged(d, device, "infoChanged",
@@ -1103,7 +1162,7 @@ function T.test_a_preference_change_that_moves_no_profile_does_not_repaint()
   -- change says whether its profile moved.
   with_pc(function()
     local device = new_device()
-    device.profile = { id = "profile-1", name = "pc.v18", components = h.components_for("pc.v18") }
+    device.profile = { id = "profile-1", name = "pc.v20", components = h.components_for("pc.v20") }
     local d = Driver("budget", {})
     poll.once(d, device)
     local mark = #device.emitted

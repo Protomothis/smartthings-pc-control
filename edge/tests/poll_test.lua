@@ -45,9 +45,10 @@ end
 function T.test_interval_comes_from_the_preference()
   h.assert_equal(poll.interval({ pollInterval = "10" }), 10)
   h.assert_equal(poll.interval({ pollInterval = 300 }), 300)
-  h.assert_equal(poll.interval({}), 30, "the default is 30s")
-  h.assert_equal(poll.interval({ pollInterval = "1" }), 30, "an absurd interval is ignored")
-  h.assert_equal(poll.interval(nil), 30)
+  h.assert_equal(poll.interval({ pollInterval = "15" }), 15)
+  h.assert_equal(poll.interval({}), 15, "the default is 15s (#194)")
+  h.assert_equal(poll.interval({ pollInterval = "1" }), 15, "an absurd interval is ignored")
+  h.assert_equal(poll.interval(nil), 15)
 end
 
 function T.test_offsets_are_inside_the_interval_and_deterministic()

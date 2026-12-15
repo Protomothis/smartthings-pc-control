@@ -230,8 +230,6 @@ local STRINGS = {
   apps_none = { ko = "없음", en = "None" },
   apps_detection_off = { ko = "감지 꺼짐", en = "Detection off" },
   apps_off = { ko = "꺼짐", en = "Off" },
-  -- #194: after the power trend's sparkline - the watts its top bar stands for.
-  trend_peak_watts = { ko = "최대 %d W", en = "max %d W" },
 
   -- command outcomes (§3.3/§3.4)
   schedule_replaced = {
