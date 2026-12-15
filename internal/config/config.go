@@ -17,7 +17,8 @@ const (
 	// MaskedTokenPrefix is what secret.Mask produces; a POSTed token that
 	// starts with it is the GET placeholder echoed back, not a new token.
 	MaskedTokenPrefix = "****"
-	// ClearTokenSentinel in a POSTed bot_token removes the stored token.
+	// ClearTokenSentinel in a POSTed bot_token or secret removes the
+	// stored value.
 	ClearTokenSentinel = "-"
 	// DefaultPort is the SmartThings command port when config.json has
 	// none, or an invalid one. The WebUI/API listens on port+1.
@@ -35,7 +36,10 @@ const (
 
 // Config holds the service configuration
 type Config struct {
-	Port   int    `json:"port"`
+	Port int `json:"port"`
+	// Secret authenticates the hub (X-PC-Secret) and the WebUI login.
+	// /api/config GET hands it only to the local trusted session (#196);
+	// POST: empty or omitted keeps it, "-" clears it (see Normalize).
 	Secret string `json:"secret"`
 	// WebUIRemote exposes the WebUI on all interfaces (LAN) instead of
 	// 127.0.0.1 only. Requires a secret; applied on service restart.
@@ -274,6 +278,15 @@ func Normalize(cfg Config, current Config) Config {
 	// masked placeholder sent back means "keep the stored one". The literal
 	// "-" clears it; anything else is a new (plaintext) token, which
 	// Save encrypts.
+	// The PC secret follows the same rules (#196): GET /api/config never
+	// hands it to a browser, so an empty or omitted secret keeps the
+	// stored one and only "-" clears it.
+	switch cfg.Secret {
+	case "":
+		cfg.Secret = current.Secret
+	case ClearTokenSentinel:
+		cfg.Secret = ""
+	}
 	switch tok := cfg.Telegram.BotToken; {
 	case tok == "" || strings.HasPrefix(tok, MaskedTokenPrefix):
 		cfg.Telegram.BotToken = current.Telegram.BotToken

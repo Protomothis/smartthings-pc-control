@@ -33,8 +33,11 @@ type settingsFormState struct {
 	// Port is the entry text; it only becomes a number on save.
 	Port   string
 	Secret string
-	Remote bool
-	Media  bool
+	// SecretHidden says the service has a secret but did not hand it over
+	// (no local trusted session, #196): an empty Secret then keeps it.
+	SecretHidden bool
+	Remote       bool
+	Media        bool
 	// GraceOn and GraceSec are the grace select: off, or a period.
 	GraceOn  bool
 	GraceSec int
@@ -46,13 +49,14 @@ type settingsFormState struct {
 // settingsStateFromConfig is what the tab shows for cfg.
 func settingsStateFromConfig(cfg Config) settingsFormState {
 	s := settingsFormState{
-		Port:     strconv.Itoa(cfg.Port),
-		Secret:   cfg.Secret,
-		Remote:   cfg.WebUIRemote,
-		Media:    cfg.Media.Enabled,
-		GraceOn:  cfg.ShutdownGrace,
-		NotifyPC: notifyPCStateFromConfig(cfg),
-		Debug:    cfg.Debug,
+		Port:         strconv.Itoa(cfg.Port),
+		Secret:       cfg.Secret,
+		SecretHidden: cfg.secretHidden(),
+		Remote:       cfg.WebUIRemote,
+		Media:        cfg.Media.Enabled,
+		GraceOn:      cfg.ShutdownGrace,
+		NotifyPC:     notifyPCStateFromConfig(cfg),
+		Debug:        cfg.Debug,
 	}
 	if s.GraceOn {
 		s.GraceSec = cfg.GraceSeconds
@@ -67,7 +71,13 @@ func settingsStateFromConfig(cfg Config) settingsFormState {
 // the period cfg already has, so switching grace back on restores it. On
 // a bad port the old port stays and the error says why.
 func (s settingsFormState) applyTo(cfg *Config, l Lang) error {
-	cfg.Secret = s.Secret
+	// An empty field over a hidden secret keeps it; over a shown one it
+	// clears it (wireConfig sends "-").
+	if s.Secret != "" || !cfg.secretHidden() {
+		cfg.clearSecret = s.Secret == "" && cfg.Secret != ""
+		cfg.Secret = s.Secret
+		cfg.SecretSet = s.Secret != ""
+	}
 	cfg.WebUIRemote = s.Remote
 	cfg.Media.Enabled = s.Media
 	cfg.Debug = s.Debug
@@ -84,7 +94,7 @@ func (s settingsFormState) applyTo(cfg *Config, l Lang) error {
 		return errors.New(T(l, "settings.invalidport") + s.Port)
 	}
 	cfg.Port = port
-	if s.Remote && s.Secret == "" {
+	if s.Remote && !cfg.HasSecret() {
 		return errors.New(T(l, "settings.remote.needsecret"))
 	}
 	return nil

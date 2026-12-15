@@ -239,7 +239,7 @@ func (r Report) SettingRows() []ReportRow {
 		{T(l, "ui.report.set.session"), onOff(c.SmartThings.ExposeSession)},
 		{T(l, "ui.report.set.hub"), hub},
 		{T(l, "ui.report.set.remote"), onOff(c.WebUIRemote)},
-		{T(l, "ui.report.set.secret"), onOff(c.Secret != "")},
+		{T(l, "ui.report.set.secret"), onOff(c.HasSecret())},
 		{T(l, "ui.report.set.grace"), onOff(c.ShutdownGrace)},
 		{T(l, "ui.report.set.presets"), fmt.Sprint(len(c.Presets))},
 		{T(l, "ui.report.set.debug"), onOff(c.Debug)},

@@ -8,12 +8,13 @@ import (
 // the widgets wire them: Fill loads the model from a config, Dirty and
 // ApplyTo are the model's own. Indices only tell the drafts apart.
 
-// storedConfig is what GET /api/config returns: the secret in plain text
-// (loopback), the bot token masked.
+// storedConfig is what GET /api/config returns to the local trusted
+// session: the secret in plain text (#196), the bot token masked.
 func storedConfig() Config {
 	return Config{
 		Port:          5001,
 		Secret:        "s3cret",
+		SecretSet:     true,
 		ShutdownGrace: true,
 		GraceSeconds:  300,
 		Telegram: TelegramConfig{
@@ -68,5 +69,54 @@ func TestSettingsStateRoundTrip(t *testing.T) {
 	old := Config{ShutdownGrace: true}
 	if s := settingsStateFromConfig(old); s.GraceSec != fallbackGraceSeconds || s.dirty(withGraceFallback(old)) {
 		t.Errorf("grace without a period: %+v", s)
+	}
+}
+
+// What a save posts as the secret (#196). The service hands the secret
+// only to the local trusted session; elsewhere the field starts empty and
+// an empty field must keep it, not clear it. Emptying a secret the app
+// was shown is the one way to clear it, and travels as "-".
+func TestSettingsSecretOnTheWire(t *testing.T) {
+	shown := storedConfig()
+	hidden := storedConfig()
+	hidden.Secret = ""
+	for _, c := range []struct {
+		name   string
+		base   Config
+		field  string
+		remote bool
+		wire   string // "" keeps the stored secret
+		err    bool
+	}{
+		{"shown, untouched", shown, "s3cret", false, "s3cret", false},
+		{"shown, emptied", shown, "", false, "-", false},
+		{"shown, emptied with remote", shown, "", true, "", true},
+		{"hidden, untouched", hidden, "", false, "", false},
+		{"hidden, untouched with remote", hidden, "", true, "", false},
+		{"hidden, replaced", hidden, "n3w", false, "n3w", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := settingsStateFromConfig(c.base)
+			if s.SecretHidden != (c.base.Secret == "") || s.dirty(c.base) {
+				t.Fatalf("fresh state: hidden=%v dirty=%v", s.SecretHidden, s.dirty(c.base))
+			}
+			s.Secret, s.Remote = c.field, c.remote
+			out := c.base
+			err := s.applyTo(&out, LangEn)
+			if (err != nil) != c.err {
+				t.Fatalf("applyTo: %v, want error %v", err, c.err)
+			}
+			if c.err {
+				return
+			}
+			w := wireConfig(out, false)
+			if w.Secret != c.wire || w.SecretSet {
+				t.Errorf("wire secret=%q secret_set=%v, want %q false", w.Secret, w.SecretSet, c.wire)
+			}
+			// The baseline after a failed re-read does not clear again.
+			if f := savedFallback(out, ""); wireConfig(f, false).Secret == "-" {
+				t.Error("the fallback baseline would clear the secret again")
+			}
+		})
 	}
 }

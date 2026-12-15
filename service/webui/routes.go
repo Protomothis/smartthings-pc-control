@@ -351,11 +351,20 @@ func (s *Server) serveCommand(w http.ResponseWriter, r *http.Request) {
 // ---- /api/config -------------------------------------------------------------
 
 // configView is what GET /api/config returns: the live Config with the
-// bot token replaced by its masked form plus bot_token_set. The outer
-// Telegram field shadows the embedded one for encoding/json.
+// bot token replaced by its masked form plus bot_token_set, and the PC
+// secret left out (secret_set says whether there is one) unless the
+// caller holds the local trusted session (#196). The outer Telegram and
+// Secret fields shadow the embedded ones for encoding/json.
 type configView struct {
 	config.Config
 	Telegram telegramConfigView `json:"telegram"`
+	// Secret is the PC secret for the local trusted session only — the
+	// desktop app of this PC's administrator, who can read config.json
+	// anyway. Every other session, the WebUI on the LAN included, gets ""
+	// and only learns secret_set: the secret also authenticates the hub
+	// (X-PC-Secret), so a stolen browser session must not yield it.
+	Secret    string `json:"secret"`
+	SecretSet bool   `json:"secret_set"`
 	// PresetsMasked says the presets come without what they run
 	// (maskPresets): the caller has no local trusted session. The desktop
 	// app takes it as its session having lapsed — a service restart it
@@ -371,7 +380,9 @@ type telegramConfigView struct {
 	BotTokenSet bool `json:"bot_token_set"`
 }
 
-// maskedConfig builds the GET view on a copy; the live config is untouched.
+// maskedConfig builds the GET view on a copy; the live config is
+// untouched. The secret is left out; serveConfig puts it back for the
+// local trusted session.
 func maskedConfig(cfg config.Config) configView {
 	tg := telegramConfigView{TelegramConfig: cfg.Telegram, BotTokenSet: cfg.Telegram.BotToken != ""}
 	tg.BotToken = ""
@@ -386,20 +397,23 @@ func maskedConfig(cfg config.Config) configView {
 			tg.BotToken = secret.Mask(plain)
 		}
 	}
-	return configView{Config: cfg, Telegram: tg}
+	return configView{Config: cfg, Telegram: tg, SecretSet: cfg.Secret != ""}
 }
 
 // serveConfig serves GET/POST /api/config.
 //
 // Without the local trusted session (C5) GET masks what the presets run
-// (maskPresets) and a POST that changes the presets or the watch list is
-// 403 local_only; everything else works as before for a secret login.
+// (maskPresets) and leaves the secret out (#196), and a POST that changes
+// the presets or the watch list is 403 local_only; everything else works
+// as before for a secret login.
 func (s *Server) serveConfig(w http.ResponseWriter, r *http.Request) {
 	liveCfg := s.d.Config()
 	local := s.localTrusted(r)
 	if r.Method == http.MethodGet {
 		view := maskedConfig(liveCfg)
-		if !local {
+		if local {
+			view.Secret = liveCfg.Secret
+		} else {
 			view.Presets = maskPresets(view.Presets)
 			view.PresetsMasked = true
 		}
@@ -417,12 +431,13 @@ func (s *Server) serveConfig(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, msg)
 		return
 	}
+	// Normalize applies the token and secret rules: ""/masked keep, "-"
+	// clears.
+	newCfg = config.Normalize(newCfg, liveCfg)
 	if newCfg.WebUIRemote && newCfg.Secret == "" {
 		writeAPIError(w, http.StatusBadRequest, "Remote WebUI access requires a secret. Set a secret first.")
 		return
 	}
-	// Normalize applies the token rules: ""/masked keep, "-" clears.
-	newCfg = config.Normalize(newCfg, liveCfg)
 	// What a preset runs and what the watch list looks for are the desktop
 	// app's alone (C5): checked before validation, so a remote caller
 	// learns nothing from the rules either.

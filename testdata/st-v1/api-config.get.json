@@ -79,6 +79,7 @@
     }
   ],
   "secret": "golden-secret",
+  "secret_set": true,
   "shutdown_grace": true,
   "smartthings": {
     "allowed_hubs": [],
