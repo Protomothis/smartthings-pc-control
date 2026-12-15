@@ -41,7 +41,7 @@ One exe to install, and it is ready even before anyone signs in.
 | 👀 **Running-app detection** | Use whether a watched program (up to five) is running as a routine condition. Opt-in. |
 | 🔋 **Laptop battery** | Level and charging state in SmartThings, Telegram and the app. |
 | ✈️ **Telegram** | Get notifications from a bot and control the PC with `/status`, `/shutdown 30` and more. No open ports. |
-| 🔒 **Signed auto-update** | Installs only signed releases and rolls back if an update fails. |
+| 🔒 **Signed auto-update** | Installs only signed releases and rolls back if an update fails. Choose releases only or prereleases (rc) too. |
 | 🖥️ **Linux server** | Power off, restart, schedule, wake and watch a Proxmox host, home server or NAS too (from v1.3.0, beta). |
 
 > [!NOTE]
