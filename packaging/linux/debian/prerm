@@ -7,6 +7,14 @@ NAME=smartthings-pc-control
 STATE_DIR=/var/lib/$NAME
 
 if [ "$1" = remove ]; then
+	# The Proxmox extension (#186): a token made by `proxmox enable` stays in
+	# Proxmox VE; only the binary that is going away deletes it.
+	if [ -f "/etc/$NAME/proxmox.json" ] &&
+		grep -Eq '"managed":[[:space:]]*true' "/etc/$NAME/proxmox.json"; then
+		echo "note: the Proxmox VE user stpc@pve and this node's API token stay in PVE;" >&2
+		echo "      delete them in the PVE UI (Datacenter > Permissions), or reinstall and run" >&2
+		echo "      sudo $NAME proxmox remove --yes" >&2
+	fi
 	if [ -d /run/systemd/system ]; then
 		systemctl stop "$NAME.service" || true
 	fi

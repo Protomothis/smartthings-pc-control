@@ -106,6 +106,7 @@ jobs:
         ./service/tgcontrol ./service/wolscan ./service/notify ./service/secret
         ./service/telegram ./service/telemetry ./useraction ./internal/linuxsys ./service/core
         ./cmd/linux ./internal/tools/signmanifest
+        ./ext/proxmox ./ext/proxmox/pveapi ./ext/proxmox/pveum
     steps:
       - uses: actions/checkout@v4
 

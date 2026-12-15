@@ -136,3 +136,26 @@
 ⏱ schedule.executed sleep
 🛡 security.unauthorized 10.0.0.5</blockquote>
 
+=== power.stopping ===
+🖥 <b>DESKTOP-TEST</b>
+🔴 <b>서비스 중지</b>
+<blockquote>서비스가 중지됩니다: <b>종료</b>
+실행 중 게스트 2개: 101 web, 102 db</blockquote>
+
+=== remote.grace_scheduled ===
+🖥 <b>DESKTOP-TEST</b>
+🔌 <b>원격 명령 유예 예약</b>
+<blockquote>5분 후 <b>shutdown</b> 실행 예정 — 아래 버튼으로 취소할 수 있습니다
+실행 중 게스트 1개: 101 web</blockquote>
+
+=== schedule.created ===
+🖥 <b>DESKTOP-TEST</b>
+⏱ <b>예약 생성</b>
+<blockquote>30분 후 <b>shutdown</b> 실행 예약 (telegram)
+실행 중 게스트 1개: 101 web</blockquote>
+
+=== extension.action ===
+🖥 <b>DESKTOP-TEST</b>
+🧩 <b>Proxmox</b>
+<blockquote>▶ 101 web 켜짐 (WebUI)</blockquote>
+

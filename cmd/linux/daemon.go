@@ -97,6 +97,9 @@ func (d *daemon) run(ctx context.Context) int {
 	// The bus first: everything below may emit. The Telegram sink follows
 	// the live config; the hub push rides on a raw tap.
 	sink := &core.TelegramSink{Config: a.config, BaseURL: func() string { return telegramBaseURL }, Log: logx.Printf}
+	// The add-ons' lines (#186: the Proxmox guests a host power-off takes
+	// with it); nil without one.
+	sink.Note = extNote(d.exts)
 	sink.SetOnSent(a.tg.RememberGraceMessage)
 	a.notifier.Start(sink, a.st.PushTap)
 

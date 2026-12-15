@@ -18,14 +18,17 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"runtime"
+	"strings"
 	"syscall"
 
+	"github.com/Protomothis/smartthings-pc-control/ext/proxmox"
 	"github.com/Protomothis/smartthings-pc-control/internal/logx"
 	"github.com/Protomothis/smartthings-pc-control/service/telegram"
 )
@@ -49,13 +52,19 @@ commands:
 `
 
 func main() {
-	os.Exit(dispatch(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	os.Exit(dispatch(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, extensions()...))
+}
+
+// extensions are the optional add-ons (linux-agent.md §7). This is the one
+// place that names them: nothing else in the client imports ext/.
+func extensions() []Extension {
+	return []Extension{proxmox.New(proxmox.Options{ConfigDir: defaultPaths.Config, KeepOwner: keepDirOwner})}
 }
 
 // dispatch runs one subcommand and returns the exit code.
-func dispatch(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+func dispatch(args []string, stdin io.Reader, stdout, stderr io.Writer, exts ...Extension) int {
 	if len(args) == 0 {
-		fmt.Fprint(stderr, usage)
+		fmt.Fprint(stderr, usageWith(exts))
 		return 2
 	}
 	switch args[0] {
@@ -67,11 +76,11 @@ func dispatch(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		logx.InitWriter(os.Stderr) // journald stamps and keeps it
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return newDaemon(newPlatform(), Version, defaultPaths).run(ctx)
+		return newDaemon(newPlatform(), Version, defaultPaths, exts...).run(ctx)
 	case "setup":
-		return runSetup(args[1:], defaultPaths.Config, stdin, stdout, stderr)
+		return runSetup(args[1:], defaultPaths.Config, stdin, stdout, stderr, exts...)
 	case "status":
-		return runStatus(defaultPaths.Config, newPlatform(), stdout)
+		return runStatus(defaultPaths.Config, newPlatform(), stdout, exts...)
 	case "open":
 		return runOpen(defaultPaths, openBrowser, stdout, stderr)
 	case "update":
@@ -82,9 +91,31 @@ func dispatch(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "smartthings-pc-control %s (%s/%s)\n", Version, runtime.GOOS, runtime.GOARCH)
 		return 0
 	case "help", "--help", "-h":
-		fmt.Fprint(stdout, usage)
+		fmt.Fprint(stdout, usageWith(exts))
 		return 0
 	}
-	fmt.Fprintf(stderr, "unknown command %q\n\n%s", args[0], usage)
+	if c := extCLI(exts, args[0]); c != nil {
+		return c.RunCLI(args[1:], bufio.NewReader(stdinOrEmpty(stdin)), stdout, stderr)
+	}
+	fmt.Fprintf(stderr, "unknown command %q\n\n%s", args[0], usageWith(exts))
 	return 2
+}
+
+// usageWith is the usage text with the add-ons' subcommands.
+func usageWith(exts []Extension) string {
+	out := usage
+	for _, x := range exts {
+		if c, ok := x.(CLICommand); ok {
+			out += "  " + c.CLIUsage() + "\n"
+		}
+	}
+	return out
+}
+
+// stdinOrEmpty is r, or an empty reader for nil (the tests).
+func stdinOrEmpty(r io.Reader) io.Reader {
+	if r == nil {
+		return strings.NewReader("")
+	}
+	return r
 }

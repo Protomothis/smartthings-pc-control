@@ -52,6 +52,17 @@ if [ -z "$svc_user" ] &&
 	svc_user=stpc
 fi
 
+# The Proxmox extension (#186): a token made by `proxmox enable` lives in
+# Proxmox VE, not here. Only its own CLI deletes it, and the binary is
+# about to go: say so (nothing is changed on the PVE side).
+if [ -f "$CONF_DIR/proxmox.json" ] &&
+	grep -Eq '"managed":[[:space:]]*true' "$CONF_DIR/proxmox.json"; then
+	echo "note: the Proxmox VE user stpc@pve and this node's API token stay in PVE." >&2
+	echo "      To delete them, stop now (Ctrl+C) and run: sudo $NAME proxmox remove --yes" >&2
+	echo "      or later in the PVE UI: Datacenter > Permissions > API Tokens / Users." >&2
+	sleep 5
+fi
+
 if [ -f "$UNIT" ] && command -v systemctl >/dev/null 2>&1; then
 	systemctl disable --now "$NAME" || true
 fi

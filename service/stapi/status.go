@@ -68,6 +68,22 @@ type Status struct {
 	// least one figure is known. It never causes a push: the figures ride
 	// on polls and on pushes sent for other events.
 	Telemetry status.Telemetry `json:"telemetry"`
+	// Extensions are the optional add-ons' blocks (Deps.Extensions, #186):
+	// "proxmox" is {"running":n,"total":m} or {"error":code}. Absent while
+	// no add-on has one, and never listed in Features. The driver does not
+	// read it (yet).
+	Extensions map[string]any `json:"extensions,omitempty"`
+}
+
+// extensions is Deps.Extensions, nil when there is none or it is empty.
+func (s *Server) extensions() map[string]any {
+	if s.d.Extensions == nil {
+		return nil
+	}
+	if m := s.d.Extensions(); len(m) > 0 {
+		return m
+	}
+	return nil
 }
 
 // withTelemetry is the features list with "telemetry" added when t has a
@@ -422,5 +438,6 @@ func (s *Server) buildStatus(cfg config.Config, fromCache bool) Status {
 		Presets:           presetList(cfg.Presets),
 		Tray:              status.Tray{Connected: src.TrayConnected()},
 		Telemetry:         tel,
+		Extensions:        s.extensions(),
 	}
 }

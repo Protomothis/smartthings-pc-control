@@ -166,17 +166,23 @@ Linux 산출물은 Windows의 Ed25519 매니페스트(`update.json`)에 싣지 �
 
 SSH 로그인 알림: 확인 결과 새 버전이 있으면 데몬이 `/var/lib/smartthings-pc-control/update-available`(`latest=` · `current=` 두 줄, 0644)을 쓰고, 없으면 지운다. 시작할 때도 지금 버전이 따라잡았으면 지운다. `update`는 설치가 끝나면 이 파일을 지운다. `/etc/update-motd.d/90-smartthings-pc-control`(POSIX sh, .deb의 conffile, tar.gz는 그 폴더가 있을 때만)은 이 파일만 읽어 두 줄을 찍는다. 네트워크 · 느린 명령 없이 늘 종료 코드 0, 바이너리가 없으면(`apt remove` 뒤) 아무것도 찍지 않는다.
 
-## 7. Proxmox 확장 (`ext/proxmox`)
+## 7. Proxmox 확장 (`ext/proxmox`, #186)
 
-Linux 클라이언트 위에 얹는 선택 기능. 코어와 Linux 클라이언트는 이 패키지를 모른다. 확장은 `Platform`이 아니라 확장 등록 지점(상태 블록 · 명령 · 텔레그램 명령을 더하는 훅)으로 붙는다.
+Linux 클라이언트 위에 얹는 선택 기능. 코어(`service/...`, `internal/...`)와 `cmd/linux`(main.go 제외)는 `ext/`를 가져오지 않는다(`cmd/linux/boundary_test.go`가 `go list -deps`로 두 OS 모두 확인). main.go의 `extensions()`가 등록하고, 클라이언트는 `cmd/linux/ext.go`의 선택 인터페이스(Attacher · StatusBlock · TelegramCommands · WebUIExtension · EventNote · SetupStep · CLICommand)로 찾는다. 서비스 쪽 자리는 `stapi.Deps.Extensions`, `tgcontrol.Deps.Extra`/`ExtraStatus`(`ext:<prefix>:<arg>` 버튼), `core.TelegramSink.Note`, `webui.Deps.Extensions`(`/api/ext…`, 선언형 카드를 textContent로만 그림)다.
 
-- **켜는 조건**: `/etc/pve`가 있고, 설정에 API 토큰(`PVEAPIToken`)이 있을 때만. 기본은 꺼짐.
-- **연결**: `https://127.0.0.1:8006/api2/json`, 권한은 `VM.Audit`(목록) + 필요하면 `VM.PowerMgmt`(켜기 · 끄기).
-- **1차 기능 후보**
-  - 상태에 게스트 요약(실행 중 n / 전체 m), 텔레그램 `/guests`
-  - 게스트 켜기 · 끄기(텔레그램, WebUI)
-  - 호스트 끄기 전 실행 중 게스트를 알림에 적기
-- **나중 후보**: 게스트별 SmartThings 자식 장치, 백업 · 스토리지 경고. 드라이버 변경이 커서 수요를 본 뒤.
+- **감지**(파일만 읽음): `/var/lib/dpkg/status`에 pve-manager가 `install ok installed`이고, `/proc/self/mountinfo`에서 `/etc/pve`가 fuse이고, `/etc/pve/local`이 `nodes/<노드>`를 가리키면 `ready`. 패키지만 있으면 `detected_not_ready`(30초마다 다시, 상태가 바뀔 때만 로그), 없으면 `absent`(LXC 게스트 · PBS · 일반 Debian은 아무것도 보이지 않음). 노드 이름은 링크에서, 없으면 짧은 호스트 이름.
+- **설정**: `/etc/smartthings-pc-control/proxmox.json`(0600, 폴더 주인): `enabled` · `token_id` · `token_secret` · `managed` · `control` · `notify_guests` · `notify_actions` · `cert_sha256`/`cert_pem` · `api_url`(테스트). 데몬은 10초마다 mtime으로 다시 읽는다. 시크릿은 WebUI · CLI · 로그에 나오지 않는다.
+- **PVE 권한**: 사용자 `stpc@pve`(비밀번호 없음), 역할 `STPCGuestAudit`(VM.Audit) · `STPCGuestPower`(VM.Audit VM.PowerMgmt). 사용자 ACL은 `/vms`에 Power, 노드별 토큰 `stpc@pve!<노드>`는 `--privsep 1`에 Audit 또는 Power(실제 권한은 둘의 교집합). pveum은 root CLI만 부르고(`ext/proxmox/pveum`, 셸 없이 인자 배열), 중간에 실패하면 만든 것을 거꾸로 지운다. 붙여 넣은 토큰이든 만든 토큰이든 VM.Audit · VM.PowerMgmt 밖의 권한이 있으면 `token_too_broad`로 거부한다.
+- **API**: `https://127.0.0.1:8006/api2/json`, `InsecureSkipVerify` 없이 pveproxy 인증서를 고정한다. 연결마다 `/etc/pve/local/pveproxy-ssl.pem`, 없으면 `pve-ssl.pem`을 읽어 그 leaf와 바이트가 같아야 하고(ACME 갱신을 따라감), 둘 다 못 읽으면(`--user`) proxmox.json의 `cert_pem`(지문 확인)을 쓴다. 오류 코드 `unauthorized` · `forbidden` · `api_unreachable` · `cert_changed` · `cert_unknown` · `task_failed`.
+- **데몬**: 켜져 있고 ready면 30초마다 게스트(qemu · lxc, 이 노드)를, 5분마다 `/access/permissions`를 읽어 메모리에 둔다. 모든 화면은 이 메모리에서 답한다.
+  - 상태 `extensions.proxmox = {running, total}`(템플릿 제외) 또는 `{error}`, 꺼져 있으면 키 없음. `features`에는 넣지 않는다.
+  - 텔레그램 `/guests`(목록 · ▶ 시작 · ⏹ 종료 확인 · 새로고침)와 `/status` 한 줄. 켜져 있고 ready일 때만 메뉴에 나온다.
+  - `power.stopping`(shutdown · restart · forceshutdown)과 같은 명령의 `remote.grace_scheduled` · `schedule.created` 텔레그램 메시지에 실행 중 게스트를 붙인다. 2분 넘은 목록은 "(n분 전 기준)". 종료 중에는 네트워크를 쓰지 않는다.
+  - WebUI 제어 탭 "게스트" 카드, 설정 탭 "Proxmox" 카드(준비 안 됨 안내 / 꺼짐: CLI 한 줄 복사 · 토큰 붙여넣기 / 켜짐: 토큰 · 실제 권한 · 제어 · 알림 스위치 · 이 PC에서 끄기).
+- **게스트 제어**: control 켜짐 + 토큰의 VM.PowerMgmt(게스트 경로) + 텔레그램 제어 · 허용 채팅(또는 WebUI 로그인) + 종료는 확인. 시작은 `status/start`, 끄기는 늘 `status/shutdown`(강제 `stop` 없음). UPID를 따라가 끝나면 `extension.action`(`ext` · `title` · `text`) 알림을 낸다. 이 종류는 알림 카탈로그에 넣지 않았다(config.json · `/st/v1` 계약 · 드라이버 테스트가 바뀜). 카탈로그에 없는 종류는 늘 전달되므로 끄기는 `notify_actions`로 한다. 허브로는 보내지 않는다.
+- **CLI**: `proxmox status | enable [--power] [--yes] | power on|off | use-token --id <id>`(시크릿은 stdin) `| disable | remove [--yes] | refresh-cert`. `setup`은 감지됐을 때만 묻고(`게스트 보기? [Y/n]`, `시작·종료 허용? [y/N]`), `--proxmox on|off` · `--proxmox-power on|off`도 받는다. `status`에 두 줄.
+- **패키징**: 유닛 `After=… pve-cluster.service pveproxy.service`. `uninstall.sh` · deb prerm은 `managed` 토큰이 PVE에 남는다고 알린다(지우는 건 `proxmox remove --yes`).
+- **나중 후보**: 게스트별 SmartThings 자식 장치(드라이버 변경이 큼), 백업 · 스토리지 경고.
 
 ## 8. 단계
 
@@ -185,7 +191,7 @@ Linux 클라이언트 위에 얹는 선택 기능. 코어와 Linux 클라이언�
 | P0 | Windows 코드에 platform 인터페이스 도입, `_windows.go` 분리, 진입점 정리 | Windows 동작 변화 없음, 코어 패키지가 `GOOS=linux`로 빌드됨, depguard 통과 |
 | P1 | Linux 클라이언트 MVP: 전원 · 상태 · WoL · SSDP · 텔레그램 · `setup`/`status` CLI | Proxmox 호스트 한 대에서 SmartThings 검색 → 장치 생성 → 끄기 · 재시작 · WoL 깨우기 |
 | P2 | 패키징(tar.gz · deb · systemd · polkit), CI · 릴리스, 드라이버 `pc-server` 프로필, README | 릴리스 산출물로 새 서버에 설치 가능 |
-| P3 | Proxmox 확장 1차 기능 | 별도 이슈 |
+| P3 | Proxmox 확장 1차 기능 (§7) | #186 |
 
 P0만으로도 Windows 코드의 경계가 분명해지므로, P1 이후가 미뤄져도 손해가 작다.
 

@@ -47,6 +47,9 @@ type Deps struct {
 	// first (telemetry.Sampler.History), for the page's usage graphs
 	// (#193); nil has none.
 	TelemetryHistory func(since time.Time) []telemetry.Sample
+	// Extensions are the optional add-ons' cards (ext.go, #186): the Linux
+	// client's Proxmox extension. Nil on Windows.
+	Extensions []Extension
 
 	Status    Status
 	Hub       Hub

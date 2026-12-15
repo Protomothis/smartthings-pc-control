@@ -49,6 +49,11 @@ type Deps struct {
 	// session but no tray app there takes the user-session commands
 	// (#164): the screen replies and /status then say so. Nil is false.
 	TrayMissing func(target session.Target) bool
+	// Extra are the slash commands optional add-ons bring (the Linux
+	// client's Proxmox /guests, #186), with their inline buttons; ExtraStatus
+	// adds their lines to /status. Both nil on Windows.
+	Extra       []ExtCommand
+	ExtraStatus func(lang string) []string
 
 	Status   Status
 	Commands Commands
@@ -133,6 +138,9 @@ type Control struct {
 	runner   runner
 	conflict conflict
 	grace    graceStore
+	// extKB holds the keyboard an add-on's button press asked for until
+	// the poller's EditKeyboard call picks it up (ext.go).
+	extKB extKeyboards
 }
 
 var _ telegram.CommandHandler = (*Control)(nil)

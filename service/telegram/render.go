@@ -323,6 +323,8 @@ func IconFor(category, kind string) string {
 		return "⚡"
 	case "security":
 		return "🛡"
+	case "extension":
+		return "🧩"
 	case "system":
 		switch kind {
 		case "update_available", "updated":
