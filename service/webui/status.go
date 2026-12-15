@@ -7,6 +7,7 @@ package webui
 // in the app.
 
 import (
+	"html/template"
 	"net/http"
 	"time"
 
@@ -19,6 +20,8 @@ import (
 // never handed to the page: it only learns whether one is set, and a new
 // one replaces it on save.
 type settingsView struct {
+	// CSS is web/base.css, trusted as the page's own.
+	CSS           template.CSS
 	Version       string
 	Port          int
 	SecretSet     bool
@@ -29,6 +32,7 @@ type settingsView struct {
 
 func newSettingsView(cfg config.Config, version string) settingsView {
 	return settingsView{
+		CSS:           pageCSS,
 		Version:       version,
 		Port:          cfg.Port,
 		SecretSet:     cfg.Secret != "",
@@ -49,6 +53,16 @@ type StatusCard struct {
 	SmartThings   HubState       `json:"smartthings"`
 	Grace         status.Grace   `json:"grace"`
 	Schedule      map[string]any `json:"schedule"`
+	// Platform and Features are the /st/v1 status keys of the same name
+	// (#193): the page offers a command by the driver's rule
+	// (edge/src/model/commands.lua commands.offered) — always on Windows,
+	// on Linux the lock, screen and sleep commands only when Features
+	// lists them. Features is null on Windows.
+	Platform string   `json:"platform"`
+	Features []string `json:"features"`
+	// Telemetry is telemetry.enabled (#188): the page shows the usage
+	// graphs (GET /api/telemetry) only while it is on.
+	Telemetry bool `json:"telemetry"`
 }
 
 // HubState is the Edge driver's last contact, as /api/st/hub reports it
@@ -91,6 +105,11 @@ func (s *Server) statusCard(cfg config.Config) StatusCard {
 		Session:       s.sessionBlock(cfg.SmartThings),
 		Grace:         status.Grace{Enabled: cfg.ShutdownGrace, Seconds: int(cfg.GraceDuration() / time.Second)},
 		Schedule:      src.Schedule(),
+		Platform:      s.goos,
+		Telemetry:     cfg.Telemetry.Enabled,
+	}
+	if s.d.Features != nil {
+		out.Features = s.d.Features()
 	}
 	if seen, ok := s.d.Hub.HubLastSeen(); ok {
 		out.SmartThings = HubState{

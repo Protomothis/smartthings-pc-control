@@ -59,8 +59,11 @@ RuntimeDirectoryMode=0755
 #  - AF_UNIX for the system D-Bus (logind via systemctl/busctl) and for
 #    sd_notify; AF_NETLINK for ethtool (Wake-on-LAN state) and interface
 #    addresses.
-#  - Starting systemctl, busctl, ethtool, loginctl and (telemetry on, #188)
-#    nvidia-smi as children, and on a
+#  - Starting systemctl, busctl, ethtool, loginctl, journalctl (the WebUI
+#    log card reads this unit's journal, #193: root reads the journal files
+#    as their owner, so no capability is needed; under the --user drop-in
+#    the journal is unreadable unless that user is in systemd-journal, and
+#    the card says so) and (telemetry on, #188) nvidia-smi as children, and on a
 #    desktop systemd-inhibit (keep-awake's idle inhibitor, which logind
 #    grants to anyone by default). Locking (LockSessions) is not covered by
 #    CAP_SYS_BOOT: logind wants CAP_SYS_ADMIN or polkit. CAP_SYS_ADMIN is

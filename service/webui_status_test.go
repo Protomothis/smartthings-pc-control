@@ -34,8 +34,10 @@ func getPage(t *testing.T, path string, cookie *http.Cookie, remote bool) *httpt
 
 const pageSecret = "page-secret-value"
 
-// The page keeps the four remote sections and drops everything the
-// desktop app now owns (#122).
+// The page keeps the four remote sections (#122) plus what a headless
+// Linux client has no app for (#193): SmartThings and Wake-on-LAN,
+// Telegram, the log and the usage graphs. Everything that runs programs or
+// reaches into the user session stays the desktop app's.
 func TestSettingsPageIsTheCompactRemotePage(t *testing.T) {
 	withWebUIConfig(t, Config{Port: 5001, Secret: pageSecret, WebUIRemote: true, ShutdownGrace: true, GraceSeconds: 45})
 	w := getPage(t, "/", withWebUISession(t), true)
@@ -52,18 +54,18 @@ func TestSettingsPageIsTheCompactRemotePage(t *testing.T) {
 		`id="port"`, `id="secret"`, `id="webuiRemote"`, `id="shutdownGrace"`, `id="graceSeconds" min="5" max="3600" value="45"`,
 		"나머지 설정은 PC의 앱에서", "Other settings are in the PC app",
 		"toggleLang", "toggleTheme", `data-theme="dark"`,
+		`data-section="smartthings"`, `data-section="wol"`, `data-section="telegram"`, `data-section="logs"`, `data-section="usage"`,
+		"/api/st/hub", "/api/telegram/test", "/api/logs", "/api/telemetry",
 	} {
 		if !strings.Contains(body, kept) {
 			t.Errorf("page lost %q", kept)
 		}
 	}
 	for _, removed := range []string{
-		// logs, the WoL panel and the WoL adapter dropdown
-		"logViewer", "/api/logs", "/api/wol-status", "/api/st/hub", "stWolMac",
-		// SmartThings exposure and hubs, Telegram, media, PC notifications, activity
-		"stSessionUser", "stHubs", "tgPCName", "mediaEnabled", "nowPlaying", "notifyPC", "activityEnabled",
+		// SmartThings exposure and hubs, media, PC notifications, activity
+		"stSessionUser", "stHubs", "mediaEnabled", "nowPlaying", "notifyPC", "activityEnabled",
 		// presets, keep-awake and the rest of the app-only features
-		"/api/presets", "/api/awake", "/api/telegram", "/api/media", "/api/processes",
+		"/api/presets", "/api/awake", "/api/media", "/api/processes",
 	} {
 		if strings.Contains(body, removed) {
 			t.Errorf("page still contains %q", removed)

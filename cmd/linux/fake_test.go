@@ -16,6 +16,10 @@ type fakePlatform struct {
 	ifaces                   []linuxsys.NetInterface
 	addrs                    map[string][]string
 	jobs                     string
+	// journal is what Journal prints; journalLines the last call's line count.
+	journal      string
+	journalErr   error
+	journalLines int
 
 	mu       sync.Mutex
 	ran      chan string
@@ -99,9 +103,15 @@ func (f *fakePlatform) Interfaces(context.Context) ([]linuxsys.NetInterface, err
 func (f *fakePlatform) Addrs(name string) []string           { return f.addrs[name] }
 func (f *fakePlatform) Power() powerControl                  { return fakePower{f} }
 func (f *fakePlatform) Jobs(context.Context) ([]byte, error) { return []byte(f.jobs), nil }
-func (f *fakePlatform) NotifyReady() error                   { f.note("READY=1"); return nil }
-func (f *fakePlatform) NotifyStopping() error                { f.note("STOPPING=1"); return nil }
-func (f *fakePlatform) NotifyStatus(s string) error          { f.note("STATUS=" + s); return nil }
+func (f *fakePlatform) Journal(_ context.Context, lines int) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.journalLines = lines
+	return []byte(f.journal), f.journalErr
+}
+func (f *fakePlatform) NotifyReady() error          { f.note("READY=1"); return nil }
+func (f *fakePlatform) NotifyStopping() error       { f.note("STOPPING=1"); return nil }
+func (f *fakePlatform) NotifyStatus(s string) error { f.note("STATUS=" + s); return nil }
 
 func (f *fakePlatform) note(s string) {
 	f.mu.Lock()
