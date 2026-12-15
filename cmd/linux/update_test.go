@@ -546,3 +546,31 @@ func TestRewriteFirstWord(t *testing.T) {
 		t.Errorf("execStartBinary = %q", got)
 	}
 }
+
+// The "no signed Linux manifest" note is only for a release this run would
+// install: an older stable seen from an rc is not offered, so no note.
+func TestUpdateCheckManifestNote(t *testing.T) {
+	g := newFakeGitHub(t)
+	g.noLinuxMf = true
+	for _, tc := range []struct {
+		name    string
+		version string
+		args    []string
+		note    bool
+	}{
+		{"newer without manifest", "v1.3.0", []string{"--check"}, true},
+		{"older stable from an rc", "v1.4.0-rc1", []string{"--check"}, false},
+		{"up to date", "v1.3.1", []string{"--check"}, false},
+		{"pinned", "v1.3.1", []string{"--check", "--version", "1.3.1"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u, out, _ := testUpdater(t, g, &fakeCmds{}, "")
+			u.version = tc.version
+			u.isRoot = func() bool { return false }
+			runUpdate(context.Background(), u, tc.args)
+			if got := strings.Contains(out.String(), "no signed Linux manifest"); got != tc.note {
+				t.Errorf("note shown %v, want %v:\n%s", got, tc.note, out.String())
+			}
+		})
+	}
+}
