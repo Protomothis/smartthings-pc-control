@@ -3,7 +3,6 @@ package proxmox
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -173,6 +172,3 @@ func advance(e *Ext, d time.Duration) {
 	now := e.now().Add(d)
 	e.now = func() time.Time { return now }
 }
-
-// errAny is a placeholder error.
-var errAny = errors.New("any")
