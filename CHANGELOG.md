@@ -2,27 +2,19 @@
 
 Windows 서비스·트레이 앱의 변경 이력입니다. SmartThings Edge 드라이버는 버전이 따로 돌므로 [edge/CHANGELOG.md](edge/CHANGELOG.md)에 기록합니다.
 
-## [Unreleased]
+## [v1.3.0] - 2026-12-15
 
 ### 추가
 
-- Linux 서버용 헤드리스 클라이언트(베타): 전원 · 유예 · 예약 · WoL · 상태 · 텔레그램 · WebUI(127.0.0.1 · 앱 메뉴), 데스크톱 세션이 있으면 잠금 · 잠들지 않기, 한 줄 설치 · tar.gz · .deb(amd64 · arm64) (#185, #187)
-- SmartThings 사용률 카드(CPU · GPU · 전력): 공유 탭에서 끌 수 있고, Linux는 `setup --telemetry on`으로 켭니다 (#188)
-- 사용률 카드: 소비 전력이나 GPU 사용률을 읽을 수 없는 PC에서는 SmartThings 카드에 그 줄이 나오지 않습니다(`telemetry.watts_readable` · `gpu_readable`) (#194)
-- Linux 클라이언트 `sudo smartthings-pc-control update`: 서명을 확인하고 새 버전을 설치합니다. 새 버전이 있으면 SSH 로그인 화면에도 알립니다 (#185)
-- 업데이트 알림에 [지금 업데이트] · [나중에] 버튼: 누르면 앱의 업데이트 화면이 열려 확인을 묻습니다
-- WebUI 새 디자인(라이트·다크, 휴대폰 폭)과 허브·WoL 어댑터 선택 · 텔레그램 설정 · 로그(Linux는 systemd 저널) · 사용률 그래프 탭. 이 PC가 못 하는 명령은 버튼과 예약에서 숨깁니다 (#193)
-- Linux 클라이언트 Proxmox VE 확장(선택, 기본 꺼짐): `sudo smartthings-pc-control proxmox enable`로 켜면 이 노드의 게스트를 상태 · 텔레그램 `/guests` · WebUI에 보이고, 허용하면 시작 · 종료(게스트 OS 종료)할 수 있습니다. 호스트 종료 알림에 실행 중 게스트를 적습니다. PVE 사용자 `stpc@pve`와 VM.Audit(· VM.PowerMgmt)만 가진 노드별 토큰을 씁니다 (#186)
-- 업데이트 채널(정식만 · 시험판 포함): Windows 앱 업데이트 화면 · WebUI · Linux `update --channel`에서 고르면 앱 · 서비스 알림 · Linux `update`가 따릅니다. 정식만으로 바꿔도 버전을 내리지 않습니다 (#198)
-
-### 수정
-
-- WebUI와 텔레그램의 종료 버튼 아이콘이 휴대폰 등에서 네모로 나오던 문제 (#192)
-- `update`가 빌드 정보가 붙은 버전(`v1.3.0-rc3+test`)을 읽지 못해 다음 rc를 새 버전으로 보지 않던 문제 (#197)
+- Linux 서버용 클라이언트(베타), `update`로 업데이트 (#185)
+- SmartThings 사용률 카드: CPU · GPU · 소비전력 (#188, #194)
+- WebUI 새 디자인 (#193)
+- Linux Proxmox VE 확장(선택) (#186)
+- 업데이트 채널: 정식만 / 시험판 포함 (#198)
 
 ### 보안
 
-- 로그인한 브라우저 세션이 `/api/config`에서 PC 시크릿을 평문으로 받던 문제. 이제 `secret_set`만 알리고 값은 이 PC 관리자의 데스크톱 앱에만 줍니다 (#196)
+- WebUI가 PC 시크릿을 평문으로 받던 문제 (#196)
 
 ## [v1.2.8] - 2026-12-09
 
