@@ -11,6 +11,7 @@ Windows 서비스·트레이 앱의 변경 이력입니다. SmartThings Edge 드
 - Linux 클라이언트 `sudo smartthings-pc-control update`: 서명을 확인하고 새 버전을 설치합니다. 새 버전이 있으면 SSH 로그인 화면에도 알립니다 (#185)
 - 업데이트 알림에 [지금 업데이트] · [나중에] 버튼: 누르면 앱의 업데이트 화면이 열려 확인을 묻습니다
 - WebUI 새 디자인(라이트·다크, 휴대폰 폭)과 허브·WoL 어댑터 선택 · 텔레그램 설정 · 로그(Linux는 systemd 저널) · 사용률 그래프 탭. 이 PC가 못 하는 명령은 버튼과 예약에서 숨깁니다 (#193)
+- Linux 클라이언트 Proxmox VE 확장(선택, 기본 꺼짐): `sudo smartthings-pc-control proxmox enable`로 켜면 이 노드의 게스트를 상태 · 텔레그램 `/guests` · WebUI에 보이고, 허용하면 시작 · 종료(게스트 OS 종료)할 수 있습니다. 호스트 종료 알림에 실행 중 게스트를 적습니다. PVE 사용자 `stpc@pve`와 VM.Audit(· VM.PowerMgmt)만 가진 노드별 토큰을 씁니다 (#186)
 
 ### 수정
 
