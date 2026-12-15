@@ -28,6 +28,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/Protomothis/smartthings-pc-control/ext/proxmox"
 	"github.com/Protomothis/smartthings-pc-control/internal/logx"
 	"github.com/Protomothis/smartthings-pc-control/service/telegram"
 )
@@ -57,7 +58,7 @@ func main() {
 // extensions are the optional add-ons (linux-agent.md §7). This is the one
 // place that names them: nothing else in the client imports ext/.
 func extensions() []Extension {
-	return nil
+	return []Extension{proxmox.New(proxmox.Options{ConfigDir: defaultPaths.Config, KeepOwner: keepDirOwner})}
 }
 
 // dispatch runs one subcommand and returns the exit code.
