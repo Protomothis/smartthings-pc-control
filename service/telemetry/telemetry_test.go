@@ -293,38 +293,43 @@ func (r seqReader) read() status.Telemetry {
 }
 func (r seqReader) close() {}
 
-// #194: watts_readable turns true with the first power figure and stays
-// true through a reading that misses one; telemetry off starts it over.
-func TestSamplerWattsReadable(t *testing.T) {
+// #194: watts_readable and gpu_readable each turn true with the first
+// figure of their kind and stay true through a reading that misses one;
+// telemetry off starts both over. A server without a GPU says false for
+// gpu_readable while it reads CPU watts.
+func TestSamplerReadableFlags(t *testing.T) {
 	on := true
 	readings := []status.Telemetry{
-		{CPUPercent: f(5)},                  // first rate tick: no power yet
-		{CPUPercent: f(5), CPUWatts: f(20)}, // RAPL answers
-		{CPUPercent: f(5)},                  // a missed reading
+		{CPUPercent: f(5)},                   // first rate tick: nothing yet
+		{CPUPercent: f(5), CPUWatts: f(20)},  // RAPL answers, no GPU
+		{CPUPercent: f(5), GPUPercent: f(0)}, // a GPU counter shows up late
+		{CPUPercent: f(5)},                   // a missed reading of both
 	}
 	s := &Sampler{Enabled: func() bool { return on }, newReader: func() reader {
 		return seqReader{ts: &readings}
 	}}
-	want := []bool{false, true, true}
+	want := []struct{ watts, gpu bool }{{false, false}, {true, false}, {true, true}, {true, true}}
 	for i, w := range want {
 		s.tick()
-		if got := s.Latest().WattsReadable; got != w {
-			t.Fatalf("tick %d: watts_readable = %v, want %v", i, got, w)
+		got := s.Latest()
+		if got.WattsReadable != w.watts || got.GPUReadable != w.gpu {
+			t.Fatalf("tick %d: watts_readable %v gpu_readable %v, want %v %v",
+				i, got.WattsReadable, got.GPUReadable, w.watts, w.gpu)
 		}
 	}
 	on = false
 	s.tick()
-	if s.Latest().WattsReadable {
-		t.Fatal("off: watts_readable stayed true")
+	if got := s.Latest(); got.WattsReadable || got.GPUReadable {
+		t.Fatalf("off: flags stayed true: %+v", got)
 	}
 	on = true
 	readings = []status.Telemetry{{CPUPercent: f(5)}}
 	s.tick()
-	if s.Latest().WattsReadable {
-		t.Fatal("on again: watts_readable carried over from the last run")
+	if got := s.Latest(); got.WattsReadable || got.GPUReadable {
+		t.Fatalf("on again: flags carried over from the last run: %+v", got)
 	}
-	// A machine with nothing but percentages never says true.
-	if (status.Telemetry{CPUPercent: f(1)}).Gate(true).WattsReadable {
-		t.Error("gate invented watts_readable")
+	// The flags are the sampler's; a gate invents neither.
+	if g := (status.Telemetry{CPUPercent: f(1), GPUPercent: f(1)}).Gate(true); g.WattsReadable || g.GPUReadable {
+		t.Error("gate invented a flag")
 	}
 }

@@ -383,7 +383,7 @@ func goldenWorld(t *testing.T, cfg Config, opts worldOpts) *fakeAwake {
 	savedTelemetry := sources.telemetry
 	sources.telemetry = func() status.Telemetry {
 		f := func(v float64) *float64 { return &v }
-		return status.Telemetry{CPUPercent: f(37.2), GPUPercent: f(12), GPUWatts: f(85.3), WattsReadable: true}
+		return status.Telemetry{CPUPercent: f(37.2), GPUPercent: f(12), GPUWatts: f(85.3), WattsReadable: true, GPUReadable: true}
 	}
 	t.Cleanup(func() { sources.telemetry = savedTelemetry })
 	clock.idle = func() time.Time { return goldenNow }

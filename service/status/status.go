@@ -230,10 +230,15 @@ type Telemetry struct {
 	// on a PC that settles on false (no RAPL counter and no NVIDIA GPU), so
 	// a missed reading must not flip it. False while telemetry is off.
 	WattsReadable bool `json:"watts_readable"`
+	// GPUReadable (#194) is the same for the GPU's utilisation: true once a
+	// reading of this run had gpu_percent. A machine without a GPU source
+	// the client reads (no GPU, or an Intel iGPU on Linux) stays false, and
+	// the driver drops the card's GPU row. False while telemetry is off.
+	GPUReadable bool `json:"gpu_readable"`
 }
 
 // Any reports whether at least one figure is known: "telemetry" is listed
-// in features only then. WattsReadable is not a figure.
+// in features only then. WattsReadable and GPUReadable are not figures.
 func (t Telemetry) Any() bool {
 	return t.CPUPercent != nil || t.GPUPercent != nil || t.CPUWatts != nil || t.GPUWatts != nil
 }
