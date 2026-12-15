@@ -48,10 +48,11 @@ caps.TOAST = NAMESPACE .. ".pctoast"
 -- the main screen's preview of a component card (its first three state rows,
 -- a third of the width each; platform notes "화면 배치") reads CPU · GPU ·
 -- 전력. State only, no commands: a hub without the definitions yet only skips
--- the rows (`caps.load`, emit's capability lookup).
+-- the rows (`caps.load`, emit's capability lookup). #194 (v20): the power
+-- row is the standard powerMeter (`features.CAP_POWER_METER`); v17-v19's
+-- text row `pcpowerdraw` stays on the account, in no profile.
 caps.LOAD_CPU = NAMESPACE .. ".pccpuload"
 caps.LOAD_GPU = NAMESPACE .. ".pcgpuload"
-caps.LOAD_POWER = NAMESPACE .. ".pcpowerdraw"
 
 -- Stable short keys -> capability id. `caps.load` returns the same keys.
 caps.ids = {
@@ -66,7 +67,6 @@ caps.ids = {
   toast = caps.TOAST,
   load_cpu = caps.LOAD_CPU,
   load_gpu = caps.LOAD_GPU,
-  load_power = caps.LOAD_POWER,
 }
 
 --- Resolve the custom capability objects from `st.capabilities`.

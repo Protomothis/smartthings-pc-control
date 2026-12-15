@@ -1,9 +1,10 @@
 # The ONE hand-written device profile (design doc §6.6, media-notify.md §14).
 #
-# tools/gen-profiles.js turns this file into the nine current profiles in
-# profiles/: without and with the battery component (#116), and the headless
-# Linux server's (#185), each without and with the load card (#188) - and that
-# card again without its power rows (#194, -nowatt), all in
+# tools/gen-profiles.js turns this file into the fifteen current profiles
+# in profiles/: without and with the battery component (#116), and the
+# headless Linux server's (#185), each without and with the load card (#188) -
+# and that card in four shapes, with or without its GPU row (#194, -nogpu)
+# and its power row (-nowatt), all in
 # the Switch category (#136 - the user picks
 # the icon in the app; the `iconStyle` preference of #100 and its variants
 # are gone). Edit this file, run
@@ -14,10 +15,8 @@
 # while a file in profiles/ differs from what this template makes. The
 # placeholders are filled per profile:
 #
-#   __NAME__       the profile name - pc.v19, pc-battery.v19, pc-server.v19,
-#                  pc-load.v19, pc-battery-load.v19, pc-server-load.v19,
-#                  pc-load-nowatt.v19, pc-battery-load-nowatt.v19,
-#                  pc-server-load-nowatt.v19
+#   __NAME__       the profile name - pc.v20, pc-battery.v20, pc-server.v20,
+#                  and pc[-battery|-server]-load[-nogpu][-nowatt].v20
 #   __CATEGORY__   the main component's category (profiles.CATEGORY)
 #   @battery-begin … @battery-end
 #                  kept only in the -battery profiles; the marker lines go
@@ -29,10 +28,11 @@
 #   @load-begin … @load-end
 #                  #188: kept only in the -load profiles - the load card a
 #                  PC with telemetry off must not carry (profiles.apply_load).
-#   @power-begin … @power-end
-#                  #194: inside the load card, left out of the -nowatt
-#                  profiles - the power rows of a PC that reads no watts
-#                  (profiles.apply_watts).
+#   @gpu-begin … @gpu-end, @power-begin … @power-end
+#                  #194: the load card's optional rows, left out of the
+#                  -nogpu and the -nowatt profiles - the GPU row of a PC
+#                  that reads no GPU, the power row of one that reads no
+#                  watts (profiles.CARD_ROWS, profiles.apply_rows).
 #   @media-begin … @media-end, @media-component
 #                  #118: the media group. By default it stays where it is, in
 #                  main, and the three marker lines go. With
@@ -124,23 +124,23 @@ components:
       - name: __CATEGORY__
 # @media-component
 # @load-begin
-  # #188: the load card - CPU · GPU · 전력, one state row per capability, these
-  # three first, so the main screen's preview of the card (its first three
-  # state rows side by side, platform notes "화면 배치") shows all of them.
-  # Outside @desktop: a server wants it most. #194: and last the standard
-  # power meter, for the app's history chart (v19 dropped v18's trend rows).
+  # #188: the load card - CPU · GPU · 전력, one row per capability, so the
+  # main screen's preview of the card (its first three state rows side by
+  # side, platform notes "화면 배치") shows all of them. Outside @desktop: a
+  # server wants it most. #194 (v20): the power row is the standard power
+  # meter alone - it carries the app's history chart and routine conditions;
+  # v17-v19's text row pcPowerDraw beside it said the same twice. The GPU and
+  # the power row go on a PC that cannot read them (-nogpu, -nowatt).
   - id: load
     label: 사용률
     capabilities:
       - id: numbersystem53811.pccpuload
         version: 1
+# @gpu-begin
       - id: numbersystem53811.pcgpuload
         version: 1
+# @gpu-end
 # @power-begin
-  # #194: the power rows, left out of the -nowatt cards - a PC that reads no
-  # watts (profiles.apply_watts).
-      - id: numbersystem53811.pcpowerdraw
-        version: 1
       - id: powerMeter
         version: 1
 # @power-end

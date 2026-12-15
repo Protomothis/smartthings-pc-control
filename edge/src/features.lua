@@ -1078,13 +1078,13 @@ features.TELEMETRY = "telemetry"
 features.LOAD_COMPONENT = "load"
 features.CAP_LOAD_CPU = caps.LOAD_CPU
 features.CAP_LOAD_GPU = caps.LOAD_GPU
-features.CAP_LOAD_POWER = caps.LOAD_POWER
--- The card's three rows in screen order: the main screen previews exactly
--- these three, a third of the width each, so a value is one short token.
+-- The card's text rows in screen order, then the power meter (`CAP_POWER_METER`):
+-- the main screen previews the first three rows, a third of the width each,
+-- so a value is one short token. #194 (v20): v17-v19's power text row
+-- (`pcpowerdraw`, "85 W") is gone - the meter shows the same number.
 features.LOAD_ROWS = {
   { cap = caps.LOAD_CPU, attr = "usage" },
   { cap = caps.LOAD_GPU, attr = "usage" },
-  { cap = caps.LOAD_POWER, attr = "draw" },
 }
 -- No value to show: the client cannot read this one, sends no telemetry
 -- (older than v1.3.0), or the PC is not there. Never "" - an empty row is "-"
@@ -1095,7 +1095,6 @@ features.LOAD_UNKNOWN = "—"
 -- kept a small change off the card for good and made it feel stale; the
 -- budget is held by the wait below, not by the step.
 features.LOAD_PERCENT_STEP = 1
-features.LOAD_WATT_STEP = 1
 -- And how long since the row last went out: on a busy PC a value moves
 -- almost every poll, so at a 10 s interval the card alone would cost an
 -- event per row a poll (each event costs the device's budget, platform notes
@@ -1123,7 +1122,8 @@ end
 -- chart and fire a "below" routine. The one 0 it does send is a PC that is
 -- off, asleep or hibernated (`rows.offline_rows`): its CPU and GPU draw
 -- nothing. A PC that reads no watts at all loses the row instead
--- (`profiles.apply_watts`, the `-nowatt` card).
+-- (`profiles.apply_rows`, the `-nowatt` card). #194 (v20): the card's only
+-- power row - the text row that said "—" beside it is gone.
 features.CAP_POWER_METER = "powerMeter"
 features.POWER_METER_UNIT = "W"
 
@@ -1164,21 +1164,13 @@ function features.percent_text(value)
   return string.format("%d%%", value)
 end
 
---- #188: "85 W", the sum of the readings that are there (rounded), or
---- `LOAD_UNKNOWN` when neither is.
-function features.watts_text(cpu, gpu)
-  if cpu == nil and gpu == nil then
-    return features.LOAD_UNKNOWN
-  end
-  return string.format("%d W", math.floor((cpu or 0) + (gpu or 0) + 0.5))
-end
-
---- #188: the three row values of a status: CPU, GPU and power text. Every one
---- is `LOAD_UNKNOWN` without a `telemetry` block, or while it says disabled
---- (the profile follows in two statuses; until then the rows say nothing).
+--- #188: the text row values of a status, in `LOAD_ROWS` order: CPU and
+--- GPU. Each is `LOAD_UNKNOWN` without a `telemetry` block, or while it says
+--- disabled (the profile follows in two statuses; until then the rows say
+--- nothing).
 function features.load_values(status)
   local r = features.load_readings(status) or {}
-  return features.percent_text(r.cpu), features.percent_text(r.gpu), features.watts_text(r.cpu_watts, r.gpu_watts)
+  return features.percent_text(r.cpu), features.percent_text(r.gpu)
 end
 
 --- #194: the numbers of a status's `telemetry` block: `{ cpu, gpu, cpu_watts,
@@ -1214,32 +1206,50 @@ function features.power_meter_value(watts)
   return { value = math.floor(watts + 0.5), unit = features.POWER_METER_UNIT }
 end
 
---- #194: whether the status says this PC reads watts at all - the vote for
---- the load card's power rows (`profiles.apply_watts`). The client's
---- `telemetry.watts_readable` when it sends one; from a client too old to
---- (v1.3.0 release candidates) a figure in `cpu_watts` or `gpu_watts` says
---- true and none says nothing (nil) - one missing reading is no evidence, so
---- such a PC is never hidden. nil too while telemetry is off or absent.
-function features.watts_readable(status)
+-- #194: whether the status says this PC reads one of the card's optional
+-- rows at all: the client's `telemetry[flag]` when it sends one; from a
+-- client too old to (v1.3.0 release candidates) a reading `r[figure]` says
+-- true and none says nothing (nil) - one missing reading is no evidence, so
+-- such a PC is never hidden. nil too while telemetry is off or absent.
+local function readable(status, flag, figure)
   local telemetry = type(status) == "table" and status.telemetry or nil
   if type(telemetry) ~= "table" or telemetry.enabled ~= true then
     return nil
   end
-  if type(telemetry.watts_readable) == "boolean" then
-    return telemetry.watts_readable
+  if type(telemetry[flag]) == "boolean" then
+    return telemetry[flag]
   end
   local r = features.load_readings(status)
-  if r and r.watts ~= nil then
+  if r and r[figure] ~= nil then
     return true
   end
   return nil
 end
 
---- #188: the load card's records with `values` (three texts, in `LOAD_ROWS`
+--- #194: whether the status says this PC reads watts at all - the vote for
+--- the load card's power row (`profiles.apply_rows`, `-nowatt`):
+--- `telemetry.watts_readable`, else a figure in `cpu_watts` or `gpu_watts`.
+function features.watts_readable(status)
+  return readable(status, "watts_readable", "watts")
+end
+
+--- #194: the same for the GPU row (`-nogpu`): `telemetry.gpu_readable`, else
+--- a figure in `gpu_percent`.
+function features.gpu_readable(status)
+  return readable(status, "gpu_readable", "gpu")
+end
+
+--- #194: the votes of a status for the card's optional rows, keyed like
+--- `profiles.CARD_ROWS`: `{ gpu = bool|nil, watts = bool|nil }`.
+function features.card_rows_readable(status)
+  return { gpu = features.gpu_readable(status), watts = features.watts_readable(status) }
+end
+
+--- #188: the load card's records with `values` (the texts, in `LOAD_ROWS`
 --- order) and #194 the power meter with `watts` - only with a number (see
 --- `CAP_POWER_METER`). On a profile without the component they are skipped
---- by emit, and so are the power rows on a `-nowatt` card
---- (`profiles.has_component_capability`).
+--- by emit, and so is a row its card leaves out (`-nogpu`, `-nowatt`,
+--- `profiles.has_component_capability`).
 function features.load_records(values, watts)
   local events = {}
   for i, row in ipairs(features.LOAD_ROWS) do
@@ -1263,42 +1273,32 @@ function features.load_events(status)
   return features.load_records({ features.load_values(status) }, r.watts)
 end
 
--- "37%" -> 37, "%"; "85 W" -> 85, "W"; anything else nil.
-local function load_number(text)
+-- "37%" -> 37; anything else nil.
+local function load_percent(text)
   if type(text) ~= "string" then
     return nil
   end
-  local percent = text:match("^(%d+)%%$")
-  if percent then
-    return tonumber(percent), "%"
-  end
-  local watts = text:match("^(%d+) W$")
-  if watts then
-    return tonumber(watts), "W"
-  end
-  return nil
+  return tonumber(text:match("^(%d+)%%$"))
 end
 
 --- #188: may an ordinary poll replace the load row value `old` with `new`,
 --- `elapsed` seconds after the row last went out (nil: not known, no wait)?
---- A different text that is not a number of the same unit (to or from
---- `LOAD_UNKNOWN`) always; a number only once it moved by the step and the
+--- A different text that is not a percentage (to or from `LOAD_UNKNOWN`)
+--- always; a percentage only once it moved by the step and the
 --- wait (`min_seconds`, default `LOAD_MIN_SECONDS`, `features.waited`) has
 --- passed. emit's funnel asks (`emit.DAMPED`); a forced emit does not.
 function features.load_moved(old, new, elapsed, min_seconds)
   if old == new then
     return false
   end
-  local a, unit_a = load_number(old)
-  local b, unit_b = load_number(new)
-  if a == nil or b == nil or unit_a ~= unit_b then
+  local a, b = load_percent(old), load_percent(new)
+  if a == nil or b == nil then
     return true
   end
   if not features.waited(elapsed, min_seconds) then
     return false
   end
-  local step = unit_a == "W" and features.LOAD_WATT_STEP or features.LOAD_PERCENT_STEP
-  return math.abs(a - b) >= step
+  return math.abs(a - b) >= features.LOAD_PERCENT_STEP
 end
 
 --- #194: the same question for the power meter (`{ value, unit }`): any

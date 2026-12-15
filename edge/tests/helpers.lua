@@ -210,7 +210,7 @@ function h.components_for(profile_name)
     components.battery = { id = "battery" }
   end
   -- #188: the load card, on the `-load` twins (server ones included); #194:
-  -- `-nowatt` ones too.
+  -- their `-nogpu`/`-nowatt` shapes too.
   if type(profile_name) == "string" and profile_name:find("%-load[%-%.]") then
     components.load = { id = "load" }
   end

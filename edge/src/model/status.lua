@@ -58,7 +58,6 @@ local ATTRIBUTES = {
   -- #188: the load card (component `load`).
   [caps.LOAD_CPU] = { usage = true },
   [caps.LOAD_GPU] = { usage = true },
-  [caps.LOAD_POWER] = { draw = true },
   -- #194: and the standard power meter.
   [features.CAP_POWER_METER] = { power = true },
   [features.CAP_BATTERY] = { battery = true },
