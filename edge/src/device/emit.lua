@@ -494,16 +494,16 @@ end
 -- change, the trend rows and the power meter likewise, `features.*_moved`).
 -- A forced emit (answer, paint, rotate) carries the latest value regardless.
 emit.DAMPED = {}
-local function damp(cap, attr, fn)
+local function register_damp(cap, attr, fn)
   emit.DAMPED[emit.row_key({ cap = cap, attr = attr, component = features.LOAD_COMPONENT })] = fn
 end
 for _, row in ipairs(features.LOAD_ROWS) do
-  damp(row.cap, row.attr, features.load_moved)
+  register_damp(row.cap, row.attr, features.load_moved)
 end
 for _, row in ipairs(features.LOAD_TREND_ROWS) do
-  damp(row.cap, row.attr, features.trend_moved)
+  register_damp(row.cap, row.attr, features.trend_moved)
 end
-damp(features.CAP_POWER_METER, "power", features.meter_moved)
+register_damp(features.CAP_POWER_METER, "power", features.meter_moved)
 
 --- Send `records` on `device` for `opts.reason` (the table at the top).
 -- `opts.answer`: row keys forced within a "poll" (a command's answer poll).
