@@ -144,7 +144,7 @@ func printWoL(w io.Writer, st stapi.Status, daemonOK bool, plat platform) {
 
 // runStatus is `status`. The exit code is 0 when the daemon answers, 1
 // otherwise.
-func runStatus(dir string, plat platform, stdout io.Writer) int {
+func runStatus(dir string, plat platform, stdout io.Writer, exts ...Extension) int {
 	_, statErr := os.Stat(filepath.Join(dir, config.FileName))
 	readable := statErr == nil
 	if readable {
@@ -171,6 +171,14 @@ func runStatus(dir string, plat platform, stdout io.Writer) int {
 	}
 	printDaemon(stdout, st, err, cfg)
 	printWoL(stdout, st, err == nil, plat)
+	// The add-ons' lines (#186: the Proxmox extension).
+	for _, x := range exts {
+		if c, ok := x.(CLICommand); ok {
+			for _, line := range c.CLIStatus() {
+				fmt.Fprintln(stdout, line)
+			}
+		}
+	}
 	if err != nil {
 		return 1
 	}

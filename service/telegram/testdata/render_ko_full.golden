@@ -222,3 +222,39 @@
 기간: <code>22:00–07:00</code>
 <i>DESKTOP-TEST · 14:35:00</i>
 
+=== power.stopping ===
+🖥 <b>DESKTOP-TEST</b>
+🔴 <b>서비스 중지</b>
+<blockquote>서비스가 중지됩니다: <b>종료</b>
+실행 중 게스트 2개: 101 web, 102 db</blockquote>
+사유: <code>종료</code>
+<i>DESKTOP-TEST · 14:35:00</i>
+
+=== remote.grace_scheduled ===
+🖥 <b>DESKTOP-TEST</b>
+🔌 <b>원격 명령 유예 예약</b>
+<blockquote>5분 후 <b>shutdown</b> 실행 예정 — 아래 버튼으로 취소할 수 있습니다
+실행 중 게스트 1개: 101 web</blockquote>
+명령: <code>shutdown</code>
+출처: <code>192.168.1.20</code>
+유예: <code>5분</code>
+실행 시각: <code>14:40:00</code>
+<i>DESKTOP-TEST · 14:35:00</i>
+
+=== schedule.created ===
+🖥 <b>DESKTOP-TEST</b>
+⏱ <b>예약 생성</b>
+<blockquote>30분 후 <b>shutdown</b> 실행 예약 (telegram)
+실행 중 게스트 1개: 101 web</blockquote>
+명령: <code>shutdown</code>
+출처: <code>telegram</code>
+대기: <code>30분</code>
+실행 시각: <code>15:05:00</code>
+<i>DESKTOP-TEST · 14:35:00</i>
+
+=== extension.action ===
+🖥 <b>DESKTOP-TEST</b>
+🧩 <b>Proxmox</b>
+<blockquote>▶ 101 web 켜짐 (WebUI)</blockquote>
+<i>DESKTOP-TEST · 14:35:00</i>
+

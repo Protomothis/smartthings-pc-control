@@ -55,6 +55,12 @@ pre.logs{font-family:var(--mono);font-size:12px;line-height:1.55;background:var(
 .code code{flex:1;font-family:var(--mono);font-size:13px;overflow-x:auto;white-space:nowrap}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .actions .btn{flex:1 1 auto}
+.ext-slot{display:contents}
+.item{display:flex;align-items:center;gap:12px;padding:12px 0}
+.item + .item{border-top:1px solid var(--sep)}
+.item .main{flex:1;min-width:0}.item .title{font-weight:600}
+.item .acts{display:flex;gap:6px;flex:none}
+.ext-form{margin-top:14px}
 footer{text-align:center;font-size:13px;color:var(--sub);padding:8px}
 @media (max-width:480px){header h1{font-size:20px}.tiles{grid-template-columns:repeat(2,1fr)}.seg button{font-size:13px}}
 </style>
@@ -103,6 +109,7 @@ footer{text-align:center;font-size:13px;color:var(--sub);padding:8px}
 <button class="btn primary" onclick="scheduleCmd()" data-i18n="scheduleBtn">Schedule</button>
 </div>
 </section>
+<div class="ext-slot" id="ext-control"></div>
 
 <!-- ── SmartThings ── -->
 <section class="card" data-tab-panel="hub" data-section="smartthings">
@@ -168,6 +175,7 @@ footer{text-align:center;font-size:13px;color:var(--sub);padding:8px}
 <div class="field"><label for="graceSeconds" data-i18n="graceSeconds">Grace period (seconds, 5–3600)</label><input type="number" id="graceSeconds" min="5" max="3600" value="{{.GraceSeconds}}" oninput="checkChanges()"></div>
 <div class="actions"><button class="btn primary" id="btnSave" onclick="saveConfig()" disabled data-i18n="save">Save</button><button class="btn" onclick="restartService()" data-i18n="restartService">Restart service</button></div>
 </section>
+<div class="ext-slot" id="ext-settings"></div>
 
 <section class="card" data-tab-panel="settings" data-section="update">
 <div class="card-title"><h2 data-i18n="updateTitle">Version</h2><span class="badge" id="updBadge">…</span></div>
@@ -323,6 +331,7 @@ function applyLang() {
     document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
     $('btnLang').textContent = lang === 'ko' ? 'EN' : '한국어';
     render(); renderHub(); renderTelegram(); drawCharts();
+    extKey = ''; loadExt();
 }
 function toggleLang() {
     lang = lang === 'ko' ? 'en' : 'ko';
@@ -373,6 +382,7 @@ function showTab(name) {
     if (name === 'telegram') loadTelegram();
     if (name === 'logs') loadLogs();
     if (name === 'control') loadTelemetry();
+    if (name === 'control' || name === 'settings') loadExt();
 }
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (tabs.includes(h) && h !== tab) showTab(h); });
@@ -708,14 +718,142 @@ async function restartService() {
     toast(t('restarting'));
     setTimeout(() => location.reload(), 3000);
 }
-function copyCmd() {
-    const text = $('updCmd').textContent;
+function copyCmd() { copyText($('updCmd')); }
+function copyText(el) {
+    const text = el.textContent;
     const done = () => toast(t('copied'));
     // navigator.clipboard needs a secure context, which http on the LAN is not.
     if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, () => {}); return; }
-    const r = document.createRange(); r.selectNodeContents($('updCmd'));
+    const r = document.createRange(); r.selectNodeContents(el);
     const s = getSelection(); s.removeAllRanges(); s.addRange(r);
     try { if (document.execCommand('copy')) done(); } catch (e) {}
+}
+
+// ── add-ons (/api/ext, #186): cards an add-on describes (the Linux
+// client's Proxmox guests and settings). Drawn with textContent only; a
+// redraw keeps what was typed into their forms. ──
+let extViews = [], extKey = '';
+async function loadExt() {
+    try {
+        const d = await api('GET', '/api/ext?lang=' + lang);
+        extViews = d.extensions || [];
+        renderExt();
+    } catch (e) {}
+}
+function mk(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = text;
+    return e;
+}
+function extButton(id, b, item) {
+    const btn = mk('button', 'btn small' + (b.tone === 'danger' ? ' danger' : b.tone === 'primary' ? ' primary' : ''), b.label);
+    btn.addEventListener('click', () => extAction(id, {item: item || '', action: b.id}, b.confirm));
+    return btn;
+}
+function extCard(id, c) {
+    const sec = mk('section', 'card');
+    sec.dataset.tabPanel = c.tab;
+    sec.hidden = c.tab !== tab;
+    const head = mk('div', 'card-title');
+    head.append(mk('h2', '', c.title));
+    if (c.badge) head.append(mk('span', 'badge' + (c.badge.tone ? ' ' + c.badge.tone : ''), c.badge.text));
+    sec.append(head);
+    if (c.notice) sec.append(mk('div', 'notice' + (c.notice.tone ? ' ' + c.notice.tone : ''), c.notice.text));
+    for (const l of c.lines || []) {
+        const row = mk('div', 'row');
+        row.append(mk('span', 'k', l.label), mk('span', 'v', l.value));
+        sec.append(row);
+    }
+    for (const it of c.items || []) {
+        const row = mk('div', 'item'), main = mk('span', 'main');
+        main.append(mk('span', 'title', it.name));
+        if (it.kind) { main.append(mk('br')); main.append(mk('span', 'sub', it.kind)); }
+        row.append(main);
+        if (it.status) row.append(mk('span', 'badge' + (it.tone ? ' ' + it.tone : ''), it.status));
+        if ((it.actions || []).length) {
+            const acts = mk('span', 'acts');
+            for (const b of it.actions) acts.append(extButton(id, b, it.id));
+            row.append(acts);
+        }
+        sec.append(row);
+    }
+    for (const tg of c.toggles || []) {
+        const row = mk('label', 'row'), main = mk('span', 'main');
+        main.append(mk('span', 'title', tg.label));
+        if (tg.sub) { main.append(mk('br')); main.append(mk('span', 'sub', tg.sub)); }
+        const sw = mk('input', 'switch');
+        sw.type = 'checkbox'; sw.checked = !!tg.on; sw.disabled = !!tg.disabled;
+        sw.addEventListener('change', () => extAction(id, {action: tg.id, value: sw.checked}));
+        row.append(main, sw);
+        sec.append(row);
+    }
+    for (const cmd of c.commands || []) {
+        if (cmd.label) sec.append(mk('div', 'hint', cmd.label));
+        const box = mk('div', 'code'), code = mk('code', '', cmd.text), btn = mk('button', 'btn small', t('copy'));
+        btn.addEventListener('click', () => copyText(code));
+        box.append(code, btn);
+        sec.append(box);
+    }
+    if (c.form) {
+        const form = mk('form', 'ext-form');
+        form.dataset.ext = id + '/' + c.form.id;
+        if (c.form.title) form.append(mk('div', 'title', c.form.title));
+        for (const f of c.form.fields) {
+            const fld = mk('div', 'field'), lab = mk('label', '', f.label), inp = mk('input');
+            inp.type = f.type === 'password' ? 'password' : 'text';
+            inp.name = f.name; inp.autocomplete = 'off'; inp.id = 'ext-' + id + '-' + c.form.id + '-' + f.name;
+            if (f.placeholder) inp.placeholder = f.placeholder;
+            lab.htmlFor = inp.id;
+            fld.append(lab, inp);
+            form.append(fld);
+        }
+        const acts = mk('div', 'actions'), sub = mk('button', 'btn primary', c.form.submit);
+        sub.type = 'submit';
+        acts.append(sub);
+        form.append(acts);
+        form.addEventListener('submit', ev => { ev.preventDefault(); extSetup(id, c.form.id, form); });
+        sec.append(form);
+    }
+    if ((c.buttons || []).length) {
+        const acts = mk('div', 'actions');
+        for (const b of c.buttons) acts.append(extButton(id, b));
+        sec.append(acts);
+    }
+    if (c.hint) sec.append(mk('div', 'hint', c.hint));
+    return sec;
+}
+function renderExt() {
+    const key = JSON.stringify(extViews);
+    if (key === extKey) return;
+    extKey = key;
+    // What was typed into a form survives the redraw.
+    const typed = {};
+    document.querySelectorAll('.ext-form input').forEach(i => { if (i.value) typed[i.id] = i.value; });
+    document.querySelectorAll('.ext-slot').forEach(s => s.replaceChildren());
+    for (const v of extViews) for (const c of v.cards || []) {
+        const slot = $('ext-' + c.tab);
+        if (slot) slot.append(extCard(v.id, c));
+    }
+    for (const id in typed) { const i = $(id); if (i) i.value = typed[id]; }
+}
+async function extAction(id, body, confirmText) {
+    if (confirmText && !confirm(confirmText)) { extKey = ''; renderExt(); return; }
+    try { const d = await api('POST', '/api/ext/' + encodeURIComponent(id) + '/action?lang=' + lang, body); toast(d.message || t('saved')); }
+    catch (e) { toast(t('failed') + ': ' + e.message, 'error'); }
+    extKey = '';
+    loadExt();
+}
+async function extSetup(id, form, el) {
+    const values = {};
+    el.querySelectorAll('input').forEach(i => { values[i.name] = i.value; });
+    try {
+        const d = await api('POST', '/api/ext/' + encodeURIComponent(id) + '/setup?lang=' + lang, {form, values});
+        el.querySelectorAll('input').forEach(i => { i.value = ''; });
+        toast(d.message || t('saved'));
+    } catch (e) { toast(t('failed') + ': ' + e.message, 'error'); }
+    extKey = '';
+    loadExt();
 }
 
 // ── logs (/api/logs: the file on Windows, the journal on Linux) ──
@@ -740,6 +878,7 @@ setInterval(() => { if (!document.hidden) loadStatus(); }, 5000);
 setInterval(() => { if (!document.hidden) render(); }, 1000);
 setInterval(loadTelemetry, 5000);
 setInterval(() => { if (!document.hidden && tab === 'hub') loadHub(); }, 10000);
+setInterval(() => { if (!document.hidden && (tab === 'control' || tab === 'settings')) loadExt(); }, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadStatus(); loadTelemetry(); } });
 </script>
 </body>

@@ -75,9 +75,10 @@ var errUnsupported = &session.ActionError{Code: useraction.CodeUnsupported, Mess
 
 // Extension is the registration point for an optional add-on on top of
 // the Linux client (linux-agent.md §7: the Proxmox extension, #186). The
-// client itself knows no extension; main registers them. Extra status
-// blocks would need a field of their own in stapi.Status and are left for
-// the extension that brings one.
+// client itself knows no extension; main registers them. Anything beyond
+// catalogue commands (a status block, bot commands, WebUI cards, a note on
+// notifications, a setup step, a subcommand) is an optional interface of
+// its own (ext.go).
 type Extension interface {
 	// Name is the extension's name in the log.
 	Name() string
@@ -175,6 +176,7 @@ func newAgent(plat platform, version string, dirs paths, cfg config.Config, exts
 	}
 
 	src := sources{a}
+	extra, extraStatus := extTelegram(exts)
 	a.st = stapi.New(stapi.Deps{
 		Config:   a.config,
 		Version:  func() string { return a.version },
@@ -187,6 +189,8 @@ func newAgent(plat platform, version string, dirs paths, cfg config.Config, exts
 		Media:    noMedia{},
 		Presets:  noPresets{},
 		Notify:   noNotify{},
+		// The add-ons' blocks (#186): absent while none has one.
+		Extensions: extStatusBlocks(exts),
 	})
 	a.tg = tgcontrol.New(tgcontrol.Deps{
 		Config:        a.config,
@@ -196,6 +200,8 @@ func newAgent(plat platform, version string, dirs paths, cfg config.Config, exts
 		Bus:           a.notifier.Bus,
 		StartedAt:     time.Now(),
 		ActionTimeout: func() time.Duration { return time.Second },
+		Extra:         extra,
+		ExtraStatus:   extraStatus,
 		Status:        src,
 		Commands:      tgCommands{a},
 		Awake:         a.awake,
@@ -213,6 +219,7 @@ func newAgent(plat platform, version string, dirs paths, cfg config.Config, exts
 		Features:         func() []string { return a.features(status.Battery{}, a.config()) },
 		Logs:             a.journalLines,
 		TelemetryHistory: a.tel.History,
+		Extensions:       extWebUI(exts),
 		Status:           src,
 		Hub:              hub{a.st, a},
 		Commands:         uiCommands{a},
@@ -224,6 +231,11 @@ func newAgent(plat platform, version string, dirs paths, cfg config.Config, exts
 		Heartbeat:        noHeartbeat{},
 		Trays:            noTrays{},
 	})
+	for _, x := range exts {
+		if at, ok := x.(Attacher); ok {
+			at.Attach(func(cat, kind string, f map[string]string) { a.notifier.Emit(cat, kind, f) }, func() string { return a.config().Telegram.Lang }, func() { a.tg.Reconcile() })
+		}
+	}
 	return a
 }
 

@@ -164,6 +164,12 @@ func (s *Server) Routes(pagesEnabled bool) *http.ServeMux {
 	// API: the usage graphs' readings (telemetry.go, #193)
 	mux.HandleFunc("/api/telemetry", s.apiAuth(s.serveTelemetry, http.MethodGet))
 
+	// API: the optional add-ons' cards and their buttons (ext.go, #186)
+	mux.HandleFunc("/api/ext", s.apiAuth(s.serveExtList, http.MethodGet))
+	mux.HandleFunc("/api/ext/{id}", s.apiAuth(s.serveExtView, http.MethodGet))
+	mux.HandleFunc("/api/ext/{id}/action", s.apiAuth(s.serveExtAction, http.MethodPost))
+	mux.HandleFunc("/api/ext/{id}/setup", s.apiAuth(s.serveExtSetup, http.MethodPost))
+
 	// API: WoL status
 	mux.HandleFunc("/api/wol-status", s.apiAuth(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

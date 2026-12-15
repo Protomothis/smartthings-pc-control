@@ -1,5 +1,6 @@
 {{define "title"}}예약 생성{{end}}
-{{define "summary"}}{{.Fields.delay}} 후 <b>{{.Fields.command}}</b> 실행 예약 ({{.Fields.origin}}){{end}}
+{{define "summary"}}{{.Fields.delay}} 후 <b>{{.Fields.command}}</b> 실행 예약 ({{.Fields.origin}}){{with .Fields.note}}
+{{.}}{{end}}{{end}}
 {{define "fields"}}
 명령: <code>{{.Fields.command}}</code>
 출처: <code>{{.Fields.origin}}</code>

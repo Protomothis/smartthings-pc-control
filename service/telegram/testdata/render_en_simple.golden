@@ -136,3 +136,26 @@
 ⏱ schedule.executed sleep
 🛡 security.unauthorized 10.0.0.5</blockquote>
 
+=== power.stopping ===
+🖥 <b>DESKTOP-TEST</b>
+🔴 <b>Service stopping</b>
+<blockquote>The service is stopping: <b>Shut down</b>
+실행 중 게스트 2개: 101 web, 102 db</blockquote>
+
+=== remote.grace_scheduled ===
+🖥 <b>DESKTOP-TEST</b>
+🔌 <b>Remote command pending</b>
+<blockquote><b>shutdown</b> in 5분 — you can still cancel below
+실행 중 게스트 1개: 101 web</blockquote>
+
+=== schedule.created ===
+🖥 <b>DESKTOP-TEST</b>
+⏱ <b>Schedule created</b>
+<blockquote><b>shutdown</b> scheduled in 30분 (telegram)
+실행 중 게스트 1개: 101 web</blockquote>
+
+=== extension.action ===
+🖥 <b>DESKTOP-TEST</b>
+🧩 <b>Proxmox</b>
+<blockquote>▶ 101 web 켜짐 (WebUI)</blockquote>
+

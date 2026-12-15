@@ -35,6 +35,12 @@ type Deps struct {
 	// this PC". Names it does not know at all should report true, so they
 	// stay a 400 unknown command.
 	Supports func(command string) bool
+	// Extensions are the blocks optional add-ons put in the status under
+	// "extensions" (the Linux client's Proxmox extension, #186), keyed by
+	// the add-on's name; nil or an empty map leaves the key out, so the
+	// Windows client's document is unchanged. It must be a memory read:
+	// the power.stopping push builds its status from it too.
+	Extensions func() map[string]any
 
 	Status   StatusSource
 	Commands Commands

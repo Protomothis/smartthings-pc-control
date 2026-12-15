@@ -41,8 +41,12 @@ func (o setupOptions) any() bool {
 }
 
 // parseSetupFlags reads the `setup` arguments.
-func parseSetupFlags(args []string, stderr io.Writer) (setupOptions, error) {
+func parseSetupFlags(args []string, stderr io.Writer, steps ...SetupStep) (setupOptions, error) {
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
+	// The add-ons' flags (#186: --proxmox, --proxmox-power).
+	for _, st := range steps {
+		st.SetupFlags(fs)
+	}
 	fs.SetOutput(stderr)
 	var (
 		o       setupOptions
@@ -263,8 +267,14 @@ func interview(cfg config.Config, p prompter) setupOptions {
 
 // runSetup is `setup`: load config.json from dir, apply the flags or the
 // interview, save it 0600 with the folder's owner, and say what is next.
-func runSetup(args []string, dir string, stdin io.Reader, stdout, stderr io.Writer) int {
-	o, err := parseSetupFlags(args, stderr)
+func runSetup(args []string, dir string, stdin io.Reader, stdout, stderr io.Writer, exts ...Extension) int {
+	var steps []SetupStep
+	for _, x := range exts {
+		if st, ok := x.(SetupStep); ok {
+			steps = append(steps, st)
+		}
+	}
+	o, err := parseSetupFlags(args, stderr, steps...)
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
 	}
@@ -273,8 +283,15 @@ func runSetup(args []string, dir string, stdin io.Reader, stdout, stderr io.Writ
 		return 2
 	}
 	cfg := config.Load(dir)
-	if !o.any() {
-		o = interview(cfg, prompter{in: bufio.NewReader(stdin), out: stdout})
+	p := prompter{in: bufio.NewReader(stdinOrEmpty(stdin)), out: stdout}
+	interactive := !o.any()
+	for _, st := range steps {
+		if st.SetupGiven() {
+			interactive = false
+		}
+	}
+	if interactive {
+		o = interview(cfg, p)
 		fmt.Fprintln(stdout)
 	}
 	cfg, shown, err := applyOptions(cfg, o)
@@ -293,7 +310,18 @@ func runSetup(args []string, dir string, stdin io.Reader, stdout, stderr io.Writ
 	if shown != "" {
 		fmt.Fprintf(stdout, "\nSecret: %s\nEnter it in the SmartThings app (device settings). It is not shown again.\n", shown)
 	}
-	printNext(stdout, cfg)
+	// The add-ons' step after config.json, which they may need (#186).
+	var next []string
+	for _, st := range steps {
+		if interactive || st.SetupGiven() {
+			if err := st.SetupRun(interactive, p.yesNo, stdout, stderr); err != nil {
+				fmt.Fprintln(stderr, "setup:", err)
+				return 1
+			}
+		}
+		next = append(next, st.NextLines()...)
+	}
+	printNext(stdout, cfg, next...)
 	return 0
 }
 
@@ -309,8 +337,8 @@ func writeConfig(dir string, cfg config.Config) error {
 	return keepDirOwner(dir, filepath.Join(dir, config.FileName))
 }
 
-// printNext is what to do after setup.
-func printNext(w io.Writer, cfg config.Config) {
+// printNext is what to do after setup, the add-ons' lines (extra) last.
+func printNext(w io.Writer, cfg config.Config, extra ...string) {
 	fmt.Fprintln(w, "\nNext:")
 	fmt.Fprintln(w, "  sudo systemctl restart smartthings-pc-control   # apply the settings")
 	fmt.Fprintln(w, "  SmartThings app: Add device > Scan nearby, then enter the secret in the device settings")
@@ -322,4 +350,7 @@ func printNext(w io.Writer, cfg config.Config) {
 		fmt.Fprintf(w, "  WebUI from the LAN: http://<this host>:%d (also allow TCP %d)\n", cfg.Port+1, cfg.Port+1)
 	}
 	fmt.Fprintln(w, "  smartthings-pc-control status                  # check it answers")
+	for _, line := range extra {
+		fmt.Fprintln(w, "  "+line)
+	}
 }

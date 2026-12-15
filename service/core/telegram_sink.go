@@ -67,6 +67,13 @@ type TelegramSink struct {
 	// the tests use a fake server).
 	BaseURL func() string
 	Log     func(format string, args ...any)
+	// Note, when set, may add a line to an event in the bot's language
+	// (telegram.lang): an add-on lists what a host power-off takes with it
+	// (the Proxmox guests, #186). The line goes into Fields["note"] of a
+	// copy, for Telegram only, and the power.stopping, grace and schedule
+	// templates show it. It runs on the bus worker and must answer from
+	// memory: power.stopping is sent while the service stops.
+	Note func(ev notify.Event, lang string) string
 
 	mu       sync.Mutex
 	key      liveSinkKey
@@ -119,6 +126,9 @@ func (s *TelegramSink) Send(ctx context.Context, ev notify.Event) error {
 		return err
 	}
 	s.noteState(false)
+	if s.Note != nil {
+		ev = withNote(ev, s.Note(ev, tg.Lang))
+	}
 	return inner.Send(ctx, ev)
 }
 
@@ -154,4 +164,19 @@ func (s *TelegramSink) noteState(disabled bool) {
 	if disabled {
 		s.logf("Telegram notifications are off or incomplete (enabled/bot_token/chat_id); events are dropped")
 	}
+}
+
+// withNote is ev with Fields["note"] = note on a copy of its fields, ev
+// itself when note is empty: the bus hands the same event to every sink.
+func withNote(ev notify.Event, note string) notify.Event {
+	if note == "" {
+		return ev
+	}
+	fields := make(map[string]string, len(ev.Fields)+1)
+	for k, v := range ev.Fields {
+		fields[k] = v
+	}
+	fields["note"] = note
+	ev.Fields = fields
+	return ev
 }

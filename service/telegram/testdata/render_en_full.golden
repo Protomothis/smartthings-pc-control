@@ -222,3 +222,39 @@ Count: <code>3</code>
 Period: <code>22:00–07:00</code>
 <i>DESKTOP-TEST · 14:35:00</i>
 
+=== power.stopping ===
+🖥 <b>DESKTOP-TEST</b>
+🔴 <b>Service stopping</b>
+<blockquote>The service is stopping: <b>Shut down</b>
+실행 중 게스트 2개: 101 web, 102 db</blockquote>
+Reason: <code>Shut down</code>
+<i>DESKTOP-TEST · 14:35:00</i>
+
+=== remote.grace_scheduled ===
+🖥 <b>DESKTOP-TEST</b>
+🔌 <b>Remote command pending</b>
+<blockquote><b>shutdown</b> in 5분 — you can still cancel below
+실행 중 게스트 1개: 101 web</blockquote>
+Command: <code>shutdown</code>
+From: <code>192.168.1.20</code>
+Grace: <code>5분</code>
+Executes at: <code>14:40:00</code>
+<i>DESKTOP-TEST · 14:35:00</i>
+
+=== schedule.created ===
+🖥 <b>DESKTOP-TEST</b>
+⏱ <b>Schedule created</b>
+<blockquote><b>shutdown</b> scheduled in 30분 (telegram)
+실행 중 게스트 1개: 101 web</blockquote>
+Command: <code>shutdown</code>
+Origin: <code>telegram</code>
+Delay: <code>30분</code>
+Executes at: <code>15:05:00</code>
+<i>DESKTOP-TEST · 14:35:00</i>
+
+=== extension.action ===
+🖥 <b>DESKTOP-TEST</b>
+🧩 <b>Proxmox</b>
+<blockquote>▶ 101 web 켜짐 (WebUI)</blockquote>
+<i>DESKTOP-TEST · 14:35:00</i>
+

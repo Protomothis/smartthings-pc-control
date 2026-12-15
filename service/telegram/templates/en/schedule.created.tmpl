@@ -1,5 +1,6 @@
 {{define "title"}}Schedule created{{end}}
-{{define "summary"}}<b>{{.Fields.command}}</b> scheduled in {{.Fields.delay}} ({{.Fields.origin}}){{end}}
+{{define "summary"}}<b>{{.Fields.command}}</b> scheduled in {{.Fields.delay}} ({{.Fields.origin}}){{with .Fields.note}}
+{{.}}{{end}}{{end}}
 {{define "fields"}}
 Command: <code>{{.Fields.command}}</code>
 Origin: <code>{{.Fields.origin}}</code>
