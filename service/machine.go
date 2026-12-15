@@ -61,7 +61,7 @@ func hostname() string {
 // first check the only thing on record is the tag state.json says was
 // announced with system.update_available (#60).
 func stUpdateInfo() stUpdate {
-	return core.UpdateInfo(Version, latestReleaseTag(), func() string {
+	return core.UpdateInfo(Version, latestReleaseTag(), getConfig().UpdateChannel, func() string {
 		stateFile.Lock()
 		defer stateFile.Unlock()
 		return loadState(statePath()).LastNotifiedTag

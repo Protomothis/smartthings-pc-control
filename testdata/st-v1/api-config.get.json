@@ -108,5 +108,6 @@
   "telemetry": {
     "enabled": true
   },
+  "update_channel": "stable",
   "webui_remote": false
 }

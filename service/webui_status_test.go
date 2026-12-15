@@ -102,7 +102,7 @@ func TestWebUIStatusAPI(t *testing.T) {
 	sources.sessionQuery = func() (sessionInfo, error) { return sessionInfo{Locked: true, User: "kim"}, nil }
 	t.Cleanup(func() {
 		Version, webSrv.Uptime, sources.sessionQuery = savedVersion, savedUptime, savedQuery
-		latestRelease.Store(savedLatest)
+		latestRelease.Set(savedLatest, "")
 	})
 	// A hub (driver 1.1.0) has called: one authenticated /st/v1 request.
 	stSrv.ResetRateLimit()

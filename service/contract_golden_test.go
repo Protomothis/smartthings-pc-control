@@ -347,7 +347,7 @@ func goldenWorld(t *testing.T, cfg Config, opts worldOpts) *fakeAwake {
 	t.Cleanup(func() {
 		stPushFlush(t)
 		Version = savedVersion
-		latestRelease.Store(savedLatest)
+		latestRelease.Set(savedLatest, "")
 	})
 
 	// machine_id: read once per process from the registry. Force the real
@@ -489,7 +489,7 @@ func offWorld(t *testing.T) {
 
 	savedVersion, savedLatest := Version, latestReleaseTag()
 	Version = "v1.2.0"
-	latestRelease.Store("")
+	latestRelease.Set("", "")
 	machineID()
 	savedID := machineIDValue
 	machineIDValue = goldenMachineID
@@ -497,7 +497,7 @@ func offWorld(t *testing.T) {
 	lastShutdownClean.Store(false)
 	t.Cleanup(func() {
 		Version = savedVersion
-		latestRelease.Store(savedLatest)
+		latestRelease.Set(savedLatest, "")
 		machineIDValue = savedID
 		lastShutdownClean.Store(savedClean)
 	})
