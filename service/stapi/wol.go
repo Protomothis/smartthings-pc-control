@@ -100,6 +100,7 @@ type wolSelection struct {
 	IP         string
 	WoLEnabled bool
 	WoLCapable bool
+	WoLUnknown bool
 	// Source is "manual" when wol_mac named this adapter, "auto" otherwise.
 	Source string
 }
@@ -147,6 +148,7 @@ func selectionOf(a status.NetAdapter, source string) wolSelection {
 		IP:         adapterIPv4(a),
 		WoLEnabled: a.WoLEnabled,
 		WoLCapable: a.WoLCapable,
+		WoLUnknown: a.WoLUnknown,
 		Source:     source,
 	}
 }

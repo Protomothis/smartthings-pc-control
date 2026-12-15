@@ -1075,4 +1075,71 @@ function T.test_a_preset_still_schedules()
   h.assert_equal(calls.commands[1].minutes, 30)
 end
 
+--------------------------------------------------------------------------------
+-- #191: a Linux server where logind refuses sleep
+--------------------------------------------------------------------------------
+
+--- A device whose last status is a Linux client listing `listed`.
+local function linux_device(listed, offAction)
+  local device = device_with({ ipAddress = "192.168.1.20", offAction = offAction or "shutdown" })
+  local s = state.new(state.ON)
+  require("features").remember(s, { protocol = 1, service_version = "v1.3.0",
+    platform = "linux", features = listed })
+  fields.set_state(device, s)
+  return device
+end
+
+function T.test_a_linux_server_does_not_send_sleep_it_does_not_offer()
+  -- The rc2 server (suspend and hibernate masked) kept both in its menus; a
+  -- pick reached the service and came back 501. Every path is held back with
+  -- "이 PC에서 지원 안 함", and the row it came from is answered.
+  local not_supported = i18n.t(nil, "feature_missing")
+  local paths = {
+    execute = function(device)
+      handlers_for(caps.COMMAND).execute(driver, device,
+        { command = "execute", args = { command = "suspend" } })
+    end,
+    button = function(device)
+      handlers_for(caps.COMMAND).hibernate(driver, device, { command = "hibernate", args = {} })
+    end,
+    schedule = function(device)
+      handlers_for(caps.SCHEDULE).schedule(driver, device,
+        { command = "schedule", args = { minutes = 30, command = "hibernate" } })
+    end,
+  }
+  for name, run in pairs(paths) do
+    local device = linux_device({})
+    local calls = with_service(nil, function() run(device) end)
+    h.assert_equal(#calls.commands, 0, name .. " reached the service")
+    h.assert_equal(select(1, note_of(device)), not_supported, name)
+  end
+  -- The switch with offAction = suspend springs back instead.
+  local device = linux_device({}, "suspend")
+  local calls = with_service(nil, function()
+    handlers_for("switch").off(driver, device, { command = "off", args = {} })
+  end)
+  h.assert_equal(#calls.commands, 0)
+  h.assert_equal(h.event_value(h.emitted(device), "switch", "switch"), "on")
+
+  -- Listed, it goes out as before; and Windows never needs the list.
+  for _, d in ipairs({ linux_device({ "suspend" }), device_with() }) do
+    local sent = with_service(nil, function()
+      handlers_for(caps.COMMAND).execute(driver, d,
+        { command = "execute", args = { command = "suspend" } })
+    end)
+    h.assert_equal(sent.commands[1].command, "suspend")
+  end
+end
+
+function T.test_a_linux_server_keeps_its_plan_command_when_sleep_is_not_offered()
+  local device = linux_device({})
+  handlers_for(caps.SCHEDULE).setPlanCommand(driver, device,
+    { command = "setPlanCommand", args = { command = "restart" } })
+  handlers_for(caps.SCHEDULE).setPlanCommand(driver, device,
+    { command = "setPlanCommand", args = { command = "suspend" } })
+  h.assert_equal(plan_command(device), "restart", "the row answers with what it had")
+  h.assert_equal(device:get_field(fields.PLAN_COMMAND), "restart")
+  h.assert_equal(select(1, note_of(device)), i18n.t(nil, "feature_missing"))
+end
+
 return T

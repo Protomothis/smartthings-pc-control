@@ -49,7 +49,8 @@ func expectRan(t *testing.T, plat *fakePlatform, want string) {
 }
 
 // The desktop commands, and sleep where logind refuses it, answer 501
-// unsupported; the status lists no desktop feature.
+// unsupported; the status lists no desktop feature, and of the sleep
+// commands only the one logind allows (#191: the driver hides the other).
 func TestAgentRefusesDesktopCommands(t *testing.T) {
 	plat := newFakePlatform() // no suspend, hibernate allowed
 	a := newTestAgent(t, plat, config.Config{})
@@ -75,8 +76,13 @@ func TestAgentRefusesDesktopCommands(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("status: %d", code)
 	}
-	if f, ok := st["features"].([]any); !ok || len(f) != 0 {
-		t.Errorf("features = %#v, want []", st["features"])
+	if f, ok := st["features"].([]any); !ok || len(f) != 1 || f[0] != "hibernate" {
+		t.Errorf("features = %#v, want [hibernate]", st["features"])
+	}
+	plat.canHibernate = false
+	bare := newTestAgent(t, plat, config.Config{}) // the catalogue is read at start
+	if got := featuresOf(statusOf(t, bare)); len(got) != 0 {
+		t.Errorf("features without sleep = %q, want []", got)
 	}
 	if st["machine_id"] != "6c3f0e7a-0000-4000-8000-000000000001" || st["power"] != "on" {
 		t.Errorf("status = %v", st)
@@ -158,6 +164,36 @@ func TestWoLStatus(t *testing.T) {
 	}
 	if s := wolStatus([]linuxsys.NetInterface{{Name: "eth0", MAC: "00:11:22:33:44:55"}}, func(string) []string { return nil }); s.Warning == "" || s.Ready {
 		t.Errorf("no ethtool: %+v", s)
+	}
+}
+
+// #190: inside the rc2 unit (no CAP_NET_ADMIN) ethtool printed the link
+// settings but, for Wake-on, only "netlink error: Operation not permitted"
+// on stderr. That adapter is unknown - not "off", which the driver showed
+// as "WoL 꺼짐" on a NIC with Wake-on: g.
+func TestWoLUnreadableIsUnknown(t *testing.T) {
+	denied := linuxsys.ParseEthtoolWoL([]byte("Settings for enp130s0:\n\tSpeed: 2500Mb/s\n\tLink detected: yes\n"))
+	plat := newFakePlatform()
+	plat.ifaces = []linuxsys.NetInterface{{Name: "enp130s0", MAC: "b4:2e:99:45:b4:f5", OperState: "up", WoL: denied}}
+	a := newTestAgent(t, plat, config.Config{})
+
+	scan := sources{a}.WoLScan()
+	ad := scan.Adapters[0]
+	if !ad.WoLUnknown || scan.Warning != wolWarningUnknown || wolWord(ad) != "unknown" || wolAdvice(ad) != "" {
+		t.Fatalf("scan = %+v", scan)
+	}
+	wol, _ := statusOf(t, a)["wol"].(map[string]any)
+	sel, _ := wol["selected"].(map[string]any)
+	if sel["wol_unknown"] != true {
+		t.Errorf("wol = %v", wol)
+	}
+	// A read adapter carries no wol_unknown key at all (the Windows wire form).
+	plat.ifaces[0].WoL = linuxsys.WoL{Supported: "pumbg", Enabled: "g"}
+	a.st.ResetWoLCache()
+	wol, _ = statusOf(t, a)["wol"].(map[string]any)
+	sel, _ = wol["selected"].(map[string]any)
+	if _, ok := sel["wol_unknown"]; ok || sel["wol_enabled"] != true || wol["ready"] != true {
+		t.Errorf("wol after a read = %v", wol)
 	}
 }
 

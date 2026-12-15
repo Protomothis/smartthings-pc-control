@@ -308,3 +308,15 @@ func TestTelegramHelpListsSay(t *testing.T) {
 	}
 	t.Error("setMyCommands lacks say")
 }
+
+// #192: the shut-down button was U+23FB (power symbol), which no colour
+// emoji font has; phones without a symbol font drew a box.
+func TestButtonsUseNoBoxGlyphs(t *testing.T) {
+	for key, pair := range texts {
+		for _, s := range pair {
+			if strings.ContainsAny(s, "⏻⏼⏽⏾⭘") {
+				t.Errorf("%s = %q has a power symbol glyph", key, s)
+			}
+		}
+	}
+}

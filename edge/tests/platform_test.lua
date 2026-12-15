@@ -169,12 +169,17 @@ function T.test_the_server_profile_gets_only_its_own_rows()
 end
 
 function T.test_the_server_menu_has_no_lock_or_screen()
-  local function menu(platform)
+  local function menu(platform, listed)
     local s = state.new(state.ON)
-    features.remember(s, body(platform))
+    features.remember(s, body(platform, { features = listed or {} }))
     return commands.supported_commands(s)
   end
-  h.assert_deep_equal(menu("linux"), { "wake", "suspend", "hibernate", "restart", "shutdown" })
+  -- #191: sleep only where the client lists it (logind allows it). The rc2
+  -- server with both masked showed both.
+  h.assert_deep_equal(menu("linux"), { "wake", "restart", "shutdown" })
+  h.assert_deep_equal(menu("linux", { "suspend" }), { "wake", "suspend", "restart", "shutdown" })
+  h.assert_deep_equal(menu("linux", { "suspend", "hibernate" }),
+    { "wake", "suspend", "hibernate", "restart", "shutdown" })
   h.assert_deep_equal(menu("windows"), commands.EXECUTE_KEYS)
   h.assert_deep_equal(menu(nil), commands.EXECUTE_KEYS)
   -- A repaint from the last status says the same.
@@ -289,7 +294,7 @@ end
 function T.test_a_linux_desktop_menu_keeps_lock_but_not_the_screen()
   local s = state.new(state.ON)
   features.remember(s, desktop_body())
-  h.assert_deep_equal(commands.supported_commands(s), { "wake", "suspend", "hibernate", "restart", "shutdown", "lock" })
+  h.assert_deep_equal(commands.supported_commands(s), { "wake", "restart", "shutdown", "lock" })
   h.assert_deep_equal(h.event_value(status.initial_rows("ko", "v1.3.0", desktop_body()),
     caps.COMMAND, "supportedCommands"), commands.supported_commands(s))
   -- A Windows service never lists lock and keeps it.

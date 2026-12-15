@@ -13,7 +13,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -354,13 +353,25 @@ func (a *agent) lockSessions() {
 }
 
 // features is stapi's Deps.Features: "awake" and "lock" while there is a
-// local graphical session, else none. Never nil.
+// local graphical session, and "suspend" and "hibernate" when the
+// catalogue offers them (logind said yes at start, #191) - the driver keeps
+// them off a Linux menu otherwise. Never nil.
 func (a *agent) features(status.Battery, config.Config) []string {
+	out := []string{}
 	if a.desk.presentNow() {
-		return slices.Clone(desktopFeatures)
+		out = append(out, desktopFeatures...)
 	}
-	return []string{}
+	for _, name := range powerFeatures {
+		if a.engine.Known(name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
+
+// powerFeatures are the sleep commands the status lists when logind allows
+// them here (edge-driver.md §3.2).
+var powerFeatures = []string{"suspend", "hibernate"}
 
 // supports is stapi's Deps.Supports: the desktop commands, lock and
 // keep-awake without a graphical session, and sleep or hibernate where

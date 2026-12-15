@@ -57,6 +57,9 @@ type WoLSelected struct {
 	IP         string `json:"ip"`
 	WoLEnabled bool   `json:"wol_enabled"`
 	WoLCapable bool   `json:"wol_capable"`
+	// WoLUnknown: the client could not read the adapter's setting (#190);
+	// WoLEnabled is then false but means "unknown", not "off".
+	WoLUnknown bool   `json:"wol_unknown,omitempty"`
 	Source     string `json:"source"`
 }
 
@@ -67,6 +70,7 @@ type WoLAdapter struct {
 	IP         string `json:"ip"`
 	WoLEnabled bool   `json:"wol_enabled"`
 	WoLCapable bool   `json:"wol_capable"`
+	WoLUnknown bool   `json:"wol_unknown,omitempty"` // as in WoLSelected (#190)
 	Selected   bool   `json:"selected"`
 }
 
@@ -255,6 +259,10 @@ type NetAdapter struct {
 	Status     string   `json:"status"` // "Up" or "Down"
 	WoLEnabled bool     `json:"wolEnabled"`
 	WoLCapable bool     `json:"wolCapable"`
+	// WoLUnknown is set when the setting could not be read (the Linux
+	// client without ethtool or without CAP_NET_ADMIN, #190); WoLEnabled
+	// and WoLCapable are false then and say nothing.
+	WoLUnknown bool `json:"wolUnknown,omitempty"`
 }
 
 // HubStale is 2× the longest poll interval the driver offers (5 min,

@@ -64,9 +64,14 @@ end
 
 --- Is the "WoL is off" warning due? The chosen adapter's `wol_enabled` when
 --- there is one - it is about the NIC the packet goes to - else the service's
---- own `wol.ready`.
+--- own `wol.ready`. #190: not when the PC could not read the chosen adapter's
+--- setting (`wol_unknown`, the Linux client without ethtool or CAP_NET_ADMIN) -
+--- unknown is not off.
 function wolinfo.wol_off(status)
   local selected = wolinfo.wol_selected(status)
+  if selected ~= nil and selected.wol_unknown == true then
+    return false
+  end
   if selected ~= nil and selected.wol_enabled ~= nil then
     return selected.wol_enabled ~= true
   end

@@ -41,7 +41,7 @@ func TestAgentDesktopLockAndAwake(t *testing.T) {
 	a := newTestAgent(t, plat, config.Config{SmartThings: config.SmartThingsConfig{ExposeSession: true, ExposeSessionUser: true}})
 
 	st := statusOf(t, a)
-	if got := featuresOf(st); !reflect.DeepEqual(got, []string{"awake", "lock"}) {
+	if got := featuresOf(st); !reflect.DeepEqual(got, []string{"awake", "lock", "hibernate"}) {
 		t.Errorf("features = %q", got)
 	}
 	if s, _ := st["session"].(map[string]any); s["locked"] != true || s["user"] != "alice" {
@@ -103,7 +103,7 @@ func TestAgentFollowsTheSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	plat.setSession(nil)
-	if got := featuresOf(statusOf(t, a)); len(got) != 0 {
+	if got := featuresOf(statusOf(t, a)); !reflect.DeepEqual(got, []string{"hibernate"}) {
 		t.Errorf("features after log-out = %q", got)
 	}
 	if v := a.awake.View(); v.On || !plat.holds[0].released {
@@ -125,7 +125,7 @@ func TestAgentFollowsTheSession(t *testing.T) {
 	}
 
 	plat.setSession(desktopSession())
-	if got := featuresOf(statusOf(t, a)); len(got) != 2 {
+	if got := featuresOf(statusOf(t, a)); len(got) != 3 {
 		t.Errorf("features after log-in = %q", got)
 	}
 }

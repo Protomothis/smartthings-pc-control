@@ -63,7 +63,7 @@ footer{text-align:center;font-size:.85em;color:var(--muted)}
 <button class="btn" onclick="runCmd('suspend')" data-i18n="suspend">😴 Sleep</button>
 <button class="btn" onclick="runCmd('hibernate')" data-i18n="hibernate">💤 Hibernate</button>
 <button class="btn" onclick="runCmd('restart')" data-i18n="restart">🔁 Restart</button>
-<button class="btn danger" onclick="runCmd('shutdown')" data-i18n="shutdown">⏻ Shut down</button>
+<button class="btn danger" onclick="runCmd('shutdown')" data-i18n="shutdown">🔌 Shut down</button>
 <button class="btn danger" onclick="runCmd('forceshutdown')" data-i18n="forceshutdown">⚠️ Force shut down</button>
 </div>
 <div class="info" data-i18n="powerInfo">Buttons here run at once; the grace period applies to SmartThings commands.</div>
@@ -124,7 +124,7 @@ const i18n = {
         hubOk: '✅ Connected', hubStale: '⚠️ No recent contact', hubNever: 'Never contacted', ago: 'ago',
         graceOn: 'On · {s}s', graceOff: 'Off',
         power: 'Power', lock: '🔒 Lock', turnscreenoff: '🖥️ Screen off', turnscreenon: '💡 Screen on',
-        suspend: '😴 Sleep', hibernate: '💤 Hibernate', restart: '🔁 Restart', shutdown: '⏻ Shut down', forceshutdown: '⚠️ Force shut down',
+        suspend: '😴 Sleep', hibernate: '💤 Hibernate', restart: '🔁 Restart', shutdown: '🔌 Shut down', forceshutdown: '⚠️ Force shut down',
         powerInfo: 'Buttons here run at once; the grace period applies to SmartThings commands.',
         scheduleTitle: 'Schedule', optShutdown: 'Shut down', optRestart: 'Restart', optSuspend: 'Sleep',
         optHibernate: 'Hibernate', optForce: 'Force shut down', minLater: 'min later', scheduleBtn: 'Schedule',
@@ -147,7 +147,7 @@ const i18n = {
         hubOk: '✅ 연결됨', hubStale: '⚠️ 최근 연락 없음', hubNever: '연락한 적 없음', ago: '전',
         graceOn: '켜짐 · {s}초', graceOff: '꺼짐',
         power: '전원', lock: '🔒 잠금', turnscreenoff: '🖥️ 화면 끄기', turnscreenon: '💡 화면 켜기',
-        suspend: '😴 절전', hibernate: '💤 최대 절전', restart: '🔁 재시작', shutdown: '⏻ 종료', forceshutdown: '⚠️ 강제 종료',
+        suspend: '😴 절전', hibernate: '💤 최대 절전', restart: '🔁 재시작', shutdown: '🔌 종료', forceshutdown: '⚠️ 강제 종료',
         powerInfo: '여기 버튼은 바로 실행됩니다. 유예는 SmartThings 명령에 적용됩니다.',
         scheduleTitle: '예약', optShutdown: '종료', optRestart: '재시작', optSuspend: '절전',
         optHibernate: '최대 절전', optForce: '강제 종료', minLater: '분 후', scheduleBtn: '예약',
