@@ -197,3 +197,50 @@ func TestLoadMigratedReportsAnOlderFormOnce(t *testing.T) {
 		t.Error("a missing config.json reported as migrated")
 	}
 }
+
+// update_channel (#198): an older config.json has none and is stable, an
+// unknown value is stable, "pre" is kept through a save and a load, and
+// tray.json carries it for the app's own checks.
+func TestUpdateChannelKey(t *testing.T) {
+	dir := t.TempDir()
+	for _, c := range []struct{ file, want string }{
+		{`{"port": 5001}`, "stable"},
+		{`{"port": 5001, "update_channel": "pre"}`, "pre"},
+		{`{"port": 5001, "update_channel": " PRE "}`, "pre"},
+		{`{"port": 5001, "update_channel": "nightly"}`, "stable"},
+		{`{"port": 5001, "update_channel": ""}`, "stable"},
+	} {
+		writeConfig(t, dir, c.file)
+		cfg, migrated := LoadMigrated(dir)
+		if cfg.UpdateChannel != c.want || migrated {
+			t.Errorf("%s: update_channel %q (migrated %v), want %q", c.file, cfg.UpdateChannel, migrated, c.want)
+		}
+	}
+	cfg := Load(dir)
+	cfg.UpdateChannel = "pre"
+	if _, err := Save(dir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := Load(dir).UpdateChannel; got != "pre" {
+		t.Errorf("after a save: %q", got)
+	}
+	if stored, _ := Save(dir, Config{Port: 5001, UpdateChannel: "weird"}); stored.UpdateChannel != "stable" {
+		t.Errorf("Save stored %q", stored.UpdateChannel)
+	}
+	// A POST without the key keeps the stored channel (ForUpdate/Normalize).
+	live := Load(dir)
+	live.UpdateChannel = "pre"
+	body := live.ForUpdate()
+	if err := json.Unmarshal([]byte(`{"port": 5001}`), &body); err != nil {
+		t.Fatal(err)
+	}
+	if got := Normalize(body, live).UpdateChannel; got != "pre" {
+		t.Errorf("POST without update_channel: %q", got)
+	}
+	cfg.UpdateChannel = "pre"
+	WriteTrayFile(dir, cfg)
+	data, _ := os.ReadFile(filepath.Join(dir, TrayFileName))
+	if !strings.Contains(string(data), `"update_channel": "pre"`) {
+		t.Errorf("tray.json = %s", data)
+	}
+}

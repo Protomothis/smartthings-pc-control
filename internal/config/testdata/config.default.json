@@ -79,5 +79,6 @@
     "enabled": true
   },
   "presets": [],
-  "debug": false
+  "debug": false,
+  "update_channel": "stable"
 }
