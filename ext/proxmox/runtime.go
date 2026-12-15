@@ -122,10 +122,13 @@ func (e *Ext) reload(force bool) bool {
 		// Another token: what the old one saw is no longer true.
 		e.st.guests, e.st.guestsAt, e.st.pollErr = nil, time.Time{}, nil
 	}
-	if changed || !same {
-		// Any rewrite of the file may come with new PVE rights (proxmox
-		// power on|off changes the token's ACL, then the file): ask again.
+	if changed {
 		e.st.perms, e.st.permsAt, e.st.permsErr = nil, time.Time{}, nil
+	} else if !same {
+		// Any rewrite of the file may come with new PVE rights (proxmox
+		// power on|off changes the token's ACL, then the file): the next
+		// tick or action asks again; the view keeps the last answer till then.
+		e.st.permsAt = time.Time{}
 	}
 	e.mu.Unlock()
 	if err != nil {
