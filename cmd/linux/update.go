@@ -277,10 +277,13 @@ func (u *updater) report(rel *release.Info, newer bool, o updateOptions) int {
 		fmt.Fprint(u.stdout, " (prerelease)")
 	}
 	fmt.Fprintln(u.stdout)
-	if release.AssetURL(rel, release.LinuxManifestName) == "" {
+	// Only a release this run could install needs the note: an older stable
+	// seen from an rc (v1.2.8 from v1.3.0-rc5) is not offered anyway.
+	_, isRelease := release.ParseVersion(u.version)
+	if (newer || o.version != "" || !isRelease) && release.AssetURL(rel, release.LinuxManifestName) == "" {
 		fmt.Fprintf(u.stdout, "  %s has no signed Linux manifest: update cannot install it (use get.sh or the package)\n", rel.TagName)
 	}
-	if _, ok := release.ParseVersion(u.version); !ok {
+	if !isRelease {
 		fmt.Fprintln(u.stdout, "This build is not a release, so it is not compared.")
 		return 0
 	}
