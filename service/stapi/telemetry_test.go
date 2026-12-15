@@ -19,9 +19,9 @@ func TestStatusTelemetry(t *testing.T) {
 		wantFeature bool
 		wantWatts   bool
 	}{
-		{"on with a figure", true, status.Telemetry{GPUWatts: &watts}, true, true},
+		{"on with a figure", true, status.Telemetry{GPUWatts: &watts, WattsReadable: true}, true, true},
 		{"on, nothing read", true, status.Telemetry{}, false, false},
-		{"off hides the figures", false, status.Telemetry{GPUWatts: &watts}, false, false},
+		{"off hides the figures", false, status.Telemetry{GPUWatts: &watts, WattsReadable: true}, false, false},
 	}
 	for _, c := range cases {
 		cfg := config.Default().WithDefaults()
@@ -37,6 +37,10 @@ func TestStatusTelemetry(t *testing.T) {
 		}
 		if got := st.Telemetry.GPUWatts != nil; got != c.wantWatts {
 			t.Errorf("%s: gpu_watts %v", c.name, st.Telemetry.GPUWatts)
+		}
+		// #194: the power flag rides along, and goes with the block when off.
+		if st.Telemetry.WattsReadable != c.wantWatts {
+			t.Errorf("%s: watts_readable %v", c.name, st.Telemetry.WattsReadable)
 		}
 		if st.Telemetry.CPUPercent != nil || st.Telemetry.CPUWatts != nil {
 			t.Errorf("%s: figures nobody read: %+v", c.name, st.Telemetry)

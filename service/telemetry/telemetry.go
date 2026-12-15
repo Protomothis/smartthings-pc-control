@@ -46,6 +46,9 @@ type Sampler struct {
 
 	mu   sync.Mutex
 	last status.Telemetry
+	// watts is whether a reading of this run had a power figure (#194,
+	// status.Telemetry.WattsReadable); false again while telemetry is off.
+	watts bool
 	// hist is the ring of the newest HistoryLen readings (#193), oldest at
 	// histAt once full; emptied while telemetry is off.
 	hist   []Sample
@@ -125,12 +128,17 @@ func (s *Sampler) closeReader() {
 func (s *Sampler) store(t status.Telemetry) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.last = t
 	if s.Enabled != nil && !s.Enabled() {
-		// Off: the graphs start over when it is on again.
+		// Off: the graphs and the power flag start over when it is on again.
+		s.last, s.watts = t, false
 		s.hist, s.histAt = nil, 0
 		return
 	}
+	if t.CPUWatts != nil || t.GPUWatts != nil {
+		s.watts = true
+	}
+	t.WattsReadable = s.watts
+	s.last = t
 	if !t.Any() {
 		// Nothing readable this tick (the first rate reading): not a point.
 		return
