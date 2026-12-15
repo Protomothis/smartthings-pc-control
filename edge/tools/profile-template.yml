@@ -13,8 +13,8 @@
 # while a file in profiles/ differs from what this template makes. The
 # placeholders are filled per profile:
 #
-#   __NAME__       the profile name - pc.v17, pc-battery.v17, pc-server.v17,
-#                  pc-load.v17, pc-battery-load.v17, pc-server-load.v17
+#   __NAME__       the profile name - pc.v18, pc-battery.v18, pc-server.v18,
+#                  pc-load.v18, pc-battery-load.v18, pc-server-load.v18
 #   __CATEGORY__   the main component's category (profiles.CATEGORY)
 #   @battery-begin … @battery-end
 #                  kept only in the -battery profiles; the marker lines go
@@ -117,10 +117,12 @@ components:
       - name: __CATEGORY__
 # @media-component
 # @load-begin
-  # #188: the load card - CPU · GPU · 전력, one state row per capability and
-  # exactly three, so the main screen's preview of the card (its first three
+  # #188: the load card - CPU · GPU · 전력, one state row per capability, these
+  # three first, so the main screen's preview of the card (its first three
   # state rows side by side, platform notes "화면 배치") shows all of them.
-  # Outside @desktop: a server wants it most.
+  # Outside @desktop: a server wants it most. #194: then a trend row each
+  # (a sparkline of the last minutes) - after the values, so the preview keeps
+  # them - and last the standard power meter, for the app's history chart.
   - id: load
     label: 사용률
     capabilities:
@@ -129,6 +131,14 @@ components:
       - id: numbersystem53811.pcgpuload
         version: 1
       - id: numbersystem53811.pcpowerdraw
+        version: 1
+      - id: numbersystem53811.pccputrend
+        version: 1
+      - id: numbersystem53811.pcgputrend
+        version: 1
+      - id: numbersystem53811.pcpowertrend
+        version: 1
+      - id: powerMeter
         version: 1
 # @load-end
 # @desktop-begin

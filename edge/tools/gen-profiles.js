@@ -17,12 +17,12 @@
  * Up to v12 there were twenty, one per `iconStyle` value (#100) - the user
  * picks the icon in the app now.
  *
- *   pc.v17            profiles/pc-v17.yml             no battery
- *   pc-battery.v17    profiles/pc-battery-v17.yml     battery
- *   pc-server.v17     profiles/pc-server-v17.yml      server: no battery, no desktop lines
+ *   pc.v18            profiles/pc-v18.yml             no battery
+ *   pc-battery.v18    profiles/pc-battery-v18.yml     battery
+ *   pc-server.v18     profiles/pc-server-v18.yml      server: no battery, no desktop lines
  *
- * and each again with `-load` (#188): pc-load.v17, pc-battery-load.v17,
- * pc-server-load.v17 - the load card for a PC with telemetry on.
+ * and each again with `-load` (#188): pc-load.v18, pc-battery-load.v18,
+ * pc-server-load.v18 - the load card for a PC with telemetry on.
  *
  * The rules are deliberately small; `--check` (CI: npm run check-profiles)
  * fails when a file on disk is not what they produce:
@@ -101,7 +101,10 @@ const OUT_DIR = path.join(EDGE, 'profiles');
 // 14-16: edge-v1.3.0 Dev builds, rolled back (profiles.ROLLBACK).
 // 17: #188 - the load card (component `load`: pcCpuLoad, pcGpuLoad,
 //    pcPowerDraw) and a `-load` twin of every name; v13 stays packaged.
-const VERSION = 17;
+// 18: #194 - the load card gains a trend row per value (pcCpuTrend,
+//    pcGpuTrend, pcPowerTrend) and the standard powerMeter; v17 lived on the
+//    Dev channel only (edge-v1.3.0 rc).
+const VERSION = 18;
 
 const CATEGORY = 'Switch';
 

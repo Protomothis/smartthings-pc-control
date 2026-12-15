@@ -1,0 +1,10 @@
+{
+  "tag": "en",
+  "label": "Power draw trend",
+  "attributes": {
+    "trend": {
+      "label": "Power trend"
+    }
+  },
+  "commands": {}
+}

@@ -61,6 +61,10 @@ fields.LAST_PRESET = "last_preset"
 fields.LAST_PRESET_AT = "last_preset_at"
 fields.LAST_PRESET_CONFIRM = "last_preset_confirm"
 fields.LAST_TOAST = "last_toast"
+-- #194: the load card's trend buckets (rows.load_trend). Memory only: kept
+-- over a restart it would be a flash write a minute per device, for a few
+-- minutes of gaps after a driver update or hub reboot.
+fields.LOAD_TREND = "load_trend"
 
 -- The emit funnel (device/emit.lua).
 fields.ROWS_SENT = "rows_sent_this_run"

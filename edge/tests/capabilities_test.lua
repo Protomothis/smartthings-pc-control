@@ -1748,6 +1748,8 @@ function T.test_no_detail_state_row_is_ever_emitted_empty()
       samples[#samples + 1] = features.watch_events(sample, lang)
       samples[#samples + 1] = features.watch_events(sample, lang, nil, true)
     end
+    -- #194: the trend rows with nothing sampled yet (device/rows.lua makes them).
+    samples[#samples + 1] = features.trend_records(nil, lang)
   end
 
   local rows = detail_state_rows()

@@ -21,6 +21,7 @@ local features = require "features"
 local fields = require "device.fields"
 local i18n = require "i18n"
 local state = require "state"
+local trend = require "model.trend"
 
 local rows = {}
 
@@ -143,7 +144,8 @@ function rows.offline_rows(device, s)
     records[#records + 1] = track
   end
   -- #188: a PC that is not there has no load to show. The card stays (the
-  -- profile never moves while the PC is away, poll.follow_battery).
+  -- profile never moves while the PC is away, poll.follow_battery). #194: the
+  -- power meter says 0 W; the trend rows move on with gaps (poll.lua).
   for _, e in ipairs(features.load_records({})) do
     records[#records + 1] = e
   end
@@ -165,6 +167,38 @@ function rows.kept_watch(device)
     }))
   end
   return out
+end
+
+--------------------------------------------------------------------------------
+-- #194: the load card's trend rows
+--------------------------------------------------------------------------------
+
+-- This run's buckets, one buffer per `features.LOAD_TREND_ROWS` key. A new
+-- bucket width (the poll interval changed) starts over.
+local function trend_buffers(device, width)
+  local buffers = fields.get(device, fields.LOAD_TREND)
+  if type(buffers) ~= "table" or buffers.width ~= width then
+    buffers = { width = width }
+    for _, row in ipairs(features.LOAD_TREND_ROWS) do
+      buffers[row.key] = trend.new()
+    end
+    fields.set(device, fields.LOAD_TREND, buffers)
+  end
+  return buffers
+end
+
+--- The trend records as of now, after adding the sample `readings`
+--- (`features.load_readings`; nil when the poll read none - the PC is away -
+--- which moves every row on with a gap). `width`: `features.trend_width`.
+--- A device without the card skips them in emit.
+function rows.load_trend(device, width, readings)
+  local buffers = trend_buffers(device, width)
+  local now = clock.epoch()
+  readings = readings or {}
+  for _, row in ipairs(features.LOAD_TREND_ROWS) do
+    trend.add(buffers[row.key], now, width, readings[row.key])
+  end
+  return features.trend_records(buffers, fields.lang(device))
 end
 
 --- Send `offline_rows` (an ordinary emit: a value already sent is not sent

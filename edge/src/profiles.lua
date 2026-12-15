@@ -39,8 +39,10 @@ local fields = require "device.fields"
 
 local profiles = {}
 
--- The profile generation every current name carries (`pc.v17`, …).
-profiles.VERSION = 17
+-- The profile generation every current name carries (`pc.v18`, …). #194:
+-- v18 adds the load card's trend rows and power meter; v17 (#188) was the
+-- Dev channel's only (`DEV_ONLY`).
+profiles.VERSION = 18
 
 -- The last generation with the `iconStyle` axis (#100, `KNOWN`), and the
 -- published one before the load card: `pc.v13` and `pc-battery.v13`. The
@@ -190,7 +192,8 @@ profiles.CURRENT = {
 -- one, and is left alone. #107: the ten v1 names (the default and the nine
 -- icon variants of #100), then twenty names per generation up to v12 (every
 -- style with and without the battery, #116), then v13's two (#136),
--- then the ROLLBACK names, then the six current ones (#188).
+-- then the ROLLBACK names, then v17's six (#194, DEV_ONLY), then the six
+-- current ones (#188).
 profiles.KNOWN = {}
 for _, style in ipairs(profiles.STYLES) do
   profiles.KNOWN[#profiles.KNOWN + 1] = profiles.name_for(style, false, 1)
@@ -225,6 +228,15 @@ end
 for _, name in ipairs(profiles.ROLLBACK) do
   profiles.KNOWN[#profiles.KNOWN + 1] = name
 end
+-- #194: the six names of v17 (#188), the edge-v1.3.0 release candidates on
+-- the Dev channel. A device on one moves to the same three axes of v18.
+profiles.DEV_ONLY = {
+  "pc.v17", "pc-battery.v17", "pc-server.v17",
+  "pc-load.v17", "pc-battery-load.v17", "pc-server-load.v17",
+}
+for _, name in ipairs(profiles.DEV_ONLY) do
+  profiles.KNOWN[#profiles.KNOWN + 1] = name
+end
 for _, name in ipairs({ profiles.PC, profiles.BATTERY, profiles.SERVER,
     profiles.PC_LOAD, profiles.BATTERY_LOAD, profiles.SERVER_LOAD }) do
   profiles.KNOWN[#profiles.KNOWN + 1] = name
@@ -239,6 +251,8 @@ profiles.UNSHIPPED_VERSIONS = {
   [11] = true, [12] = true,
   -- edge-v1.3.0 Dev builds (ROLLBACK).
   [14] = true, [15] = true, [16] = true,
+  -- #194: the edge-v1.3.0 release candidates (DEV_ONLY).
+  [17] = true,
 }
 
 --- True when the package carries a file for this profile name.
@@ -368,13 +382,16 @@ function profiles.migration_for(device_profile_name, battery, load)
   end
   for _, known in ipairs(profiles.known()) do
     if device_profile_name == known then
+      -- #194: a v17 `-load` name keeps the card, like a `-battery` name its
+      -- battery: the device got there on two statuses that agreed.
+      local with_load = load == true or device_profile_name:match("%-load%.v%d+$") ~= nil
       -- #185: an older server name stays a server.
       if profiles.is_server(device_profile_name) then
-        return profiles.target(true, false, load == true)
+        return profiles.target(true, false, with_load)
       end
       local on_battery = battery == true
-        or device_profile_name:match("%-battery%.v%d+$") ~= nil
-      return profiles.for_battery(on_battery, load == true)
+        or device_profile_name:match("%-battery[%-%.]") ~= nil
+      return profiles.for_battery(on_battery, with_load)
     end
   end
   return nil

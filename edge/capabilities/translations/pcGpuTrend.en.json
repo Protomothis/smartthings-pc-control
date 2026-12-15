@@ -1,0 +1,10 @@
+{
+  "tag": "en",
+  "label": "GPU load trend",
+  "attributes": {
+    "trend": {
+      "label": "GPU trend"
+    }
+  },
+  "commands": {}
+}
