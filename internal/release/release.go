@@ -276,6 +276,15 @@ type Version struct {
 // optional suffix of letters, digits, dots and dashes.
 func ParseVersion(v string) (ver Version, ok bool) {
 	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+	// Build metadata ("+test", "+186") names a build, not a version: as in
+	// semver it takes no part in the order (#197), so a local build of rc3
+	// still sees rc4 as newer.
+	if base, build, ok := strings.Cut(v, "+"); ok {
+		if !validPre(build) || strings.Contains(build, "+") {
+			return Version{}, false
+		}
+		v = base
+	}
 	core, pre, hasPre := strings.Cut(v, "-")
 	if hasPre && !validPre(pre) {
 		return Version{}, false

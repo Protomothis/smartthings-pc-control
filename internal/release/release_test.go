@@ -89,6 +89,10 @@ func TestParseVersion(t *testing.T) {
 		"v0.10.0":      {0, 10, 0, ""},
 		"v1.2.0-rc.10": {1, 2, 0, "rc.10"},
 		"v1.2.0-rc-1":  {1, 2, 0, "rc-1"},
+		// #197: build metadata is dropped.
+		"v1.3.0-rc3+test":  {1, 3, 0, "rc3"},
+		"v1.3.0+186b":      {1, 3, 0, ""},
+		"v1.3.0-rc3+a.b-c": {1, 3, 0, "rc3"},
 	}
 	for in, want := range good {
 		if got, ok := ParseVersion(in); !ok || got != want {
@@ -96,7 +100,7 @@ func TestParseVersion(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"", "dev", "v1.2", "v1.2.x", "1.2.3.4", "v1.2.3-", "v1.2.3-rc 1",
-		"v1.2.3+build", "v+1.2.3", "v1.-2.3", "edge-v1.0.1", "ci-abc123", "vv1.2.3"} {
+		"v1.2.3+", "v1.2.3+a+b", "v1.2.3+a b", "v+1.2.3", "v1.-2.3", "edge-v1.0.1", "ci-abc123", "vv1.2.3"} {
 		if v, ok := ParseVersion(bad); ok {
 			t.Errorf("ParseVersion(%q) accepted as %+v", bad, v)
 		}
@@ -308,5 +312,14 @@ func TestFetch(t *testing.T) {
 func TestAPIListsReleases(t *testing.T) {
 	if !strings.HasSuffix(API, "/releases?per_page=30") || strings.Contains(API, "latest") || strings.Contains(Page, "latest") {
 		t.Errorf("API = %q, Page = %q", API, Page)
+	}
+}
+
+// #197: a local build of an rc (v1.3.0-rc3+test) is older than the next rc.
+func TestBuildMetadataOrder(t *testing.T) {
+	a, okA := ParseVersion("v1.3.0-rc3+test")
+	b, okB := ParseVersion("v1.3.0-rc4")
+	if !okA || !okB || a.Compare(b) != -1 || b.Compare(a) != 1 {
+		t.Fatalf("rc3+test vs rc4: %+v %v %+v %v", a, okA, b, okB)
 	}
 }
