@@ -87,10 +87,22 @@ func Fetch(ctx context.Context, client *http.Client, url string) (*Info, error) 
 // it (Edge driver releases, drafts and all). rel points into list; both
 // are nil when err is set.
 func FetchWithList(ctx context.Context, client *http.Client, url string) (rel *Info, list []Info, err error) {
+	return FetchIn(ctx, client, url, ChannelStable)
+}
+
+// LatestIn is LatestWithList for an update channel (#198): the newest
+// release the channel offers (NewestIn) and the whole list.
+func LatestIn(ctx context.Context, client *http.Client, channel string) (*Info, []Info, error) {
+	return FetchIn(ctx, client, API, channel)
+}
+
+// FetchIn is FetchWithList for an update channel: ErrNoRelease when the
+// channel finds nothing in the list.
+func FetchIn(ctx context.Context, client *http.Client, url, channel string) (rel *Info, list []Info, err error) {
 	if err := getJSON(ctx, client, url, &list); err != nil {
 		return nil, nil, err
 	}
-	rel = Newest(list)
+	rel = NewestIn(list, channel)
 	if rel == nil {
 		return nil, nil, ErrNoRelease
 	}
@@ -212,13 +224,18 @@ func Newest(list []Info) *Info {
 // release (v1.2.1-rc3 gets v1.2.1, not v1.2.0); a build whose version does
 // not parse ("dev") gets nothing, as IsNewer never offers it anything.
 func NotesSince(list []Info, current string) []Info {
+	return notesSince(list, current, appRelease)
+}
+
+// notesSince is NotesSince with the release filter pick.
+func notesSince(list []Info, current string, pick func(*Info) (Version, bool)) []Info {
 	type entry struct {
 		v Version
 		r Info
 	}
 	var found []entry
 	for i := range list {
-		v, ok := appRelease(&list[i])
+		v, ok := pick(&list[i])
 		if ok && IsNewer(current, list[i].TagName) {
 			found = append(found, entry{v, list[i]})
 		}
@@ -229,6 +246,54 @@ func NotesSince(list []Info, current string) []Info {
 		out[i] = e.r
 	}
 	return out
+}
+
+// Update channels (#198): config.json's update_channel. The Windows app,
+// the service's system.update_available and the Linux `update` command
+// all offer releases by it.
+const (
+	// ChannelStable offers releases only (plain vX.Y.Z, not marked
+	// prerelease); the default.
+	ChannelStable = "stable"
+	// ChannelPre offers prereleases (rc) too.
+	ChannelPre = "pre"
+)
+
+// NormalizeChannel maps a configured channel to ChannelStable or
+// ChannelPre: "pre" in any case, surrounding space ignored, is ChannelPre;
+// anything else, "" and unknown values included, is ChannelStable.
+func NormalizeChannel(s string) string {
+	if strings.EqualFold(strings.TrimSpace(s), ChannelPre) {
+		return ChannelPre
+	}
+	return ChannelStable
+}
+
+// NewestIn is the release channel offers from list: Newest on stable,
+// NewestPre on pre. Whether it is offered to a given build is IsNewer:
+// a prerelease build on stable (v1.3.0-rc2) is never offered a lower
+// release (v1.2.8) and moves on once a release of its own version or
+// higher (v1.3.0) is out, so switching from pre to stable never
+// downgrades.
+func NewestIn(list []Info, channel string) *Info {
+	if NormalizeChannel(channel) == ChannelPre {
+		return NewestPre(list)
+	}
+	return Newest(list)
+}
+
+// NotesSinceIn is NotesSince for an update channel: on pre the
+// prereleases newer than current are listed too, highest first.
+func NotesSinceIn(list []Info, current, channel string) []Info {
+	if NormalizeChannel(channel) != ChannelPre {
+		return NotesSince(list, current)
+	}
+	return notesSince(list, current, func(r *Info) (Version, bool) {
+		if r.Draft || !appTag.MatchString(r.TagName) {
+			return Version{}, false
+		}
+		return ParseVersion(r.TagName)
+	})
 }
 
 // versionHeading is the "## [v1.2.0] - 2026-10-03" line a CHANGELOG.md
