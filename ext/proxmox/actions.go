@@ -54,16 +54,27 @@ func (e *Ext) gate(s state, power bool) error {
 func (e *Ext) powerPerms(ctx context.Context, vmid int) error {
 	s := e.snapshot()
 	perms, err := s.perms, s.permsErr
-	if s.permsAt.IsZero() || e.now().Sub(s.permsAt) >= permsEvery || perms == nil {
+	fresh := false
+	ask := func() {
 		perms, err = checkTokenPerms(ctx, e.newAPI(s.cfg))
+		fresh = true
 		e.mu.Lock()
 		e.st.perms, e.st.permsAt, e.st.permsErr = perms, e.now(), err
 		e.mu.Unlock()
 	}
+	if s.permsAt.IsZero() || e.now().Sub(s.permsAt) >= permsEvery || perms == nil {
+		ask()
+	}
+	path := "/vms/" + strconv.Itoa(vmid)
+	if !fresh && (err != nil || !perms.Has(path, pveum.PrivPower)) {
+		// A refusal from the cache may be out of date (rights granted on
+		// the PVE side since): check once more before saying no.
+		ask()
+	}
 	if err != nil {
 		return err
 	}
-	if !perms.Has("/vms/"+strconv.Itoa(vmid), pveum.PrivPower) {
+	if !perms.Has(path, pveum.PrivPower) {
 		return &codeError{code: pveapi.CodeForbidden, msg: "the token has no VM.PowerMgmt on this guest"}
 	}
 	return nil

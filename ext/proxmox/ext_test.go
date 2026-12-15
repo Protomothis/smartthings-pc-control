@@ -298,3 +298,19 @@ func TestReload(t *testing.T) {
 		t.Errorf("broken file: %+v", s.cfgErr)
 	}
 }
+
+// Rights granted on the PVE side after the daemon cached a refusal (proxmox
+// power on: ACL first, then the file) count at the next action, not 5
+// minutes later.
+func TestPowerGrantedLaterCounts(t *testing.T) {
+	n := newNode(t)
+	e := onExt(t, n, true, "VM.Audit")
+	ctx := context.Background()
+	if _, err := e.act(ctx, "en", actStart, 102); codeOf(err) != "forbidden" {
+		t.Fatalf("before the grant: %v", err)
+	}
+	n.grant("ops@pve!st", testSecret, "VM.Audit", "VM.PowerMgmt")
+	if _, err := e.act(ctx, "en", actStart, 102); err != nil {
+		t.Fatalf("after the grant: %v", err)
+	}
+}
