@@ -7,7 +7,6 @@ import (
 	"html/template"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -144,30 +143,11 @@ func (s *Server) Routes(pagesEnabled bool) *http.ServeMux {
 		}()
 	}, http.MethodPost))
 
-	// API: Log viewer (tail last 100 lines)
-	mux.HandleFunc("/api/logs", s.apiAuth(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
+	// API: Log viewer, the newest logLines lines (logs.go, #193)
+	mux.HandleFunc("/api/logs", s.apiAuth(s.serveLogs, http.MethodGet))
 
-		logPath := logx.Path()
-		if logPath == "" {
-			json.NewEncoder(w).Encode(map[string]interface{}{"lines": []string{}, "error": "log path unknown"})
-			return
-		}
-
-		data, err := os.ReadFile(logPath)
-		if err != nil {
-			json.NewEncoder(w).Encode(map[string]interface{}{"lines": []string{}, "error": err.Error()})
-			return
-		}
-
-		lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-		// Return last 100 lines max
-		maxLines := 100
-		if len(lines) > maxLines {
-			lines = lines[len(lines)-maxLines:]
-		}
-		json.NewEncoder(w).Encode(map[string]interface{}{"lines": lines})
-	}))
+	// API: the usage graphs' readings (telemetry.go, #193)
+	mux.HandleFunc("/api/telemetry", s.apiAuth(s.serveTelemetry, http.MethodGet))
 
 	// API: WoL status
 	mux.HandleFunc("/api/wol-status", s.apiAuth(func(w http.ResponseWriter, r *http.Request) {

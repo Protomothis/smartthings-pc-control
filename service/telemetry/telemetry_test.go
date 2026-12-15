@@ -3,6 +3,7 @@ package telemetry
 import (
 	"math"
 	"testing"
+	"time"
 
 	"github.com/Protomothis/smartthings-pc-control/service/status"
 )
@@ -230,3 +231,52 @@ func TestPackageWatts(t *testing.T) {
 		t.Error("no package instance gave a figure")
 	}
 }
+
+// The history keeps the newest HistoryLen readings in order, answers
+// "since" and starts over when telemetry goes off (#193).
+func TestSamplerHistory(t *testing.T) {
+	on := true
+	closed := 0
+	clock := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	n := 0.0
+	s := &Sampler{Enabled: func() bool { return on }, now: func() time.Time { return clock }}
+	s.newReader = func() reader { return &countingReader{n: &n, closed: &closed} }
+	for range HistoryLen + 5 {
+		clock = clock.Add(5 * time.Second)
+		s.tick()
+	}
+	h := s.History(time.Time{})
+	if len(h) != HistoryLen || *h[0].CPUPercent != 6 || *h[len(h)-1].CPUPercent != HistoryLen+5 {
+		t.Fatalf("history: %d readings, first %v last %v", len(h), *h[0].CPUPercent, *h[len(h)-1].CPUPercent)
+	}
+	for i := 1; i < len(h); i++ {
+		if !h[i].At.After(h[i-1].At) {
+			t.Fatalf("out of order at %d", i)
+		}
+	}
+	if got := s.History(clock.Add(-10 * time.Second)); len(got) != 2 {
+		t.Errorf("since: %d readings, want 2", len(got))
+	}
+	on = false
+	s.tick()
+	if got := s.History(time.Time{}); len(got) != 0 {
+		t.Errorf("off: %d readings kept", len(got))
+	}
+	var nilSampler *Sampler
+	if nilSampler.History(time.Time{}) != nil {
+		t.Error("nil sampler has a history")
+	}
+}
+
+// countingReader reads 1, 2, 3, … as the CPU figure.
+type countingReader struct {
+	n      *float64
+	closed *int
+}
+
+func (r *countingReader) read() status.Telemetry {
+	*r.n++
+	v := *r.n
+	return status.Telemetry{CPUPercent: &v}
+}
+func (r *countingReader) close() { *r.closed++ }

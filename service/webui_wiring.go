@@ -47,16 +47,17 @@ var webSrv = webui.New(webui.Deps{
 	UserToken: func(session uint32) (windows.Token, error) {
 		return wts.QueryUserToken(session)
 	},
-	Status:    sources,
-	Hub:       hubInfo{},
-	Commands:  uiCommands{},
-	Awake:     awakeControl{},
-	Media:     mediaControl{},
-	Presets:   presetControl{}, // the app's buttons are not last_command
-	Notify:    pcNotifier{},
-	Telegram:  telegramInfo{},
-	Heartbeat: heartbeat,
-	Trays:     trayJobs{},
+	TelemetryHistory: telemetrySampler.History,
+	Status:           sources,
+	Hub:              hubInfo{},
+	Commands:         uiCommands{},
+	Awake:            awakeControl{},
+	Media:            mediaControl{},
+	Presets:          presetControl{}, // the app's buttons are not last_command
+	Notify:           pcNotifier{},
+	Telegram:         telegramInfo{},
+	Heartbeat:        heartbeat,
+	Trays:            trayJobs{},
 })
 
 // StartWebUI starts a local web UI for configuration on a separate port

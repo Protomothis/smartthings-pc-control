@@ -23,6 +23,9 @@ func (p *sysPlatform) Power() powerControl { return p.power }
 func (*sysPlatform) Jobs(ctx context.Context) ([]byte, error) {
 	return linuxsys.ExecRunner(ctx, "systemctl", "list-jobs", "--no-legend", "--no-pager")
 }
+func (*sysPlatform) Journal(ctx context.Context, lines int) ([]byte, error) {
+	return linuxsys.ExecRunner(ctx, journalArgs(lines)...)
+}
 func (*sysPlatform) NotifyReady() error          { return linuxsys.NotifyReady() }
 func (*sysPlatform) NotifyStopping() error       { return linuxsys.NotifyStopping() }
 func (*sysPlatform) NotifyStatus(s string) error { return linuxsys.NotifyStatus(s) }

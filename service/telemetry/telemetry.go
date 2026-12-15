@@ -41,10 +41,26 @@ type Sampler struct {
 	Every time.Duration
 
 	newReader func() reader
+	// now stamps the history (time.Now when nil; tests).
+	now func() time.Time
 
 	mu   sync.Mutex
 	last status.Telemetry
-	r    reader // the sampler goroutine's only
+	// hist is the ring of the newest HistoryLen readings (#193), oldest at
+	// histAt once full; emptied while telemetry is off.
+	hist   []Sample
+	histAt int
+	r      reader // the sampler goroutine's only
+}
+
+// HistoryLen is how many readings History keeps: 15 minutes at
+// DefaultEvery, for the WebUI's usage graphs (#193). About 10 KB.
+const HistoryLen = 180
+
+// Sample is one reading of the history and when it was taken.
+type Sample struct {
+	At time.Time
+	status.Telemetry
 }
 
 // New is a sampler on this platform's counters.
@@ -108,8 +124,46 @@ func (s *Sampler) closeReader() {
 
 func (s *Sampler) store(t status.Telemetry) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.last = t
-	s.mu.Unlock()
+	if s.Enabled != nil && !s.Enabled() {
+		// Off: the graphs start over when it is on again.
+		s.hist, s.histAt = nil, 0
+		return
+	}
+	if !t.Any() {
+		// Nothing readable this tick (the first rate reading): not a point.
+		return
+	}
+	now := time.Now
+	if s.now != nil {
+		now = s.now
+	}
+	smp := Sample{At: now(), Telemetry: t}
+	if len(s.hist) < HistoryLen {
+		s.hist = append(s.hist, smp)
+		return
+	}
+	s.hist[s.histAt] = smp
+	s.histAt = (s.histAt + 1) % HistoryLen
+}
+
+// History is the kept readings, oldest first, taken after since (all of
+// them for the zero time). The slice is the caller's.
+func (s *Sampler) History(since time.Time) []Sample {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Sample, 0, len(s.hist))
+	for i := range s.hist {
+		smp := s.hist[(s.histAt+i)%len(s.hist)]
+		if smp.At.After(since) {
+			out = append(out, smp)
+		}
+	}
+	return out
 }
 
 // rounded is t with every figure rounded to one decimal; a NaN or infinite

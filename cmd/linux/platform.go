@@ -24,6 +24,9 @@ type platform interface {
 	// Jobs is `systemctl list-jobs` (what the system is about to do when
 	// the daemon is stopped).
 	Jobs(ctx context.Context) ([]byte, error)
+	// Journal is the newest lines of this service's journal (journalArgs),
+	// for the WebUI's log card (#193).
+	Journal(ctx context.Context, lines int) ([]byte, error)
 	// Notify sends one sd_notify state: READY=1, STOPPING=1 or a status
 	// line.
 	NotifyReady() error
