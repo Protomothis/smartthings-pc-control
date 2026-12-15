@@ -19,5 +19,11 @@
   "ui.update.notes": "Release notes",
   "ui.update.settings": "Settings",
   "ui.update.auto.hint": "Checks at startup and once a day, and tells you about a new version",
+  "ui.update.channel": "Update channel",
+  "ui.update.channel.hint": "Going back to releases only never downgrades: you move on once a release of the same or a higher version is out.",
+  "ui.update.channel.stable": "Releases only",
+  "ui.update.channel.pre": "Include prereleases",
+  "ui.update.channel.stable.short": "stable channel",
+  "ui.update.channel.pre.short": "prerelease channel",
   "update.applying.installer": "A UAC prompt will appear. The app closes, then the setup program stops the service, installs the new version and relaunches it."
 }

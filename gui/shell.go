@@ -104,8 +104,9 @@ type UpdateCheck = updateCheck
 // Tag is the release's version tag ("v1.2.4").
 func (c updateCheck) Tag() string { return c.rel.TagName }
 
-// CheckLatestRelease asks GitHub for the newest release.
-func CheckLatestRelease() (UpdateCheck, error) { return checkLatestRelease() }
+// CheckLatestRelease asks GitHub for the newest release on the update
+// channel (#198; "" and unknown values are stable).
+func CheckLatestRelease(channel string) (UpdateCheck, error) { return checkLatestRelease(channel) }
 
 // IsNewerRelease reports whether tag is newer than the running version;
 // false for a dev build.

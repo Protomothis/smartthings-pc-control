@@ -173,7 +173,7 @@ func (u *UI) checkUpdates(startup bool) {
 	if !u.prefs.Bool(prefCheckUpdates, true) {
 		return
 	}
-	chk, err := gui.CheckLatestRelease()
+	chk, err := gui.CheckLatestRelease(u.updateChannel())
 	if err != nil {
 		return
 	}

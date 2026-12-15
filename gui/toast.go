@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/Protomothis/smartthings-pc-control/internal/appid"
+	"github.com/Protomothis/smartthings-pc-control/internal/release"
 	"github.com/Protomothis/smartthings-pc-control/useraction"
 )
 
@@ -291,6 +292,9 @@ type localConfig struct {
 	// Debug turns the app's crash record on at start, before the service
 	// answers (#133, debug.go); missing means off.
 	Debug bool `json:"debug"`
+	// UpdateChannel is the update channel (#198) for the checks the app
+	// makes before it has read /api/config; missing means stable.
+	UpdateChannel string `json:"update_channel"`
 }
 
 // readLocalConfig parses tray.json next to the exe; zero values when the
@@ -330,6 +334,10 @@ func localMediaEnabled() bool {
 // localNowPlaying reports the media.now_playing opt-in (#117): whether the
 // heartbeat's media block may carry the track and the app.
 func localNowPlaying() bool { return readLocalConfig().Media.NowPlaying }
+
+// LocalUpdateChannel is tray.json's update channel (#198): "stable"
+// when the key or the file is missing.
+func LocalUpdateChannel() string { return release.NormalizeChannel(readLocalConfig().UpdateChannel) }
 
 // defaultWebUIPort is the API port when tray.json is absent (SmartThings
 // port 5001 + 1).

@@ -18,8 +18,16 @@ import (
 
 // NewUpdateCheck builds a check result by hand (tests, fakes).
 func NewUpdateCheck(rel *release.Info, list []release.Info) UpdateCheck {
-	return updateCheck{rel: rel, list: list}
+	return updateCheck{rel: rel, list: list, channel: release.ChannelStable}
 }
+
+// NewChannelCheck is NewUpdateCheck for a check made on channel (#198).
+func NewChannelCheck(rel *release.Info, list []release.Info, channel string) UpdateCheck {
+	return updateCheck{rel: rel, list: list, channel: release.NormalizeChannel(channel)}
+}
+
+// Channel is the update channel the check was made on: "stable" or "pre".
+func (c updateCheck) Channel() string { return release.NormalizeChannel(c.channel) }
 
 // Valid reports whether c holds a release (the zero value does not).
 func (c updateCheck) Valid() bool { return c.rel != nil }
@@ -353,11 +361,11 @@ func UpdateFailedText(l Lang, err error) string {
 const maxNotes = 10
 
 // updateNotes is the releases whose notes the update page shows for chk:
-// every app release newer than current, highest first. A build that is
-// not behind (dev, or the manual check of an rc) gets the offered
-// release's notes alone.
+// every app release newer than current on the check's channel (on pre the
+// rc notes too, #198), highest first. A build that is not behind (dev, or
+// the manual check of an rc) gets the offered release's notes alone.
 func updateNotes(chk updateCheck, current string) []release.Info {
-	if notes := release.NotesSince(chk.list, current); len(notes) > 0 {
+	if notes := release.NotesSinceIn(chk.list, current, chk.channel); len(notes) > 0 {
 		return notes
 	}
 	return []release.Info{*chk.rel}
