@@ -14,7 +14,6 @@
 
 local caps = require "caps"
 local i18n = require "i18n"
-local trend = require "model.trend"
 
 local features = {}
 
@@ -1094,28 +1093,27 @@ features.LOAD_UNKNOWN = "—"
 -- How far a value has to move before an ordinary poll sends it (`load_moved`).
 -- #194: one - any change of the shown whole number. The 5-point step of #188
 -- kept a small change off the card for good and made it feel stale; the
--- budget is held by the minute below, not by the step.
+-- budget is held by the wait below, not by the step.
 features.LOAD_PERCENT_STEP = 1
 features.LOAD_WATT_STEP = 1
 -- And how long since the row last went out: on a busy PC a value moves
 -- almost every poll, so at a 10 s interval the card alone would cost an
 -- event per row a poll (each event costs the device's budget, platform notes
--- "이벤트 예산"). A move to or from `LOAD_UNKNOWN` does not wait. The trend
--- rows and the power meter (#194) wait the same minute.
-features.LOAD_MIN_SECONDS = 60
+-- "이벤트 예산"). A move to or from `LOAD_UNKNOWN` does not wait. The power
+-- meter (#194) waits the same. #194: 60 -> 15 s, one default poll: a minute
+-- made the card feel stuck. emit doubles it while the budget guard trips
+-- (`emit.load_min_seconds`).
+features.LOAD_MIN_SECONDS = 15
 
--- #194: the trend rows (a sparkline of the last `trend.BUCKETS` buckets, one
--- per minute or per poll interval when that is longer: `trend_width`), after
--- the three values so the card's preview keeps the values. `scale`: percent
--- rows are drawn on 0..100, the power row on its own recent peak.
-features.LOAD_TREND_ROWS = {
-  { cap = caps.LOAD_CPU_TREND, attr = "trend", key = "cpu", scale = 100 },
-  { cap = caps.LOAD_GPU_TREND, attr = "trend", key = "gpu", scale = 100 },
-  { cap = caps.LOAD_POWER_TREND, attr = "trend", key = "watts" },
-}
--- The power row's axis never goes below this many watts: an idle PC that
--- wanders between 3 and 6 W is not drawn as swinging from floor to ceiling.
-features.TREND_WATT_FLOOR = 20
+--- True when `elapsed` seconds since a row last went out are enough for a
+--- wait of `min_seconds` (default `LOAD_MIN_SECONDS`); nil or negative (not
+--- known, a clock set back) always. A fifth less than the wait counts: the
+--- poll timer drifts by a second either way, and a poll that came at 14 s of
+--- a 15 s wait must not hold the row for a whole poll more.
+function features.waited(elapsed, min_seconds)
+  min_seconds = tonumber(min_seconds) or features.LOAD_MIN_SECONDS
+  return elapsed == nil or elapsed < 0 or elapsed >= min_seconds - min_seconds / 5
+end
 
 -- #194: the standard power meter, last on the card: the app draws a history
 -- chart for it (a custom capability gets none) and a routine can compare it
@@ -1125,17 +1123,6 @@ features.TREND_WATT_FLOOR = 20
 -- media rows' `totalTime` 0 (platform notes "프로필 이전 뒤에는").
 features.CAP_POWER_METER = "powerMeter"
 features.POWER_METER_UNIT = "W"
-
---- #194: the width in seconds of a trend bucket for a poll `interval`: a
---- minute, or the interval when that is longer - a 5-minute poll would
---- otherwise leave four buckets in five empty.
-function features.trend_width(interval)
-  interval = tonumber(interval) or 0
-  if interval < features.LOAD_MIN_SECONDS then
-    return features.LOAD_MIN_SECONDS
-  end
-  return math.floor(interval)
-end
 
 --- #188: true when the status says telemetry is on: `telemetry.enabled` when
 --- the client sends it, else `features` listing "telemetry". A client older
@@ -1236,41 +1223,12 @@ end
 --- #188: the load card's records for a status - none from a client that
 --- sends no `telemetry` block (older than v1.3.0): its device is never on a
 --- `-load` profile, and a device still moving off one keeps what it showed.
---- The trend rows are not here: they need the samples of the last minutes
---- (device/rows.lua `load_trend`).
 function features.load_events(status)
   local r = features.load_readings(status)
   if r == nil then
     return {}
   end
   return features.load_records({ features.load_values(status) }, r.watts)
-end
-
---- #194: one trend row's text. `averages` from `trend.averages`, `row` one
---- of `LOAD_TREND_ROWS`: "▂▃▅▇▆▃▂▁▁▂▃▅" for a percent row; the power row
---- adds the peak its axis is drawn to - "▁▂▅█▆▃▂▁▁▂▃▅ 최대 142 W" - because the
---- same bar means 30 W on one PC and 300 W on another. All gaps: no peak.
-function features.trend_text(averages, row, lang)
-  if row.scale then
-    return trend.spark(averages, row.scale)
-  end
-  local peak = trend.peak(averages)
-  if peak == nil then
-    return trend.spark(averages, nil)
-  end
-  local spark = trend.spark(averages, math.max(peak, features.TREND_WATT_FLOOR))
-  return spark .. " " .. i18n.t(lang, "trend_peak_watts", math.floor(peak + 0.5))
-end
-
---- #194: the three trend records, `buffers[row.key]` per row (nil: no
---- samples yet, all gaps).
-function features.trend_records(buffers, lang)
-  local events = {}
-  for _, row in ipairs(features.LOAD_TREND_ROWS) do
-    ev(events, row.cap, row.attr, features.trend_text(trend.averages((buffers or {})[row.key]), row, lang),
-      features.LOAD_COMPONENT)
-  end
-  return events
 end
 
 -- "37%" -> 37, "%"; "85 W" -> 85, "W"; anything else nil.
@@ -1292,10 +1250,10 @@ end
 --- #188: may an ordinary poll replace the load row value `old` with `new`,
 --- `elapsed` seconds after the row last went out (nil: not known, no wait)?
 --- A different text that is not a number of the same unit (to or from
---- `LOAD_UNKNOWN`) always; a number only once it moved by the step and
---- `LOAD_MIN_SECONDS` have passed. emit's funnel asks (`emit.DAMPED`); a
---- forced emit does not.
-function features.load_moved(old, new, elapsed)
+--- `LOAD_UNKNOWN`) always; a number only once it moved by the step and the
+--- wait (`min_seconds`, default `LOAD_MIN_SECONDS`, `features.waited`) has
+--- passed. emit's funnel asks (`emit.DAMPED`); a forced emit does not.
+function features.load_moved(old, new, elapsed, min_seconds)
   if old == new then
     return false
   end
@@ -1304,28 +1262,17 @@ function features.load_moved(old, new, elapsed)
   if a == nil or b == nil or unit_a ~= unit_b then
     return true
   end
-  if elapsed ~= nil and elapsed >= 0 and elapsed < features.LOAD_MIN_SECONDS then
+  if not features.waited(elapsed, min_seconds) then
     return false
   end
   local step = unit_a == "W" and features.LOAD_WATT_STEP or features.LOAD_PERCENT_STEP
   return math.abs(a - b) >= step
 end
 
-local function waited(elapsed)
-  return elapsed == nil or elapsed < 0 or elapsed >= features.LOAD_MIN_SECONDS
-end
-
---- #194: the same question for a trend row: any other text, once a minute.
---- Its newest bucket moves with every sample, so without the minute it would
---- go out every poll.
-function features.trend_moved(old, new, elapsed)
-  return old ~= new and waited(elapsed)
-end
-
---- #194: and for the power meter (`{ value, unit }`): any other number once a
---- minute, to or from 0 (the PC away, `CAP_POWER_METER`) at once - as the
---- text row's "—".
-function features.meter_moved(old, new, elapsed)
+--- #194: the same question for the power meter (`{ value, unit }`): any
+--- other number after the same wait, to or from 0 (the PC away,
+--- `CAP_POWER_METER`) at once - as the text row's "—".
+function features.meter_moved(old, new, elapsed, min_seconds)
   local a = type(old) == "table" and old.value or old
   local b = type(new) == "table" and new.value or new
   if a == b then
@@ -1334,7 +1281,7 @@ function features.meter_moved(old, new, elapsed)
   if a == 0 or b == 0 or a == nil then
     return true
   end
-  return waited(elapsed)
+  return features.waited(elapsed, min_seconds)
 end
 
 local function append(into, list)

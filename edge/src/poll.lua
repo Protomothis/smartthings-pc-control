@@ -28,7 +28,10 @@ local poll = {}
 -- with an empty cloud record, so every row is painted once per generation
 -- (`ensure_rows`; platform notes "허브의 정의 캐시").
 poll.ROWS_VERSION = tostring(profiles.VERSION)
-poll.DEFAULT_INTERVAL = 30
+-- #194: 30 -> 15 s, the load card's pace (features.LOAD_MIN_SECONDS). What a
+-- poll costs does not grow with it: the rotation goes by time
+-- (`rotate_step`), `lastSeen` at most every 30 s (`emit.LAST_SEEN_SECONDS`).
+poll.DEFAULT_INTERVAL = 15
 -- First service release that speaks protocol 1 (§3): the floor below which the
 -- driver refuses. The feature level it nudges towards is
 -- features.RECOMMENDED_SERVICE_VERSION, next to where this is defined.
@@ -86,8 +89,6 @@ function poll.repaint(device, driver)
     -- A PC that is off is not painted back to the last status's "Steam":
     -- these come later in the queue, so they are the values that go.
     rows.emit_offline(device, fields.state(device))
-    -- #194: the trend rows as they stand (no sample: this is not a poll).
-    emit.rows(device, rows.load_trend(device, poll.trend_width(device), nil))
   end)
   return emit.paint(driver, device, records)
 end
@@ -275,11 +276,19 @@ end
 -- the rotation (platform notes "이벤트 예산", 2026-10-01 migration)
 --------------------------------------------------------------------------------
 
---- A rotation step when one is due (`emit.rotate`): at most once per poll
---- interval (less a fifth, for timer jitter), so a command burst's answer
---- polls add none. The first step of a run only starts the clock, and there
---- is none while a paint is sending every row anyway. Called at the end of
---- every poll, successful or not. Returns how many rows went out.
+--- #194: the seconds between two rotation steps at poll `interval`:
+--- `emit.ROTATE_STEP_SECONDS`, or the interval when that is longer (a step
+--- can only come with a poll).
+function poll.rotate_step(interval)
+  return math.max(emit.ROTATE_STEP_SECONDS, math.floor(tonumber(interval) or poll.DEFAULT_INTERVAL))
+end
+
+--- A rotation step when one is due (`emit.rotate`): at most once per
+--- `rotate_step` (less a fifth, for timer jitter) - time, not polls, so a
+--- command burst's answer polls add none and a faster poll none either. The
+--- first step of a run only starts the clock, and there is none while a
+--- paint is sending every row anyway. Called at the end of every poll,
+--- successful or not. Returns how many rows went out.
 function poll.rotate_due(_driver, device, deps)
   if emit.painting(device) then
     return 0
@@ -290,12 +299,12 @@ function poll.rotate_due(_driver, device, deps)
     fields.set(device, fields.ROTATE_AT, now)
     return 0
   end
-  local interval = poll.interval((device or {}).preferences)
-  if now - at < interval * 4 / 5 then
+  local step = poll.rotate_step(poll.interval((device or {}).preferences))
+  if now - at < step * 4 / 5 then
     return 0
   end
   fields.set(device, fields.ROTATE_AT, now)
-  return emit.rotate(device, interval)
+  return emit.rotate(device, step)
 end
 
 --------------------------------------------------------------------------------
@@ -467,14 +476,6 @@ local function once(driver, device, opts)
       lang = lang,
       note = opts.note,
     })
-    -- #194: the trend rows take this poll's sample (none for a client
-    -- without telemetry: its device has no card).
-    local readings = features.load_readings(body)
-    if readings then
-      for _, e in ipairs(rows.load_trend(device, poll.trend_width(device), readings)) do
-        records[#records + 1] = e
-      end
-    end
     if opts.force == true then
       emit.rows(device, records, { reason = "paint" })
     else
@@ -532,8 +533,6 @@ local function once(driver, device, opts)
   -- The rows that only describe a live PC say it is not there (once: an
   -- unchanged value is not sent again); the next answer paints them back.
   rows.emit_offline(device, nxt)
-  -- #194: the trend rows move on with a gap.
-  emit.rows(device, rows.load_trend(device, poll.trend_width(device), nil))
   -- A PC that is waking or gone answers nothing: this is the path that keeps
   -- the command list's resting value during a transition, and hands it back
   -- to `none` when `waking` gives up.
@@ -566,11 +565,6 @@ function poll.interval(prefs)
     return math.floor(seconds)
   end
   return poll.DEFAULT_INTERVAL
-end
-
---- #194: the width of a load trend bucket on `device` (features.trend_width).
-function poll.trend_width(device)
-  return features.trend_width(poll.interval((device or {}).preferences))
 end
 
 --- §6.7: spread the devices' polls over the interval so N PCs are not all

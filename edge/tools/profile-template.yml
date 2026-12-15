@@ -13,8 +13,8 @@
 # while a file in profiles/ differs from what this template makes. The
 # placeholders are filled per profile:
 #
-#   __NAME__       the profile name - pc.v18, pc-battery.v18, pc-server.v18,
-#                  pc-load.v18, pc-battery-load.v18, pc-server-load.v18
+#   __NAME__       the profile name - pc.v19, pc-battery.v19, pc-server.v19,
+#                  pc-load.v19, pc-battery-load.v19, pc-server-load.v19
 #   __CATEGORY__   the main component's category (profiles.CATEGORY)
 #   @battery-begin … @battery-end
 #                  kept only in the -battery profiles; the marker lines go
@@ -120,9 +120,8 @@ components:
   # #188: the load card - CPU · GPU · 전력, one state row per capability, these
   # three first, so the main screen's preview of the card (its first three
   # state rows side by side, platform notes "화면 배치") shows all of them.
-  # Outside @desktop: a server wants it most. #194: then a trend row each
-  # (a sparkline of the last minutes) - after the values, so the preview keeps
-  # them - and last the standard power meter, for the app's history chart.
+  # Outside @desktop: a server wants it most. #194: and last the standard
+  # power meter, for the app's history chart (v19 dropped v18's trend rows).
   - id: load
     label: 사용률
     capabilities:
@@ -131,12 +130,6 @@ components:
       - id: numbersystem53811.pcgpuload
         version: 1
       - id: numbersystem53811.pcpowerdraw
-        version: 1
-      - id: numbersystem53811.pccputrend
-        version: 1
-      - id: numbersystem53811.pcgputrend
-        version: 1
-      - id: numbersystem53811.pcpowertrend
         version: 1
       - id: powerMeter
         version: 1
@@ -235,10 +228,11 @@ preferences:
     definition:
       options:
         "10": 10초마다 (10 s)
+        "15": 15초마다 (15 s)
         "30": 30초마다 (30 s)
         "60": 1분마다 (1 min)
         "300": 5분마다 (5 min)
-      default: "30"
+      default: "15"
   - name: offAction
     title: 스위치 끄기 동작 (Off action)
     description: "스위치를 끌 때 보낼 명령. 강제 종료 외에는 PC의 유예를 따릅니다. / Command for switch off."

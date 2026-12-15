@@ -17,12 +17,12 @@
  * Up to v12 there were twenty, one per `iconStyle` value (#100) - the user
  * picks the icon in the app now.
  *
- *   pc.v18            profiles/pc-v18.yml             no battery
- *   pc-battery.v18    profiles/pc-battery-v18.yml     battery
- *   pc-server.v18     profiles/pc-server-v18.yml      server: no battery, no desktop lines
+ *   pc.v19            profiles/pc-v19.yml             no battery
+ *   pc-battery.v19    profiles/pc-battery-v19.yml     battery
+ *   pc-server.v19     profiles/pc-server-v19.yml      server: no battery, no desktop lines
  *
- * and each again with `-load` (#188): pc-load.v18, pc-battery-load.v18,
- * pc-server-load.v18 - the load card for a PC with telemetry on.
+ * and each again with `-load` (#188): pc-load.v19, pc-battery-load.v19,
+ * pc-server-load.v19 - the load card for a PC with telemetry on.
  *
  * The rules are deliberately small; `--check` (CI: npm run check-profiles)
  * fails when a file on disk is not what they produce:
@@ -104,7 +104,10 @@ const OUT_DIR = path.join(EDGE, 'profiles');
 // 18: #194 - the load card gains a trend row per value (pcCpuTrend,
 //    pcGpuTrend, pcPowerTrend) and the standard powerMeter; v17 lived on the
 //    Dev channel only (edge-v1.3.0 rc).
-const VERSION = 18;
+// 19: #194 - the trend rows go again (the sparklines looked out of place in
+//    the app); the load card is the three values and powerMeter. v18 lived
+//    on the Dev channel only. `pollInterval` gains 15 s, its new default.
+const VERSION = 19;
 
 const CATEGORY = 'Switch';
 

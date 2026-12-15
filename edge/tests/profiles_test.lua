@@ -62,16 +62,16 @@ end
 -- all of them land on the one current profile; the icon is the user's to
 -- pick in the app now.
 local V1 = {
-  ["pc.v1"] = "pc.v18",
-  ["pc-monitor.v1"] = "pc.v18",
-  ["pc-switch.v1"] = "pc.v18",
-  ["pc-plug.v1"] = "pc.v18",
-  ["pc-tv.v1"] = "pc.v18",
-  ["pc-projector.v1"] = "pc.v18",
-  ["pc-network.v1"] = "pc.v18",
-  ["pc-hub.v1"] = "pc.v18",
-  ["pc-theater.v1"] = "pc.v18",
-  ["pc-remote.v1"] = "pc.v18",
+  ["pc.v1"] = "pc.v19",
+  ["pc-monitor.v1"] = "pc.v19",
+  ["pc-switch.v1"] = "pc.v19",
+  ["pc-plug.v1"] = "pc.v19",
+  ["pc-tv.v1"] = "pc.v19",
+  ["pc-projector.v1"] = "pc.v19",
+  ["pc-network.v1"] = "pc.v19",
+  ["pc-hub.v1"] = "pc.v19",
+  ["pc-theater.v1"] = "pc.v19",
+  ["pc-remote.v1"] = "pc.v19",
 }
 
 -- Every name the seven unpublished generations made (#107: ten styles, with
@@ -95,18 +95,18 @@ function T.test_every_v1_profile_migrates_to_the_current_one_of_its_style()
   -- #107: v2 replaced all ten v1 names at once, then v3 … v12. A v1 device
   -- goes straight to v12. The icon a device wears survives the move, and until
   -- a status has said "battery" it lands on the plain profile.
-  h.assert_equal(profiles.PC, "pc.v18")
+  h.assert_equal(profiles.PC, "pc.v19")
   for old, new in pairs(V1) do
     h.assert_equal(profiles.migration_for(old), new, old)
     h.assert_equal(profiles.migration_for(old, false), new, old)
   end
   -- The development names that never left the author's hub stay unknown, and
   -- so does a generation this driver has not shipped yet.
-  h.assert_nil(profiles.migration_for("pc.v18"))
-  h.assert_nil(profiles.migration_for("pc.v18"))
+  h.assert_nil(profiles.migration_for("pc.v19"))
+  h.assert_nil(profiles.migration_for("pc.v19"))
 end
 
-function T.test_every_v2_to_v9_profile_migrates_to_the_v18_of_its_style_and_battery_half()
+function T.test_every_v2_to_v9_profile_migrates_to_the_v19_of_its_style_and_battery_half()
   -- The 160 development names each land on their v12 twin.
   local count = 0
   for old, new in pairs(DEV) do
@@ -119,28 +119,28 @@ function T.test_every_v2_to_v9_profile_migrates_to_the_v18_of_its_style_and_batt
   h.assert_equal(count, 160)
   -- A plain v2/v3 laptop whose statuses already said "battery" goes straight
   -- onto the battery twin.
-  h.assert_equal(profiles.migration_for("pc-tv.v2", true), "pc-battery.v18")
-  h.assert_equal(profiles.migration_for("pc-tv.v3", true), "pc-battery.v18")
-  h.assert_equal(profiles.migration_for("pc-hub-battery.v3"), "pc-battery.v18")
+  h.assert_equal(profiles.migration_for("pc-tv.v2", true), "pc-battery.v19")
+  h.assert_equal(profiles.migration_for("pc-tv.v3", true), "pc-battery.v19")
+  h.assert_equal(profiles.migration_for("pc-hub-battery.v3"), "pc-battery.v19")
   -- pcToast: and the pcNotify screen the same way.
-  h.assert_equal(profiles.migration_for("pc-tv-battery.v4"), "pc-battery.v18")
-  h.assert_equal(profiles.migration_for("pc-monitor.v4"), "pc.v18")
-  h.assert_equal(profiles.migration_for("pc.v4", true), "pc-battery.v18")
+  h.assert_equal(profiles.migration_for("pc-tv-battery.v4"), "pc-battery.v19")
+  h.assert_equal(profiles.migration_for("pc-monitor.v4"), "pc.v19")
+  h.assert_equal(profiles.migration_for("pc.v4", true), "pc-battery.v19")
 end
 
-function T.test_every_v10_profile_moves_to_v18_and_the_old_default_becomes_switch()
+function T.test_every_v10_profile_moves_to_v19_and_the_old_default_becomes_switch()
   -- #136: v10 is what edge 1.1.0 published. Its bare name was Others; the
   -- device lands on the new default, switch (`pc.v13`), and every other
   -- style and the battery half stay. v10 stays packaged for the devices that
   -- have not moved yet.
-  h.assert_equal(profiles.migration_for("pc.v10"), "pc.v18")
-  h.assert_equal(profiles.migration_for("pc-battery.v10"), "pc-battery.v18")
-  h.assert_equal(profiles.migration_for("pc-monitor.v10"), "pc.v18")
-  h.assert_equal(profiles.migration_for("pc-monitor-battery.v10"), "pc-battery.v18")
-  h.assert_equal(profiles.migration_for("pc-switch.v10"), "pc.v18")
-  h.assert_equal(profiles.migration_for("pc-tv.v10"), "pc.v18")
-  h.assert_equal(profiles.migration_for("pc-tv-battery.v10"), "pc-battery.v18")
-  h.assert_equal(profiles.migration_for("pc.v10", true), "pc-battery.v18")
+  h.assert_equal(profiles.migration_for("pc.v10"), "pc.v19")
+  h.assert_equal(profiles.migration_for("pc-battery.v10"), "pc-battery.v19")
+  h.assert_equal(profiles.migration_for("pc-monitor.v10"), "pc.v19")
+  h.assert_equal(profiles.migration_for("pc-monitor-battery.v10"), "pc-battery.v19")
+  h.assert_equal(profiles.migration_for("pc-switch.v10"), "pc.v19")
+  h.assert_equal(profiles.migration_for("pc-tv.v10"), "pc.v19")
+  h.assert_equal(profiles.migration_for("pc-tv-battery.v10"), "pc-battery.v19")
+  h.assert_equal(profiles.migration_for("pc.v10", true), "pc-battery.v19")
   for _, name in ipairs(profiles.KNOWN) do
     h.assert_true(name ~= "pc-others.v10", "v10 never had an others name")
   end
@@ -148,32 +148,32 @@ function T.test_every_v10_profile_moves_to_v18_and_the_old_default_becomes_switc
   h.assert_true(profiles.is_shipped("pc-tv-battery.v10"))
 end
 
-function T.test_the_dev_only_v11_moves_to_v18()
+function T.test_the_dev_only_v11_moves_to_v19()
   -- #136: v11 (Dev channel only, monitor as its bare name) lands on the
   -- current profile like every older name. Its files are not packaged.
-  h.assert_equal(profiles.migration_for("pc.v11"), "pc.v18")
-  h.assert_equal(profiles.migration_for("pc-battery.v11"), "pc-battery.v18")
-  h.assert_equal(profiles.migration_for("pc-others.v11"), "pc.v18")
-  h.assert_equal(profiles.migration_for("pc-switch.v11"), "pc.v18")
+  h.assert_equal(profiles.migration_for("pc.v11"), "pc.v19")
+  h.assert_equal(profiles.migration_for("pc-battery.v11"), "pc-battery.v19")
+  h.assert_equal(profiles.migration_for("pc-others.v11"), "pc.v19")
+  h.assert_equal(profiles.migration_for("pc-switch.v11"), "pc.v19")
   h.assert_false(profiles.is_shipped("pc.v11"))
 end
 
-function T.test_the_dev_only_v12_moves_to_v18_and_drops_its_style()
+function T.test_the_dev_only_v12_moves_to_v19_and_drops_its_style()
   -- #136: v12 (Dev channel only) still had the ten icon styles, Switch the
   -- default. Every one of them lands on the one current profile; the
   -- battery half stays.
-  h.assert_equal(profiles.migration_for("pc.v12"), "pc.v18")
-  h.assert_equal(profiles.migration_for("pc-tv.v12"), "pc.v18")
-  h.assert_equal(profiles.migration_for("pc-monitor-battery.v12"), "pc-battery.v18")
-  h.assert_equal(profiles.migration_for("pc-others.v12", true), "pc-battery.v18")
+  h.assert_equal(profiles.migration_for("pc.v12"), "pc.v19")
+  h.assert_equal(profiles.migration_for("pc-tv.v12"), "pc.v19")
+  h.assert_equal(profiles.migration_for("pc-monitor-battery.v12"), "pc-battery.v19")
+  h.assert_equal(profiles.migration_for("pc-others.v12", true), "pc-battery.v19")
   h.assert_false(profiles.is_shipped("pc.v12"))
 end
 
 function T.test_a_v1_profile_can_migrate_straight_onto_a_battery_profile()
   -- #107: the caller decides the battery half (a laptop whose status has said
   -- so), the name decides the style.
-  h.assert_equal(profiles.migration_for("pc.v1", true), "pc-battery.v18")
-  h.assert_equal(profiles.migration_for("pc-tv.v1", true), "pc-battery.v18")
+  h.assert_equal(profiles.migration_for("pc.v1", true), "pc-battery.v19")
+  h.assert_equal(profiles.migration_for("pc-tv.v1", true), "pc-battery.v19")
 end
 
 function T.test_known_is_every_v1_name_then_every_dev_generation_name_then_every_current_one()
@@ -195,18 +195,19 @@ function T.test_known_is_every_v1_name_then_every_dev_generation_name_then_every
   for _, name in ipairs(profiles.ROLLBACK) do
     expected[#expected + 1] = name
   end
-  -- #194: then v17, the Dev channel's edge-v1.3.0 candidates.
-  for _, name in ipairs({ "pc.v17", "pc-battery.v17", "pc-server.v17",
-      "pc-load.v17", "pc-battery-load.v17", "pc-server-load.v17" }) do
-    expected[#expected + 1] = name
+  -- #194: then v17 and v18, the Dev channel's edge-v1.3.0 candidates.
+  for _, version in ipairs({ "v17", "v18" }) do
+    for _, base in ipairs({ "pc", "pc-battery", "pc-server", "pc-load", "pc-battery-load", "pc-server-load" }) do
+      expected[#expected + 1] = base .. "." .. version
+    end
   end
   -- #188: then the six current ones.
-  for _, name in ipairs({ "pc.v18", "pc-battery.v18", "pc-server.v18",
-      "pc-load.v18", "pc-battery-load.v18", "pc-server-load.v18" }) do
+  for _, name in ipairs({ "pc.v19", "pc-battery.v19", "pc-server.v19",
+      "pc-load.v19", "pc-battery-load.v19", "pc-server-load.v19" }) do
     expected[#expected + 1] = name
   end
   h.assert_deep_equal(profiles.KNOWN, expected)
-  h.assert_equal(#profiles.KNOWN, 232 + 14 + 6 + 6)
+  h.assert_equal(#profiles.KNOWN, 232 + 14 + 6 + 6 + 6)
 end
 
 function T.test_only_v1_and_the_current_generation_are_shipped()
@@ -248,28 +249,26 @@ function T.test_the_dev_only_edge_1_3_profiles_roll_back_to_the_current_ones()
     h.assert_equal(profiles.migration_for(name), battery and profiles.BATTERY or profiles.PC, name)
     h.assert_false(profiles.is_shipped(name), name .. " must not be packaged")
   end
-  h.assert_equal(profiles.migration_for("pc-watch.v16"), "pc.v18")
-  h.assert_equal(profiles.migration_for("pc-monitor-watch-battery.v15"), "pc-battery.v18")
-  h.assert_equal(profiles.migration_for("pc.v14", true), "pc-battery.v18")
+  h.assert_equal(profiles.migration_for("pc-watch.v16"), "pc.v19")
+  h.assert_equal(profiles.migration_for("pc-monitor-watch-battery.v15"), "pc-battery.v19")
+  h.assert_equal(profiles.migration_for("pc.v14", true), "pc-battery.v19")
 end
 
-function T.test_a_v17_device_moves_to_v18_on_the_same_three_axes()
-  -- #194: v17 (#188) lived on the Dev channel only: not packaged, and every
-  -- name lands on its own twin - battery, server and the load card kept from
-  -- the name, as a device got there on two statuses that agreed.
-  for _, case in ipairs({
-    { "pc.v17", "pc.v18" },
-    { "pc-battery.v17", "pc-battery.v18" },
-    { "pc-server.v17", "pc-server.v18" },
-    { "pc-load.v17", "pc-load.v18" },
-    { "pc-battery-load.v17", "pc-battery-load.v18" },
-    { "pc-server-load.v17", "pc-server-load.v18" },
-  }) do
-    h.assert_equal(profiles.migration_for(case[1]), case[2], case[1])
-    h.assert_false(profiles.is_shipped(case[1]), case[1] .. " must not be packaged")
+function T.test_a_v17_or_v18_device_moves_to_v19_on_the_same_three_axes()
+  -- #194: v17 (#188) and v18 (its trend rows, taken out again) lived on the
+  -- Dev channel only: not packaged, and every name lands on its own twin -
+  -- battery, server and the load card kept from the name, as a device got
+  -- there on two statuses that agreed.
+  for _, version in ipairs({ "v17", "v18" }) do
+    for _, base in ipairs({ "pc", "pc-battery", "pc-server", "pc-load", "pc-battery-load", "pc-server-load" }) do
+      local name = base .. "." .. version
+      h.assert_equal(profiles.migration_for(name), base .. ".v19", name)
+      h.assert_false(profiles.is_shipped(name), name .. " must not be packaged")
+    end
   end
   -- What the statuses settled on since still adds to the name.
-  h.assert_equal(profiles.migration_for("pc.v17", true, true), "pc-battery-load.v18")
+  h.assert_equal(profiles.migration_for("pc.v17", true, true), "pc-battery-load.v19")
+  h.assert_equal(profiles.migration_for("pc-battery.v18", false, true), "pc-battery-load.v19")
 end
 
 function T.test_an_unknown_profile_is_left_alone()
@@ -312,13 +311,13 @@ end
 
 function T.test_the_battery_variants_are_named_after_the_plain_ones()
   -- #107/#136: `pc-battery.v13`, the twin of `pc.v13`, and nothing else.
-  h.assert_equal(profiles.PC, "pc.v18")
-  h.assert_equal(profiles.BATTERY, "pc-battery.v18")
-  h.assert_equal(profiles.for_battery(true), "pc-battery.v18")
-  h.assert_equal(profiles.for_battery(false), "pc.v18")
-  h.assert_equal(profiles.for_battery(nil), "pc.v18")
-  h.assert_true(profiles.battery_of("pc-battery.v18"))
-  h.assert_false(profiles.battery_of("pc.v18"))
+  h.assert_equal(profiles.PC, "pc.v19")
+  h.assert_equal(profiles.BATTERY, "pc-battery.v19")
+  h.assert_equal(profiles.for_battery(true), "pc-battery.v19")
+  h.assert_equal(profiles.for_battery(false), "pc.v19")
+  h.assert_equal(profiles.for_battery(nil), "pc.v19")
+  h.assert_true(profiles.battery_of("pc-battery.v19"))
+  h.assert_false(profiles.battery_of("pc.v19"))
   local count = 0
   for _ in pairs(profiles.CURRENT) do
     count = count + 1
@@ -536,7 +535,7 @@ function T.test_ensure_moves_every_v1_device_once_and_keeps_its_style()
     h.assert_equal(device:get_field(fields.PROFILE_NAME), new)
   end
   -- Neither a current device nor a development name moves.
-  for _, name in ipairs({ "pc.v18", "pc-battery.v18", "pc.v18" }) do
+  for _, name in ipairs({ "pc.v19", "pc-battery.v19", "pc.v19" }) do
     local device = device_on(name, "release-" .. name)
     h.assert_nil(profiles.ensure(device))
     h.assert_equal(#device.metadata_updates, 0)
@@ -616,7 +615,7 @@ function T.test_init_migrates_a_device_left_on_an_older_profile()
   end)
 end
 
-function T.test_init_moves_a_v1_device_to_v18_and_repaints_it()
+function T.test_init_moves_a_v1_device_to_v19_and_repaints_it()
   -- #107: the same device on the real constants is a v1 device (no name, no
   -- field: LEGACY), so its first init after the update moves it to the current
   -- profile (pc.v13: the watch card on pcWatchList, the Switch default of #136) and paints the new generation of rows.
@@ -628,8 +627,8 @@ function T.test_init_moves_a_v1_device_to_v18_and_repaints_it()
   device.profile = { id = "abc-123", components = { { id = "main" } } }
   device:set_field(fields.ROWS_PAINTED, "1")
   lifecycle().init(fake_driver({ device }), device)
-  h.assert_deep_equal(device.metadata_updates, { { profile = "pc.v18" } })
-  h.assert_equal(device:get_field(fields.PROFILE_NAME), "pc.v18")
+  h.assert_deep_equal(device.metadata_updates, { { profile = "pc.v19" } })
+  h.assert_equal(device:get_field(fields.PROFILE_NAME), "pc.v19")
   h.assert_equal(device:get_field(fields.ROWS_PAINTED), poll.ROWS_VERSION,
     "the rows of the new capabilities start unset and are painted once")
   -- #129: the row generation is the profile generation.
@@ -647,26 +646,26 @@ end
 -- A v7, v8 or v9 device already has a card, but its new profile's record is
 -- empty too (and pcWatchList is a new capability), so every slot is painted
 -- again - and its style and battery stay.
-function T.test_init_moves_a_dev_generation_device_to_v18_keeping_style_and_battery()
+function T.test_init_moves_a_dev_generation_device_to_v19_keeping_style_and_battery()
   local caps = require "caps"
   for i, c in ipairs({
-    { "pc-battery.v2", "switch", "pc-battery.v18" },
+    { "pc-battery.v2", "switch", "pc-battery.v19" },
     -- the reviewer's own device: pcMessage's two text fields
-    { "pc-tv-battery.v3", "tv", "pc-battery.v18" },
-    { "pc-tv-battery.v4", "tv", "pc-battery.v18", nil, caps.TOAST, "lastMessage", "없음" },
-    { "pc-hub-battery.v5", "hub", "pc-battery.v18", "apps", caps.WATCH, "summary", "없음" },
+    { "pc-tv-battery.v3", "tv", "pc-battery.v19" },
+    { "pc-tv-battery.v4", "tv", "pc-battery.v19", nil, caps.TOAST, "lastMessage", "없음" },
+    { "pc-hub-battery.v5", "hub", "pc-battery.v19", "apps", caps.WATCH, "summary", "없음" },
     -- #123: the v6 device of the app-children build; every slot is new too.
-    { "pc-plug.v6", "plug", "pc.v18", "apps", caps.WATCH, "names", "없음" },
-    { "pc-plug-battery.v6", "plug", "pc-battery.v18", "apps", caps.WATCH, "slotFive", "empty" },
+    { "pc-plug.v6", "plug", "pc.v19", "apps", caps.WATCH, "names", "없음" },
+    { "pc-plug-battery.v6", "plug", "pc-battery.v19", "apps", caps.WATCH, "slotFive", "empty" },
     -- The first watch card (v7, the preview that wrapped): same card, new screen.
-    { "pc-monitor.v7", "monitor", "pc.v18", "apps", caps.WATCH, "slotOne", "empty" },
-    { "pc-tv-battery.v7", "tv", "pc-battery.v18", "apps", caps.WATCH, "summary", "없음" },
+    { "pc-monitor.v7", "monitor", "pc.v19", "apps", caps.WATCH, "slotOne", "empty" },
+    { "pc-tv-battery.v7", "tv", "pc-battery.v19", "apps", caps.WATCH, "summary", "없음" },
     -- v8: the same card, a screen built from the old capability presentation.
-    { "pc-monitor.v8", "monitor", "pc.v18", "apps", caps.WATCH, "slotOne", "empty" },
-    { "pc-tv-battery.v8", "tv", "pc-battery.v18", "apps", caps.WATCH, "summary", "없음" },
+    { "pc-monitor.v8", "monitor", "pc.v19", "apps", caps.WATCH, "slotOne", "empty" },
+    { "pc-tv-battery.v8", "tv", "pc-battery.v19", "apps", caps.WATCH, "summary", "없음" },
     -- v9: the same again, the screen still frozen on pcWatch's first presentation.
-    { "pc-monitor.v9", "monitor", "pc.v18", "apps", caps.WATCH, "slotOne", "empty" },
-    { "pc-tv-battery.v9", "tv", "pc-battery.v18", "apps", caps.WATCH, "summary", "없음" },
+    { "pc-monitor.v9", "monitor", "pc.v19", "apps", caps.WATCH, "slotOne", "empty" },
+    { "pc-tv-battery.v9", "tv", "pc-battery.v19", "apps", caps.WATCH, "summary", "없음" },
   }) do
     local from, style, to, component, cap, attr, want = table.unpack(c, 1, 7)
     profiles.reset()
@@ -690,16 +689,16 @@ function T.test_init_moves_a_dev_generation_device_to_v18_keeping_style_and_batt
     end
   end
   -- And the plain twin keeps its half too.
-  h.assert_equal(profiles.migration_for("pc-tv.v5"), "pc.v18")
-  h.assert_equal(profiles.migration_for("pc.v5", true), "pc-battery.v18")
+  h.assert_equal(profiles.migration_for("pc-tv.v5"), "pc.v19")
+  h.assert_equal(profiles.migration_for("pc.v5", true), "pc-battery.v19")
 end
 
-function T.test_init_leaves_a_v18_device_where_it_is()
+function T.test_init_leaves_a_v19_device_where_it_is()
   profiles.reset()
   local device = h.fake_device({ ipAddress = "192.168.1.20" })
   device.id = "init-pc-v12"
   device.device_network_id = discovery.DNI_PREFIX .. "manual-abc-4"
-  device.profile = { id = "abc-123", name = "pc.v18", components = { { id = "main" } } }
+  device.profile = { id = "abc-123", name = "pc.v19", components = { { id = "main" } } }
   lifecycle().init(fake_driver({ device }), device)
   h.assert_equal(#device.metadata_updates, 0)
   h.assert_equal(device:get_field(fields.PROFILE_NAME), profiles.PC)
