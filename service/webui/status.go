@@ -28,6 +28,8 @@ type settingsView struct {
 	WebUIRemote   bool
 	ShutdownGrace bool
 	GraceSeconds  int
+	// UpdateChannel is "stable" or "pre" (#198), the version card's select.
+	UpdateChannel string
 }
 
 func newSettingsView(cfg config.Config, version string) settingsView {
@@ -39,6 +41,7 @@ func newSettingsView(cfg config.Config, version string) settingsView {
 		WebUIRemote:   cfg.WebUIRemote,
 		ShutdownGrace: cfg.ShutdownGrace,
 		GraceSeconds:  int(cfg.GraceDuration() / time.Second),
+		UpdateChannel: cfg.UpdateChannel,
 	}
 }
 

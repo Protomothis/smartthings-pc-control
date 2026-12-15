@@ -181,6 +181,7 @@ footer{text-align:center;font-size:13px;color:var(--sub);padding:8px}
 <div class="card-title"><h2 data-i18n="updateTitle">Version</h2><span class="badge" id="updBadge">…</span></div>
 <div class="row"><span class="k" data-i18n="current">Installed</span><span class="v" id="updCurrent">{{.Version}}</span></div>
 <div class="row"><span class="k" data-i18n="latest">Latest</span><span class="v" id="updLatest">–</span></div>
+<div class="field"><label for="updChannel" data-i18n="updChannel">Update channel</label><select id="updChannel" data-saved="{{.UpdateChannel}}" onchange="saveChannel()"><option value="stable" data-i18n="chStable"{{if ne .UpdateChannel "pre"}} selected{{end}}>Releases only</option><option value="pre" data-i18n="chPre"{{if eq .UpdateChannel "pre"}} selected{{end}}>Include prereleases (rc)</option></select><div class="hint" data-i18n="updChannelInfo">Going back to releases only never downgrades: a prerelease stays until a release of the same or a higher version is out.</div></div>
 <div id="updLinux" hidden><div class="hint" data-i18n="updLinuxInfo">Update on the machine itself (as root):</div><div class="code"><code id="updCmd">sudo smartthings-pc-control update</code><button class="btn small" onclick="copyCmd()" data-i18n="copy">Copy</button></div></div>
 <div class="hint" id="updWindows" hidden data-i18n="updWindowsInfo">Update from the app on the PC.</div>
 </section>
@@ -261,6 +262,7 @@ const i18n = {
         save: 'Save', restartService: 'Restart service', otherSettings: 'Other settings are in the PC app.',
         updateTitle: 'Version', current: 'Installed', latest: 'Latest', updLinuxInfo: 'Update on the machine itself (as root):', updWindowsInfo: 'Update from the app on the PC.',
         copy: 'Copy', copied: 'Copied', newer: 'Update available', unknownLatest: 'Not checked yet',
+        updChannel: 'Update channel', chStable: 'Releases only', chPre: 'Include prereleases (rc)', updChannelInfo: 'Going back to releases only never downgrades: a prerelease stays until a release of the same or a higher version is out.',
         logsTitle: 'Service log', refresh: 'Refresh', logJournal: 'From the systemd journal (newest 100 lines)', logFile: 'From the log file (newest 100 lines)', logEmpty: 'No lines.',
         confirmExec: 'Run {cmd} now? It affects the PC immediately.', confirmSchedule: 'Schedule {cmd} in {min} minutes?',
         confirmCancel: 'Cancel the scheduled task?', confirmRestart: 'Restart the service? This page disconnects briefly.',
@@ -313,6 +315,7 @@ const i18n = {
         save: '저장', restartService: '서비스 재시작', otherSettings: '나머지 설정은 PC의 앱에서',
         updateTitle: '버전', current: '설치됨', latest: '최신', updLinuxInfo: '그 컴퓨터에서 root로 업데이트하세요:', updWindowsInfo: 'PC의 앱에서 업데이트하세요.',
         copy: '복사', copied: '복사했어요', newer: '업데이트 있음', unknownLatest: '아직 확인 전',
+        updChannel: '업데이트 채널', chStable: '정식만', chPre: '시험판(rc) 포함', updChannelInfo: '정식만으로 바꿔도 버전을 내리지 않아요. 같거나 높은 정식이 나오면 그때 넘어가요.',
         logsTitle: '서비스 로그', refresh: '새로고침', logJournal: 'systemd 저널에서 (최근 100줄)', logFile: '로그 파일에서 (최근 100줄)', logEmpty: '줄이 없어요.',
         confirmExec: '{cmd}을(를) 지금 실행할까요? PC에 바로 적용됩니다.', confirmSchedule: '{min}분 후 {cmd}을(를) 예약할까요?',
         confirmCancel: '예약된 작업을 취소할까요?', confirmRestart: '서비스를 재시작할까요? 잠시 연결이 끊깁니다.',
@@ -717,6 +720,17 @@ async function restartService() {
     try { await api('POST', '/api/restart-service'); } catch (e) {}
     toast(t('restarting'));
     setTimeout(() => location.reload(), 3000);
+}
+// The update channel (#198) saves on its own: the service checks again
+// right away, so the version card catches up a moment later.
+async function saveChannel() {
+    const sel = $('updChannel');
+    try {
+        await api('POST', '/api/config', {update_channel: sel.value});
+        sel.dataset.saved = sel.value;
+        toast(t('saved'));
+        setTimeout(loadStatus, 3000);
+    } catch (e) { sel.value = sel.dataset.saved; toast(t('failed') + ': ' + e.message, 'error'); }
 }
 function copyCmd() { copyText($('updCmd')); }
 function copyText(el) {
