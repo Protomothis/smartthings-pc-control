@@ -24,7 +24,22 @@ var loginPage string
 //go:embed web/settings.html
 var settingsPage string
 
-var settingsTmpl = template.Must(template.New("settings").Parse(settingsPage))
+// baseCSS is the look both pages share (#193), put into their <style>.
+//
+//go:embed web/base.css
+var baseCSS string
+
+var (
+	loginTmpl    = template.Must(template.New("login").Parse(loginPage))
+	settingsTmpl = template.Must(template.New("settings").Parse(settingsPage))
+)
+
+// pageCSS is baseCSS trusted as CSS: the file is this package's own,
+// embedded at build time, and nothing from a request reaches it.
+var pageCSS = template.CSS(baseCSS) //nolint:gosec // the package's own embedded stylesheet
+
+// loginView is what login.html is rendered with.
+type loginView struct{ CSS template.CSS }
 
 // Routes registers the pages and the JSON API, without the Host check
 // (Handler adds it). Without pagesEnabled the HTML pages answer with the
@@ -45,7 +60,7 @@ func (s *Server) Routes(pagesEnabled bool) *http.ServeMux {
 		}
 		if r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			fmt.Fprint(w, loginPage)
+			_ = loginTmpl.Execute(w, loginView{CSS: pageCSS})
 			return
 		}
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

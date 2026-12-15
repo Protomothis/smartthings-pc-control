@@ -19,6 +19,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -39,6 +40,9 @@ type Server struct {
 
 	// Uptime is how long the PC has been up (the page's status card).
 	Uptime func() time.Duration
+	// goos is the status card's platform: runtime.GOOS, but for the
+	// preview of the other client's page (preview_test.go).
+	goos string
 
 	// The lookups behind the local login (#131).
 	peerTable   func() ([]tcpRow, error)
@@ -67,6 +71,7 @@ func New(d Deps) *Server {
 	s := &Server{
 		d:        d,
 		Uptime:   sinceBoot,
+		goos:     runtime.GOOS,
 		loginNow: time.Now,
 	}
 	s.peerTable = readTCPTable

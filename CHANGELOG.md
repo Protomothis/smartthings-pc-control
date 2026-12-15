@@ -10,6 +10,7 @@ Windows 서비스·트레이 앱의 변경 이력입니다. SmartThings Edge 드
 - SmartThings 사용률 카드(CPU · GPU · 전력): 공유 탭에서 끌 수 있고, Linux는 `setup --telemetry on`으로 켭니다 (#188)
 - Linux 클라이언트 `sudo smartthings-pc-control update`: 서명을 확인하고 새 버전을 설치합니다. 새 버전이 있으면 SSH 로그인 화면에도 알립니다 (#185)
 - 업데이트 알림에 [지금 업데이트] · [나중에] 버튼: 누르면 앱의 업데이트 화면이 열려 확인을 묻습니다
+- WebUI 새 디자인(라이트·다크, 휴대폰 폭)과 허브·WoL 어댑터 선택 · 텔레그램 설정 · 로그(Linux는 systemd 저널) · 사용률 그래프 탭. 이 PC가 못 하는 명령은 버튼과 예약에서 숨깁니다 (#193)
 
 ### 수정
 

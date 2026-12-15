@@ -7,8 +7,8 @@ package webui
 // in the app.
 
 import (
+	"html/template"
 	"net/http"
-	"runtime"
 	"time"
 
 	"github.com/Protomothis/smartthings-pc-control/internal/config"
@@ -20,6 +20,8 @@ import (
 // never handed to the page: it only learns whether one is set, and a new
 // one replaces it on save.
 type settingsView struct {
+	// CSS is web/base.css, trusted as the page's own.
+	CSS           template.CSS
 	Version       string
 	Port          int
 	SecretSet     bool
@@ -30,6 +32,7 @@ type settingsView struct {
 
 func newSettingsView(cfg config.Config, version string) settingsView {
 	return settingsView{
+		CSS:           pageCSS,
 		Version:       version,
 		Port:          cfg.Port,
 		SecretSet:     cfg.Secret != "",
@@ -102,7 +105,7 @@ func (s *Server) statusCard(cfg config.Config) StatusCard {
 		Session:       s.sessionBlock(cfg.SmartThings),
 		Grace:         status.Grace{Enabled: cfg.ShutdownGrace, Seconds: int(cfg.GraceDuration() / time.Second)},
 		Schedule:      src.Schedule(),
-		Platform:      runtime.GOOS,
+		Platform:      s.goos,
 		Telemetry:     cfg.Telemetry.Enabled,
 	}
 	if s.d.Features != nil {
