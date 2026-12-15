@@ -67,6 +67,7 @@ func printConfig(w io.Writer, dir string, cfg config.Config, readable bool) {
 	fmt.Fprintf(w, "  %s\n", webUISummary(cfg))
 	fmt.Fprintf(w, "  grace period %s (%ds)\n", onOff(cfg.ShutdownGrace), int(cfg.GraceDuration()/time.Second))
 	fmt.Fprintf(w, "  telemetry (CPU/GPU usage and power) %s\n", onOff(cfg.Telemetry.Enabled))
+	fmt.Fprintf(w, "  update channel %s (sudo smartthings-pc-control update --channel pre|stable)\n", cfg.UpdateChannel)
 	tg := cfg.Telegram
 	fmt.Fprintf(w, "  Telegram %s, bot token %s, chat id %s, commands %s\n", onOff(tg.Enabled),
 		map[bool]string{true: "set", false: "not set"}[tg.BotToken != ""],

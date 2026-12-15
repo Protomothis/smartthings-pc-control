@@ -6,7 +6,10 @@ package main
 //
 //	update --check   installed vs latest, exit 10 when an update exists
 //	update           (root) verify, download, install, restart
-//	  --pre          consider prereleases (rc) too
+//	  --pre          consider prereleases (rc) too, this run only
+//	  --stable       releases only, this run only
+//	update --channel pre|stable
+//	                 (root) save the update channel, then check by it
 //	  --version vX   that release instead of the newest
 //	  --force        install even when it is not newer (reinstall, downgrade)
 //
@@ -15,6 +18,10 @@ package main
 // embedded release.PublicKey before anything is downloaded; the package is
 // then checked against the manifest's SHA-256 and size. A release without
 // the manifest, or with one that does not verify, is never installed.
+//
+// Which releases are considered (#198): --pre/--stable for this run, else
+// config.json's update_channel (a plain user's --check asks the running
+// daemon, channel.go), else stable. The first line says which and why.
 
 import (
 	"archive/tar"
@@ -107,6 +114,9 @@ type updater struct {
 	root string
 	// tmpDir holds the download while it is checked and installed.
 	tmpDir string
+	// configDir holds config.json (update_channel); runDir the daemon's
+	// update-channel file (channel.go). "" reads nothing: stable.
+	configDir, runDir string
 	// stateDir holds the login update notice (motd.go), removed after an
 	// install ("" leaves it).
 	stateDir string
@@ -128,6 +138,8 @@ func newUpdater(version string, stdout, stderr io.Writer) *updater {
 		isRoot:     isRoot,
 		executable: os.Executable,
 		tmpDir:     "/var/tmp",
+		configDir:  defaultPaths.Config,
+		runDir:     defaultPaths.Run,
 		stateDir:   defaultPaths.State,
 		stdout:     stdout,
 		stderr:     stderr,
@@ -136,8 +148,13 @@ func newUpdater(version string, stdout, stderr io.Writer) *updater {
 
 // updateOptions are the parsed flags.
 type updateOptions struct {
-	check, pre, force bool
-	version           string
+	check, pre, stable, force bool
+	version                   string
+	// channel is --channel: save it, then check (#198).
+	channel string
+	// saved is set once --channel was saved: what to add below the
+	// channel line (a restart hint, or "").
+	saved *string
 }
 
 func parseUpdateFlags(args []string, stderr io.Writer) (updateOptions, error) {
@@ -145,7 +162,9 @@ func parseUpdateFlags(args []string, stderr io.Writer) (updateOptions, error) {
 	fs := flag.NewFlagSet("update", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.BoolVar(&o.check, "check", false, "only compare the installed version with the latest (exit 10: update available)")
-	fs.BoolVar(&o.pre, "pre", false, "consider prereleases (rc) too")
+	fs.BoolVar(&o.pre, "pre", false, "consider prereleases (rc) too, this run only")
+	fs.BoolVar(&o.stable, "stable", false, "consider releases only, this run only")
+	fs.StringVar(&o.channel, "channel", "", "save the update channel (pre or stable; root), then check by it")
 	fs.BoolVar(&o.force, "force", false, "install even when the release is not newer (reinstall or downgrade)")
 	fs.StringVar(&o.version, "version", "", "install this release (v1.3.0) instead of the newest")
 	if err := fs.Parse(args); err != nil {
@@ -156,6 +175,18 @@ func parseUpdateFlags(args []string, stderr io.Writer) (updateOptions, error) {
 	}
 	if o.version != "" && !strings.HasPrefix(o.version, "v") {
 		o.version = "v" + o.version
+	}
+	if o.pre && o.stable {
+		return o, errors.New("--pre and --stable cannot go together")
+	}
+	if o.channel != "" {
+		switch o.channel = strings.ToLower(strings.TrimSpace(o.channel)); {
+		case o.channel != release.ChannelPre && o.channel != release.ChannelStable:
+			return o, fmt.Errorf("--channel is pre or stable, not %q", o.channel)
+		case o.pre || o.stable || o.version != "" || o.force:
+			return o, errors.New("--channel saves the channel and checks; it takes no --pre, --stable, --version or --force")
+		}
+		o.check = true
 	}
 	return o, nil
 }
@@ -170,6 +201,14 @@ func runUpdate(ctx context.Context, u *updater, args []string) int {
 		fmt.Fprintln(u.stderr, "update:", err)
 		return 2
 	}
+	if o.channel != "" {
+		note, err := u.saveChannel(o.channel)
+		if err != nil {
+			fmt.Fprintln(u.stderr, "update:", err)
+			return 1
+		}
+		o.saved = note
+	}
 	if !o.check {
 		if u.goos != "linux" {
 			fmt.Fprintln(u.stderr, "update: installs on Linux only (update --check works anywhere)")
@@ -183,7 +222,16 @@ func runUpdate(ctx context.Context, u *updater, args []string) int {
 	ctx, cancel := context.WithTimeout(ctx, updateTimeout)
 	defer cancel()
 
-	rel, err := u.findRelease(ctx, o)
+	ch := u.chooseChannel(o)
+	if o.version != "" {
+		fmt.Fprintf(u.stdout, "Channel:   not used (--version %s)\n", o.version)
+	} else {
+		fmt.Fprintf(u.stdout, "Channel:   %s\n", ch)
+		if ch.note != "" {
+			fmt.Fprintln(u.stdout, ch.note)
+		}
+	}
+	rel, err := u.findRelease(ctx, o, ch.channel)
 	if err != nil {
 		fmt.Fprintln(u.stderr, "update: release lookup failed:", err)
 		return 1
@@ -207,23 +255,14 @@ func runUpdate(ctx context.Context, u *updater, args []string) int {
 	return 0
 }
 
-// findRelease is the release `update` works with: the pinned tag, the
-// newest including prereleases (--pre), or the newest release.
-func (u *updater) findRelease(ctx context.Context, o updateOptions) (*release.Info, error) {
-	switch {
-	case o.version != "":
+// findRelease is the release `update` works with: the pinned tag, or the
+// newest release channel offers (release.NewestIn).
+func (u *updater) findRelease(ctx context.Context, o updateOptions, channel string) (*release.Info, error) {
+	if o.version != "" {
 		return release.FetchTag(ctx, u.client, u.tagURL, o.version)
-	case o.pre:
-		list, err := release.FetchList(ctx, u.client, u.listURL)
-		if err != nil {
-			return nil, err
-		}
-		if rel := release.NewestPre(list); rel != nil {
-			return rel, nil
-		}
-		return nil, release.ErrNoRelease
 	}
-	return release.Fetch(ctx, u.client, u.listURL)
+	rel, _, err := release.FetchIn(ctx, u.client, u.listURL, channel)
+	return rel, err
 }
 
 // report is `update --check`'s output and exit code.
@@ -255,6 +294,8 @@ func (u *updater) report(rel *release.Info, newer bool, o updateOptions) int {
 		cmd += " --version " + rel.TagName
 	case o.pre:
 		cmd += " --pre"
+	case o.stable:
+		cmd += " --stable"
 	}
 	fmt.Fprintf(u.stdout, "Update available: %s\n", cmd)
 	return exitUpdateAvailable
