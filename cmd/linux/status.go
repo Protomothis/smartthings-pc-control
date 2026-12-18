@@ -66,7 +66,7 @@ func printConfig(w io.Writer, dir string, cfg config.Config, readable bool) {
 	fmt.Fprintf(w, "  port %d, secret %s, WebUI remote %s\n", cfg.Port, map[bool]string{true: "set", false: "NOT SET"}[cfg.Secret != ""], onOff(cfg.WebUIRemote))
 	fmt.Fprintf(w, "  %s\n", webUISummary(cfg))
 	fmt.Fprintf(w, "  grace period %s (%ds)\n", onOff(cfg.ShutdownGrace), int(cfg.GraceDuration()/time.Second))
-	fmt.Fprintf(w, "  telemetry (CPU/GPU usage and power) %s\n", onOff(cfg.Telemetry.Enabled))
+	fmt.Fprintf(w, "  telemetry (CPU/memory/GPU usage and power) %s\n", onOff(cfg.Telemetry.Enabled))
 	fmt.Fprintf(w, "  update channel %s (sudo smartthings-pc-control update --channel pre|stable)\n", cfg.UpdateChannel)
 	tg := cfg.Telegram
 	fmt.Fprintf(w, "  Telegram %s, bot token %s, chat id %s, commands %s\n", onOff(tg.Enabled),
@@ -93,7 +93,7 @@ func printDaemon(w io.Writer, st stapi.Status, err error, cfg config.Config) {
 		fmt.Fprintf(w, "  update available: %s (%s)\n", st.Update.Latest, updateCommand)
 	}
 	if t := st.Telemetry; t.Enabled {
-		fmt.Fprintf(w, "  telemetry: CPU %s %s, GPU %s %s\n", figure(t.CPUPercent, "%"), figure(t.CPUWatts, " W"), figure(t.GPUPercent, "%"), figure(t.GPUWatts, " W"))
+		fmt.Fprintf(w, "  telemetry: CPU %s %s, memory %s, GPU %s %s\n", figure(t.CPUPercent, "%"), figure(t.CPUWatts, " W"), figure(t.MemPercent, "%"), figure(t.GPUPercent, "%"), figure(t.GPUWatts, " W"))
 	}
 }
 

@@ -56,8 +56,8 @@ func TestCPUTracker(t *testing.T) {
 }
 
 func TestRounded(t *testing.T) {
-	got := rounded(status.Telemetry{Enabled: true, CPUPercent: f(37.249), GPUPercent: f(12.05), CPUWatts: f(math.NaN()), GPUWatts: f(math.Inf(1))})
-	if !eq(got.CPUPercent, f(37.2)) || !eq(got.GPUPercent, f(12.1)) || got.CPUWatts != nil || got.GPUWatts != nil {
+	got := rounded(status.Telemetry{Enabled: true, CPUPercent: f(37.249), GPUPercent: f(12.05), MemPercent: f(61.26), CPUWatts: f(math.NaN()), GPUWatts: f(math.Inf(1))})
+	if !eq(got.CPUPercent, f(37.2)) || !eq(got.GPUPercent, f(12.1)) || !eq(got.MemPercent, f(61.3)) || got.CPUWatts != nil || got.GPUWatts != nil {
 		t.Errorf("rounded = %+v", got)
 	}
 	if got.Enabled {
@@ -76,6 +76,37 @@ func TestGateAndAny(t *testing.T) {
 	}
 	if (status.Telemetry{}).Gate(true).Any() {
 		t.Error("no figure counted as one")
+	}
+	// Memory alone lists the feature (#199): a server whose /proc/stat
+	// has not given a rate yet still reports something.
+	if !(status.Telemetry{MemPercent: f(40)}).Any() {
+		t.Error("memory not counted as a figure")
+	}
+}
+
+// Memory in use, from /proc/meminfo or GlobalMemoryStatusEx's totals (#199).
+func TestMemoryPercent(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		meminfo string
+		want    *float64
+	}{
+		{"typical", "MemTotal:       32768000 kB\nMemFree:         1024000 kB\nMemAvailable:   20480000 kB\nBuffers:          100 kB\n", f(37.5)},
+		{"order does not matter", "MemAvailable: 1 kB\nMemTotal: 4 kB\n", f(75)},
+		{"no MemAvailable (old kernel)", "MemTotal: 16000 kB\nMemFree: 8000 kB\n", nil},
+		{"no MemTotal", "MemAvailable: 8000 kB\n", nil},
+		{"zero total", "MemTotal: 0 kB\nMemAvailable: 0 kB\n", nil},
+		{"available above total", "MemTotal: 10 kB\nMemAvailable: 11 kB\n", nil},
+		{"garbled number", "MemTotal: x kB\nMemAvailable: 1 kB\n", nil},
+		{"empty", "", nil},
+	} {
+		if got := parseMeminfo(tc.meminfo); !eq(got, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	// The Windows totals are bytes: 16 GiB with 5 GiB available.
+	if got := usedPercent(16<<30, 5<<30); !eq(got, f(68.75)) {
+		t.Errorf("usedPercent = %v, want 68.75", got)
 	}
 }
 

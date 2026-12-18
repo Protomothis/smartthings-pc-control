@@ -59,11 +59,11 @@ type MediaConfig struct {
 }
 
 // TelemetryConfig is the "telemetry" object in config.json (#188): whether
-// the service samples CPU/GPU usage and power for the status document. A
+// the service samples CPU/memory/GPU usage and power for the status document. A
 // missing key keeps the platform default (DefaultTelemetry) because Load
 // decodes over Default.
 type TelemetryConfig struct {
-	// Enabled runs the sampler and reports its readings; off, the four
+	// Enabled runs the sampler and reports its readings; off, the five
 	// status fields are null and "telemetry" is not in features.
 	Enabled bool `json:"enabled"`
 }

@@ -225,7 +225,7 @@ const i18n = {
         hubOk: 'Connected', hubStale: 'No recent contact', hubNever: 'Never contacted', ago: 'ago',
         graceOn: 'On · {s}s', graceOff: 'Off',
         usage: 'Usage', usageWindow: 'last 15 min', usageWaiting: 'Waiting for the first readings…',
-        cpu: 'CPU', gpu: 'GPU', powerW: 'Power', cpuW: 'CPU', gpuW: 'GPU',
+        cpu: 'CPU', mem: 'Memory', gpu: 'GPU', powerW: 'Power', cpuW: 'CPU', gpuW: 'GPU',
         power: 'Power', lock: 'Lock', turnscreenoff: 'Screen off', turnscreenon: 'Screen on',
         suspend: 'Sleep', hibernate: 'Hibernate', restart: 'Restart', shutdown: 'Shut down', forceshutdown: 'Force shut down',
         powerInfo: 'Buttons here run at once; the grace period applies to SmartThings commands.',
@@ -278,7 +278,7 @@ const i18n = {
         hubOk: '연결됨', hubStale: '최근 연락 없음', hubNever: '연락한 적 없음', ago: '전',
         graceOn: '켜짐 · {s}초', graceOff: '꺼짐',
         usage: '사용률', usageWindow: '최근 15분', usageWaiting: '첫 측정을 기다리는 중…',
-        cpu: 'CPU', gpu: 'GPU', powerW: '전력', cpuW: 'CPU', gpuW: 'GPU',
+        cpu: 'CPU', mem: '메모리', gpu: 'GPU', powerW: '전력', cpuW: 'CPU', gpuW: 'GPU',
         power: '전원', lock: '잠금', turnscreenoff: '화면 끄기', turnscreenon: '화면 켜기',
         suspend: '절전', hibernate: '최대 절전', restart: '재시작', shutdown: '종료', forceshutdown: '강제 종료',
         powerInfo: '여기 버튼은 바로 실행됩니다. 유예는 SmartThings 명령에 적용됩니다.',
@@ -527,8 +527,9 @@ function chart(label, unit, series, max) {
 function drawCharts() {
     const card = $('usageCard');
     if (!usageOn()) { samples = []; lastAt = 0; return; }
-    const accent = css('--accent'), orange = css('--series2'), out = [];
+    const accent = css('--accent'), orange = css('--series2'), green = css('--ok'), out = [];
     if (has('cpu_percent')) out.push(chart(t('cpu'), '%', [['cpu_percent', accent]], 100));
+    if (has('mem_percent')) out.push(chart(t('mem'), '%', [['mem_percent', green]], 100));
     if (has('gpu_percent')) out.push(chart(t('gpu'), '%', [['gpu_percent', orange]], 100));
     const watts = [['cpu_watts', accent, t('cpuW')], ['gpu_watts', orange, t('gpuW')]].filter(([k]) => has(k));
     if (watts.length) {

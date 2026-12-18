@@ -1,6 +1,6 @@
 package service
 
-// CPU/GPU usage and power for the status (#188). The sampler reads
+// CPU/memory/GPU usage and power for the status (#188, #199). The sampler reads
 // telemetry.enabled on every tick, so a save turns it on or off without a
 // restart; while off it holds no counter open and the status reports
 // nulls. The readers are service/telemetry.
