@@ -43,7 +43,7 @@ func TestTelemetryAPI(t *testing.T) {
 		for i := range 3 {
 			at := base.Add(time.Duration(i) * 5 * time.Second)
 			if at.After(since) {
-				out = append(out, telemetry.Sample{At: at, Telemetry: status.Telemetry{CPUPercent: cpu(float64(10 * i))}})
+				out = append(out, telemetry.Sample{At: at, Telemetry: status.Telemetry{CPUPercent: cpu(float64(10 * i)), MemPercent: cpu(41.5)}})
 			}
 		}
 		return out
@@ -58,7 +58,7 @@ func TestTelemetryAPI(t *testing.T) {
 		t.Fatalf("all = %d %v", code, out)
 	}
 	first := samples[0].(map[string]any)
-	if first["at"] != float64(base.UnixMilli()) || first["cpu_percent"] != float64(0) || first["gpu_percent"] != nil {
+	if first["at"] != float64(base.UnixMilli()) || first["cpu_percent"] != float64(0) || first["mem_percent"] != 41.5 || first["gpu_percent"] != nil {
 		t.Errorf("first sample = %v", first)
 	}
 	_, out = getJSON(t, ts, "/api/telemetry?since=1765000000000", true)

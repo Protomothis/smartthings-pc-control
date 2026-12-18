@@ -25,6 +25,7 @@ type telemetrySample struct {
 	At         int64    `json:"at"`
 	CPUPercent *float64 `json:"cpu_percent"`
 	GPUPercent *float64 `json:"gpu_percent"`
+	MemPercent *float64 `json:"mem_percent"`
 	CPUWatts   *float64 `json:"cpu_watts"`
 	GPUWatts   *float64 `json:"gpu_watts"`
 }
@@ -51,7 +52,7 @@ func (s *Server) serveTelemetry(w http.ResponseWriter, r *http.Request) {
 		for _, smp := range s.d.TelemetryHistory(since) {
 			out.Samples = append(out.Samples, telemetrySample{
 				At:         smp.At.UnixMilli(),
-				CPUPercent: smp.CPUPercent, GPUPercent: smp.GPUPercent,
+				CPUPercent: smp.CPUPercent, GPUPercent: smp.GPUPercent, MemPercent: smp.MemPercent,
 				CPUWatts: smp.CPUWatts, GPUWatts: smp.GPUWatts,
 			})
 		}
