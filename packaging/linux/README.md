@@ -58,7 +58,7 @@ sudo smartthings-pc-control update --channel pre   # save the update channel (pr
 - **WebUI.** Once a secret is set the WebUI listens on
   `http://127.0.0.1:<port+1>` (5002 by default; sign in with the secret);
   `setup --remote-webui` opens it to the LAN as well, and `setup --telemetry on`
-  adds CPU/GPU usage and power to the status (off by default). `smartthings-pc-control
+  adds CPU/memory/GPU usage and power to the status (off by default). `smartthings-pc-control
   open` (the app-menu entry) reads the address from
   `/run/smartthings-pc-control/webui-url`, which the service writes without
   any secret, and hands it to `xdg-open`.

@@ -56,7 +56,7 @@ func parseSetupFlags(args []string, stderr io.Writer, steps ...SetupStep) (setup
 		chatID  = fs.String("telegram-chat-id", "", "Telegram chat id notifications go to")
 		control = fs.Bool("telegram-control", false, "accept commands from Telegram (=false turns it off)")
 		port    = fs.Int("port", 0, "hub API port (the WebUI uses the next one)")
-		tel     = fs.String("telemetry", "", "on or off: send CPU/GPU usage and power to SmartThings")
+		tel     = fs.String("telemetry", "", "on or off: send CPU/memory/GPU usage and power to SmartThings")
 	)
 	fs.BoolVar(&o.GenerateSecret, "generate-secret", false, "set a new random secret and print it")
 	fs.Usage = func() {
@@ -260,7 +260,7 @@ func interview(cfg config.Config, p prompter) setupOptions {
 		o.TelegramControl = &ctl
 	}
 	fmt.Fprintln(p.out)
-	tel := p.yesNo("4. Send CPU/GPU usage and power to SmartThings (runs nvidia-smi every 5 s if present)?", cfg.Telemetry.Enabled)
+	tel := p.yesNo("4. Send CPU/memory/GPU usage and power to SmartThings (runs nvidia-smi every 5 s if present)?", cfg.Telemetry.Enabled)
 	o.Telemetry = &tel
 	return o
 }
