@@ -1069,7 +1069,7 @@ function features.battery_events(status)
 end
 
 --------------------------------------------------------------------------------
--- #188: the load card (CPU · GPU · 전력)
+-- #188: the load card (CPU · 메모리 · GPU · 전력)
 --------------------------------------------------------------------------------
 
 -- `status.features` lists it when the client reads at least one value.
@@ -1077,13 +1077,17 @@ features.TELEMETRY = "telemetry"
 -- The component only the `-load` profiles carry (profiles.apply_load).
 features.LOAD_COMPONENT = "load"
 features.CAP_LOAD_CPU = caps.LOAD_CPU
+features.CAP_LOAD_MEM = caps.LOAD_MEM
 features.CAP_LOAD_GPU = caps.LOAD_GPU
 -- The card's text rows in screen order, then the power meter (`CAP_POWER_METER`):
 -- the main screen previews the first three rows, a third of the width each,
 -- so a value is one short token. #194 (v20): v17-v19's power text row
 -- (`pcpowerdraw`, "85 W") is gone - the meter shows the same number.
+-- #199 (v21): the memory row second, so the preview reads CPU · 메모리 · GPU
+-- and the power meter is in the opened card only.
 features.LOAD_ROWS = {
   { cap = caps.LOAD_CPU, attr = "usage" },
+  { cap = caps.LOAD_MEM, attr = "usage" },
   { cap = caps.LOAD_GPU, attr = "usage" },
 }
 -- No value to show: the client cannot read this one, sends no telemetry
@@ -1164,19 +1168,20 @@ function features.percent_text(value)
   return string.format("%d%%", value)
 end
 
---- #188: the text row values of a status, in `LOAD_ROWS` order: CPU and
---- GPU. Each is `LOAD_UNKNOWN` without a `telemetry` block, or while it says
---- disabled (the profile follows in two statuses; until then the rows say
---- nothing).
+--- #188: the text row values of a status, in `LOAD_ROWS` order: CPU,
+--- memory (#199) and GPU. Each is `LOAD_UNKNOWN` without a `telemetry`
+--- block, or while it says disabled (the profile follows in two statuses;
+--- until then the rows say nothing).
 function features.load_values(status)
   local r = features.load_readings(status) or {}
-  return features.percent_text(r.cpu), features.percent_text(r.gpu)
+  return features.percent_text(r.cpu), features.percent_text(r.mem), features.percent_text(r.gpu)
 end
 
---- #194: the numbers of a status's `telemetry` block: `{ cpu, gpu, cpu_watts,
---- gpu_watts, watts }` (percent, percent, W, W, their sum), each nil when not
---- read. An empty table while it says disabled; nil without a block (a client
---- older than v1.3.0).
+--- #194: the numbers of a status's `telemetry` block: `{ cpu, mem, gpu,
+--- cpu_watts, gpu_watts, watts }` (percent, percent, percent, W, W, their
+--- sum), each nil when not read - `mem` (#199, `mem_percent`) also from a
+--- client older than v1.3.1, which has no such key. An empty table while it
+--- says disabled; nil without a block (a client older than v1.3.0).
 function features.load_readings(status)
   local telemetry = type(status) == "table" and status.telemetry or nil
   if type(telemetry) ~= "table" then
@@ -1187,6 +1192,7 @@ function features.load_readings(status)
   end
   local r = {
     cpu = reading(telemetry, "cpu_percent"),
+    mem = reading(telemetry, "mem_percent"),
     gpu = reading(telemetry, "gpu_percent"),
     cpu_watts = reading(telemetry, "cpu_watts"),
     gpu_watts = reading(telemetry, "gpu_watts"),

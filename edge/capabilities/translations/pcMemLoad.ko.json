@@ -1,0 +1,10 @@
+{
+  "tag": "ko",
+  "label": "메모리 사용률",
+  "attributes": {
+    "usage": {
+      "label": "메모리"
+    }
+  },
+  "commands": {}
+}

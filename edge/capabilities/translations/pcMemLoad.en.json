@@ -1,0 +1,10 @@
+{
+  "tag": "en",
+  "label": "Memory load",
+  "attributes": {
+    "usage": {
+      "label": "Memory"
+    }
+  },
+  "commands": {}
+}

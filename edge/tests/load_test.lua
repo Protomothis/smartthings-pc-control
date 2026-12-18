@@ -1,5 +1,6 @@
--- #188: the load card (component `load`: CPU · GPU · 전력). The status's
--- `telemetry` block becomes two short texts and a meter; an ordinary poll sends one at
+-- #188: the load card (component `load`: CPU · GPU · 전력; #199, v21: CPU ·
+-- 메모리 · GPU · 전력). The status's `telemetry` block becomes three short
+-- texts and a meter; an ordinary poll sends one at
 -- most once per wait (#194: at any change, every 15 s, longer while the
 -- budget guard trips); and the card exists only on the
 -- `-load` twin of each current profile, which a device moves to while its PC
@@ -24,7 +25,16 @@ local DASH = features.LOAD_UNKNOWN
 local CPU = "load/" .. caps.LOAD_CPU .. ".usage"
 local GPU = "load/" .. caps.LOAD_GPU .. ".usage"
 local METER = "load/" .. features.CAP_POWER_METER .. ".power"
+local MEM = "load/" .. caps.LOAD_MEM .. ".usage"
+-- The rows `load_sent` watches: CPU and GPU. #199's memory row is its own
+-- (`mem_sent`), so the older tests keep their sequences.
 local VALUE_CAPS = { [caps.LOAD_CPU] = true, [caps.LOAD_GPU] = true }
+
+-- The card's records for CPU, GPU and the meter; #199: the memory row (in
+-- between, `LOAD_ROWS`) a steady value unless given.
+local function card(cpu, gpu, watts, mem)
+  return features.load_records({ cpu, mem or "50%", gpu }, watts)
+end
 
 local function telemetry(t, extra)
   local b = { protocol = 1, service_version = "v1.3.0", features = {}, telemetry = t }
@@ -65,6 +75,18 @@ local function load_sent(device, from)
   return out
 end
 
+-- #199: the same for the memory row.
+local function mem_sent(device, from)
+  local out = {}
+  for i = (from or 0) + 1, #device.emitted do
+    local e = device.emitted[i]
+    if e.component == features.LOAD_COMPONENT and e.capability == caps.LOAD_MEM then
+      out[#out + 1] = e.value
+    end
+  end
+  return out
+end
+
 -- Run `body(advance)` on a fake epoch clock; `advance(seconds)` moves it.
 local function with_clock(body)
   local real = clock.wallclock
@@ -91,14 +113,16 @@ function T.test_percent_is_rounded_and_capped()
 end
 
 function T.test_the_values_of_a_status()
-  local status = telemetry({ enabled = true, cpu_percent = 37.2, gpu_percent = 12, cpu_watts = 40, gpu_watts = 45 })
-  h.assert_deep_equal({ features.load_values(status) }, { "37%", "12%" })
+  local status = telemetry({ enabled = true, cpu_percent = 37.2, mem_percent = 52.4, gpu_percent = 12,
+    cpu_watts = 40, gpu_watts = 45 })
+  h.assert_deep_equal({ features.load_values(status) }, { "37%", "52%", "12%" })
   h.assert_equal(features.load_readings(status).watts, 85, "the meter's sum")
   -- A machine without a GPU reading: that row has nothing.
-  h.assert_deep_equal({ features.load_values(telemetry({ enabled = true, cpu_percent = 5 })) }, { "5%", DASH })
+  h.assert_deep_equal({ features.load_values(telemetry({ enabled = true, cpu_percent = 5 })) }, { "5%", DASH, DASH })
   -- Garbage is no reading.
-  status = telemetry({ enabled = true, cpu_percent = "37", gpu_percent = -1, cpu_watts = 0 / 0, gpu_watts = math.huge })
-  h.assert_deep_equal({ features.load_values(status) }, { DASH, DASH })
+  status = telemetry({ enabled = true, cpu_percent = "37", mem_percent = 0 / 0, gpu_percent = -1, cpu_watts = 0 / 0,
+    gpu_watts = math.huge })
+  h.assert_deep_equal({ features.load_values(status) }, { DASH, DASH, DASH })
   h.assert_nil(features.load_readings(status).watts)
 end
 
@@ -109,18 +133,21 @@ function T.test_an_old_client_or_telemetry_off_has_dashes()
     telemetry("on"),
     {},
   }) do
-    h.assert_deep_equal({ features.load_values(body) }, { DASH, DASH })
+    h.assert_deep_equal({ features.load_values(body) }, { DASH, DASH, DASH })
   end
-  h.assert_deep_equal({ features.load_values(nil) }, { DASH, DASH })
+  h.assert_deep_equal({ features.load_values(nil) }, { DASH, DASH, DASH })
 end
 
-function T.test_the_records_are_cpu_gpu_power_on_the_load_component()
-  local events = features.load_events(telemetry({ enabled = true, cpu_percent = 1, gpu_percent = 2, gpu_watts = 3 }))
-  h.assert_equal(#events, 3)
+function T.test_the_records_are_cpu_mem_gpu_power_on_the_load_component()
+  local events = features.load_events(telemetry({ enabled = true, cpu_percent = 1, mem_percent = 4, gpu_percent = 2,
+    gpu_watts = 3 }))
+  h.assert_equal(#events, 4)
   h.assert_deep_equal(events[1], { cap = caps.LOAD_CPU, attr = "usage", value = "1%", component = "load" })
-  h.assert_deep_equal(events[2], { cap = caps.LOAD_GPU, attr = "usage", value = "2%", component = "load" })
+  -- #199: memory second, so the preview reads CPU · 메모리 · GPU.
+  h.assert_deep_equal(events[2], { cap = caps.LOAD_MEM, attr = "usage", value = "4%", component = "load" })
+  h.assert_deep_equal(events[3], { cap = caps.LOAD_GPU, attr = "usage", value = "2%", component = "load" })
   -- #194: the power meter, last - the card's only power row (v20).
-  h.assert_deep_equal(events[3], { cap = "powerMeter", attr = "power", value = { value = 3, unit = "W" },
+  h.assert_deep_equal(events[4], { cap = "powerMeter", attr = "power", value = { value = 3, unit = "W" },
     component = "load" })
   -- No block at all (a client older than v1.3.0): no records.
   h.assert_deep_equal(features.load_events({ protocol = 1 }), {})
@@ -130,6 +157,83 @@ function T.test_the_records_are_cpu_gpu_power_on_the_load_component()
   -- The never-polled defaults: dashes.
   local initial = state.initial_rows("ko", nil, nil, nil)
   h.assert_equal(h.component_value(initial, "load", caps.LOAD_GPU, "usage"), DASH)
+  h.assert_equal(h.component_value(initial, "load", caps.LOAD_MEM, "usage"), DASH)
+end
+
+--------------------------------------------------------------------------------
+-- #199: the memory row
+--------------------------------------------------------------------------------
+
+function T.test_the_memory_row_is_a_percent_like_the_cpu_row()
+  local function mem(t)
+    return select(2, features.load_values(telemetry(t)))
+  end
+  h.assert_equal(mem({ enabled = true, mem_percent = 52.4 }), "52%")
+  h.assert_equal(mem({ enabled = true, mem_percent = 52.5 }), "53%")
+  h.assert_equal(mem({ enabled = true, mem_percent = 0 }), "0%")
+  h.assert_equal(mem({ enabled = true, mem_percent = 100 }), "100%")
+  h.assert_equal(mem({ enabled = true, mem_percent = 100.4 }), "100%")
+  -- null, a string, a negative: no reading.
+  h.assert_equal(mem({ enabled = true, cpu_percent = 3 }), DASH)
+  h.assert_equal(mem({ enabled = true, mem_percent = "52" }), DASH)
+  h.assert_equal(mem({ enabled = true, mem_percent = -1 }), DASH)
+  h.assert_equal(features.load_readings(telemetry({ enabled = true, mem_percent = 52.4 })).mem, 52.4)
+  -- Off: a dash like the others.
+  h.assert_equal(mem({ enabled = false, mem_percent = 52 }), DASH)
+end
+
+function T.test_a_client_without_mem_percent_shows_a_dash_on_the_memory_row()
+  -- A v1.3.0 client: telemetry on, no `mem_percent` key - the other rows
+  -- read, the memory row is "—" (never "" or a missing record).
+  local events = features.load_events(telemetry({ enabled = true, cpu_percent = 37, gpu_percent = 12,
+    cpu_watts = 40, gpu_readable = true, watts_readable = true }))
+  h.assert_equal(h.component_value(events, "load", caps.LOAD_CPU, "usage"), "37%")
+  h.assert_equal(h.component_value(events, "load", caps.LOAD_MEM, "usage"), DASH)
+  h.assert_equal(h.component_value(events, "load", caps.LOAD_GPU, "usage"), "12%")
+  -- And through a poll's rows to the hub.
+  local device = device_on(profiles.PC_LOAD, "mem-old-client")
+  emit.rows(device, events)
+  h.assert_equal(emit.sent_value(device, MEM), DASH)
+  h.assert_equal(emit.sent_value(device, CPU), "37%")
+end
+
+function T.test_the_memory_row_waits_like_the_cpu_row()
+  with_clock(function(advance)
+    local device = device_on(profiles.PC_LOAD, "mem-step")
+    local function poll_with(mem, wait)
+      advance(wait or features.LOAD_MIN_SECONDS)
+      local before = #device.emitted
+      emit.rows(device, card("37%", "5%", nil, mem))
+      return mem_sent(device, before)
+    end
+    -- The first emit of a run goes, forced.
+    h.assert_deep_equal(poll_with("52%"), { "52%" })
+    h.assert_true(h.component_forced(h.emitted(device), "load", caps.LOAD_MEM, "usage"))
+    -- The same text sends nothing; a point is a change once the wait is over.
+    h.assert_deep_equal(poll_with("52%"), {})
+    h.assert_deep_equal(poll_with("53%"), { "53%" })
+    h.assert_deep_equal(poll_with("60%", 5), {}, "inside the wait")
+    h.assert_deep_equal(poll_with("60%", 10), { "60%" })
+    -- To and from "—" at once.
+    h.assert_deep_equal(poll_with(DASH, 1), { DASH })
+    h.assert_deep_equal(poll_with("61%", 1), { "61%" })
+    -- A forced emit carries the latest value anyway.
+    advance(1)
+    local before = #device.emitted
+    emit.rows(device, card("37%", "5%", nil, "70%"), { reason = "answer" })
+    h.assert_deep_equal(mem_sent(device, before), { "70%" })
+    h.assert_equal(emit.sent_value(device, MEM), "70%")
+  end)
+end
+
+function T.test_a_pc_that_is_away_shows_a_dash_on_the_memory_row()
+  local device = device_on(profiles.PC_LOAD, "mem-away")
+  emit.rows(device, card("37%", "12%", 85, "52%"))
+  local s = state.new()
+  s.power_state = state.SLEEPING
+  h.assert_equal(h.component_value(rows.offline_rows(device, s), "load", caps.LOAD_MEM, "usage"), DASH)
+  rows.emit_offline(device, s)
+  h.assert_equal(emit.sent_value(device, MEM), DASH)
 end
 
 function T.test_telemetry_on_reads_enabled_then_features()
@@ -177,7 +281,7 @@ function T.test_an_ordinary_poll_sends_a_load_row_once_it_changed()
   local function poll_with(cpu, gpu)
     advance(features.LOAD_MIN_SECONDS)
     local before = #device.emitted
-    emit.rows(device, features.load_records({ cpu, gpu }))
+    emit.rows(device, card(cpu, gpu))
     return load_sent(device, before)
   end
   -- The first emit of a run goes, forced.
@@ -196,7 +300,7 @@ function T.test_an_ordinary_poll_sends_a_load_row_once_it_changed()
   h.assert_equal(emit.sent_value(device, GPU), "6%")
   -- A forced emit (an answer, a rotation) carries the latest value anyway.
   local before = #device.emitted
-  emit.rows(device, features.load_records({ "44%", "6%" }), { reason = "answer" })
+  emit.rows(device, card("44%", "6%"), { reason = "answer" })
   h.assert_deep_equal(load_sent(device, before), { "44%", "6%" })
   end)
 end
@@ -211,7 +315,7 @@ function T.test_a_busy_pc_at_ten_seconds_sends_a_load_row_once_per_wait_at_most(
     for i = 0, 17 do
       local high = i % 2 == 0
       local before = #device.emitted
-      emit.rows(device, features.load_records({ high and "80%" or "50%", high and "70%" or "40%" },
+      emit.rows(device, card(high and "80%" or "50%", high and "70%" or "40%",
         high and 200 or 160))
       for j = before + 1, #device.emitted do
         local e = device.emitted[j]
@@ -237,30 +341,30 @@ function T.test_a_busy_pc_at_ten_seconds_sends_a_load_row_once_per_wait_at_most(
     -- A move to "—" goes at once, and back from it too.
     advance(10)
     local before = #device.emitted
-    emit.rows(device, features.load_records({ DASH, "40%" }, 160))
+    emit.rows(device, card(DASH, "40%", 160))
     h.assert_deep_equal(load_sent(device, before), { DASH })
     advance(1)
     before = #device.emitted
-    emit.rows(device, features.load_records({ "20%", "40%" }, 160))
+    emit.rows(device, card("20%", "40%", 160))
     h.assert_deep_equal(load_sent(device, before), { "20%" })
     -- And a forced emit does not wait either.
     advance(1)
     before = #device.emitted
-    emit.rows(device, features.load_records({ "90%", "10%" }, 50), { reason = "rotate" })
+    emit.rows(device, card("90%", "10%", 50), { reason = "rotate" })
     h.assert_deep_equal(load_sent(device, before), { "90%", "10%" })
   end)
 end
 
 function T.test_a_profile_without_the_card_sends_nothing()
   local device = device_on(profiles.PC, "no-card")
-  emit.rows(device, features.load_records({ "37%", "12%" }, 85))
+  emit.rows(device, card("37%", "12%", 85))
   h.assert_deep_equal(load_sent(device), {})
   h.assert_nil(emit.sent_value(device, METER))
 end
 
 function T.test_a_pc_that_is_away_shows_dashes_on_the_card()
   local device = device_on(profiles.PC_LOAD, "away")
-  emit.rows(device, features.load_records({ "37%", "12%" }, 85))
+  emit.rows(device, card("37%", "12%", 85))
   local s = state.new()
   s.power_state = state.OFF
   local offline = rows.offline_rows(device, s)
@@ -281,33 +385,33 @@ end
 --------------------------------------------------------------------------------
 
 function T.test_the_current_names_and_one_function_for_them()
-  h.assert_equal(profiles.target(false, false, false), "pc.v20")
-  h.assert_equal(profiles.target(false, true, false), "pc-battery.v20")
-  h.assert_equal(profiles.target(true, false, false), "pc-server.v20")
-  h.assert_equal(profiles.target(false, false, true), "pc-load.v20")
-  h.assert_equal(profiles.target(false, true, true), "pc-battery-load.v20")
-  h.assert_equal(profiles.target(true, false, true), "pc-server-load.v20")
-  h.assert_equal(profiles.target(true, true, true), "pc-server-load.v20", "a server has no battery twin")
-  for _, name in ipairs({ "pc-load.v20", "pc-battery-load.v20", "pc-server-load.v20" }) do
+  h.assert_equal(profiles.target(false, false, false), "pc.v21")
+  h.assert_equal(profiles.target(false, true, false), "pc-battery.v21")
+  h.assert_equal(profiles.target(true, false, false), "pc-server.v21")
+  h.assert_equal(profiles.target(false, false, true), "pc-load.v21")
+  h.assert_equal(profiles.target(false, true, true), "pc-battery-load.v21")
+  h.assert_equal(profiles.target(true, false, true), "pc-server-load.v21")
+  h.assert_equal(profiles.target(true, true, true), "pc-server-load.v21", "a server has no battery twin")
+  for _, name in ipairs({ "pc-load.v21", "pc-battery-load.v21", "pc-server-load.v21" }) do
     h.assert_true(profiles.is_current(name), name)
     h.assert_true(profiles.load_of(name), name)
     h.assert_true(profiles.is_shipped(name), name)
   end
-  h.assert_false(profiles.load_of("pc-battery.v20"))
+  h.assert_false(profiles.load_of("pc-battery.v21"))
   h.assert_nil(profiles.load_of("pc.v13"), "not current")
-  h.assert_true(profiles.battery_of("pc-battery-load.v20"))
-  h.assert_false(profiles.battery_of("pc-load.v20"))
-  h.assert_nil(profiles.battery_of("pc-server-load.v20"))
-  h.assert_true(profiles.is_server("pc-server-load.v20"))
-  h.assert_equal(profiles.for_battery(true, true), "pc-battery-load.v20")
-  h.assert_equal(profiles.for_platform("linux", false, false, true), "pc-server-load.v20")
+  h.assert_true(profiles.battery_of("pc-battery-load.v21"))
+  h.assert_false(profiles.battery_of("pc-load.v21"))
+  h.assert_nil(profiles.battery_of("pc-server-load.v21"))
+  h.assert_true(profiles.is_server("pc-server-load.v21"))
+  h.assert_equal(profiles.for_battery(true, true), "pc-battery-load.v21")
+  h.assert_equal(profiles.for_platform("linux", false, false, true), "pc-server-load.v21")
 end
 
 function T.test_two_statuses_with_telemetry_add_the_card_and_two_without_take_it()
   for _, case in ipairs({
-    { "pc.v20", "pc-load.v20" },
-    { "pc-battery.v20", "pc-battery-load.v20" },
-    { "pc-server.v20", "pc-server-load.v20" },
+    { "pc.v21", "pc-load.v21" },
+    { "pc-battery.v21", "pc-battery-load.v21" },
+    { "pc-server.v21", "pc-server-load.v21" },
   }) do
     profiles.reset()
     local device = device_on(case[1])
@@ -325,7 +429,7 @@ end
 
 function T.test_a_flapping_telemetry_moves_nothing()
   profiles.reset()
-  local device = device_on("pc.v20", "flapping-load")
+  local device = device_on("pc.v21", "flapping-load")
   for _, on in ipairs({ true, false, true, false, true }) do
     h.assert_nil(profiles.apply_load(device, on))
   end
@@ -334,22 +438,22 @@ end
 
 function T.test_battery_and_platform_moves_keep_the_card()
   profiles.reset()
-  local device = device_on("pc-load.v20", "compose")
+  local device = device_on("pc-load.v21", "compose")
   profiles.apply_battery(device, true)
-  h.assert_equal(profiles.apply_battery(device, true), "pc-battery-load.v20")
+  h.assert_equal(profiles.apply_battery(device, true), "pc-battery-load.v21")
   profiles.apply_platform(device, "linux", false)
-  h.assert_equal(profiles.apply_platform(device, "linux", false), "pc-server-load.v20")
+  h.assert_equal(profiles.apply_platform(device, "linux", false), "pc-server-load.v21")
   -- The way back lands on the battery half HAS_BATTERY says, card kept.
   profiles.apply_platform(device, "windows", false)
-  h.assert_equal(profiles.apply_platform(device, "windows", false), "pc-battery-load.v20")
+  h.assert_equal(profiles.apply_platform(device, "windows", false), "pc-battery-load.v21")
   -- And telemetry going off keeps the battery.
   profiles.apply_load(device, false)
-  h.assert_equal(profiles.apply_load(device, false), "pc-battery.v20")
+  h.assert_equal(profiles.apply_load(device, false), "pc-battery.v21")
 end
 
 function T.test_a_poll_follows_telemetry_but_never_while_the_pc_is_away()
   profiles.reset()
-  local device = device_on("pc.v20", "polled-load")
+  local device = device_on("pc.v21", "polled-load")
   local fake = { timers = {} }
   function fake:call_with_delay(delay, fn, name)
     self.timers[#self.timers + 1] = { delay = delay, fn = fn, name = name }
@@ -373,7 +477,7 @@ function T.test_a_poll_follows_telemetry_but_never_while_the_pc_is_away()
   -- On: two statuses.
   pc_on(device)
   h.assert_nil(poll.follow_battery(fake, device, on))
-  h.assert_equal(poll.follow_battery(fake, device, on), "pc-load.v20")
+  h.assert_equal(poll.follow_battery(fake, device, on), "pc-load.v21")
   h.assert_equal(fake.timers[#fake.timers].name, "load-profile")
   -- No body says nothing: a push without one moves nothing.
   for _ = 1, 3 do
@@ -382,21 +486,21 @@ function T.test_a_poll_follows_telemetry_but_never_while_the_pc_is_away()
   -- An old client (no telemetry key) takes the card away again.
   local old = { protocol = 1, service_version = "v1.2.8" }
   h.assert_nil(poll.follow_battery(fake, device, old))
-  h.assert_equal(poll.follow_battery(fake, device, old), "pc.v20")
-  h.assert_deep_equal(device.metadata_updates, { { profile = "pc-load.v20" }, { profile = "pc.v20" } })
+  h.assert_equal(poll.follow_battery(fake, device, old), "pc.v21")
+  h.assert_deep_equal(device.metadata_updates, { { profile = "pc-load.v21" }, { profile = "pc.v21" } })
 end
 
 function T.test_a_v13_device_migrates_to_v19_and_keeps_its_halves()
   h.assert_false(profiles.is_current("pc.v13"))
   h.assert_true(profiles.is_shipped("pc.v13"), "v13 stays packaged")
-  h.assert_equal(profiles.migration_for("pc.v13"), "pc.v20")
-  h.assert_equal(profiles.migration_for("pc-battery.v13"), "pc-battery.v20")
-  h.assert_equal(profiles.migration_for("pc.v13", true), "pc-battery.v20")
+  h.assert_equal(profiles.migration_for("pc.v13"), "pc.v21")
+  h.assert_equal(profiles.migration_for("pc-battery.v13"), "pc-battery.v21")
+  h.assert_equal(profiles.migration_for("pc.v13", true), "pc-battery.v21")
   -- A device whose statuses already settled on telemetry lands on the card.
-  h.assert_equal(profiles.migration_for("pc.v13", false, true), "pc-load.v20")
-  h.assert_equal(profiles.migration_for("pc-battery.v13", false, true), "pc-battery-load.v20")
+  h.assert_equal(profiles.migration_for("pc.v13", false, true), "pc-load.v21")
+  h.assert_equal(profiles.migration_for("pc-battery.v13", false, true), "pc-battery-load.v21")
   -- `ensure` moves it on the first init.
-  for _, case in ipairs({ { "pc.v13", "pc.v20" }, { "pc-battery.v13", "pc-battery.v20" } }) do
+  for _, case in ipairs({ { "pc.v13", "pc.v21" }, { "pc-battery.v13", "pc-battery.v21" } }) do
     profiles.reset()
     local device = device_on(case[1], "v13-" .. case[1])
     h.assert_equal(profiles.ensure(device), case[2], case[1])
@@ -405,22 +509,30 @@ function T.test_a_v13_device_migrates_to_v19_and_keeps_its_halves()
 end
 
 function T.test_the_card_is_on_the_load_profiles_only()
-  for _, name in ipairs({ "pc.v20", "pc-battery.v20", "pc-server.v20" }) do
+  for _, name in ipairs({ "pc.v21", "pc-battery.v21", "pc-server.v21" }) do
     h.assert_nil(h.components_for(name).load, name)
   end
-  -- The files: CPU, GPU, then #194's power meter - the main screen previews
-  -- the first three rows. v20: no power text row beside the meter.
+  -- The files: CPU, memory (#199), GPU, then #194's power meter - the main
+  -- screen previews the first three rows. v20: no power text row beside the
+  -- meter.
   local dir = h.SRC_DIR .. "/../profiles/"
-  for _, file in ipairs({ "pc-load-v20.yml", "pc-battery-load-v20.yml", "pc-server-load-v20.yml" }) do
+  for _, file in ipairs({ "pc-load-v21.yml", "pc-battery-load-v21.yml", "pc-server-load-v21.yml" }) do
     local text = h.read_file(dir .. file):gsub("\r\n", "\n")
     h.assert_contains(text, "\n  - id: load\n    label: 사용률\n    capabilities:\n"
       .. "      - id: " .. caps.LOAD_CPU .. "\n        version: 1\n"
+      .. "      - id: " .. caps.LOAD_MEM .. "\n        version: 1\n"
       .. "      - id: " .. caps.LOAD_GPU .. "\n        version: 1\n"
       .. "      - id: powerMeter\n        version: 1\n", file)
     h.assert_nil(text:find("pcpowerdraw", 1, true), file)
   end
-  for _, file in ipairs({ "pc-v20.yml", "pc-battery-v20.yml", "pc-server-v20.yml", "pc-v13.yml" }) do
+  for _, file in ipairs({ "pc-v21.yml", "pc-battery-v21.yml", "pc-server-v21.yml", "pc-v13.yml" }) do
     h.assert_nil(h.read_file(dir .. file):find("id: load", 1, true), file)
+  end
+  -- #199: the published v20 cards stay as they shipped - no memory row.
+  for _, file in ipairs({ "pc-load-v20.yml", "pc-battery-load-nogpu-v20.yml", "pc-server-load-nowatt-v20.yml" }) do
+    local text = h.read_file(dir .. file)
+    h.assert_true(text:find(caps.LOAD_CPU, 1, true) ~= nil, file)
+    h.assert_nil(text:find(caps.LOAD_MEM, 1, true), file)
   end
 end
 
@@ -428,7 +540,7 @@ function T.test_a_hub_without_the_new_definitions_still_loads_the_rest()
   local real = require "st.capabilities"
   local hub = setmetatable({}, {
     __index = function(_, id)
-      if id == caps.LOAD_CPU or id == caps.LOAD_GPU then
+      if id == caps.LOAD_CPU or id == caps.LOAD_MEM or id == caps.LOAD_GPU then
         error("unknown capability " .. id)
       end
       return real[id]
@@ -436,9 +548,12 @@ function T.test_a_hub_without_the_new_definitions_still_loads_the_rest()
   })
   local loaded, missing = caps.load(hub)
   table.sort(missing)
-  h.assert_deep_equal(missing, { caps.LOAD_CPU, caps.LOAD_GPU })
+  local want = { caps.LOAD_CPU, caps.LOAD_MEM, caps.LOAD_GPU }
+  table.sort(want)
+  h.assert_deep_equal(missing, want)
   h.assert_true(loaded.command ~= nil and loaded.toast ~= nil)
   h.assert_nil(loaded.load_cpu)
+  h.assert_nil(loaded.load_mem)
 end
 
 
@@ -644,18 +759,18 @@ function T.test_the_budget_guard_backs_the_card_off_and_it_recovers()
     burst()
     h.assert_equal(emit.load_min_seconds(device), 60, "at most LOAD_BACKOFF_MAX doublings")
     -- While backed off, a card row waits the longer time.
-    emit.rows(device, features.load_records({ "10%", "1%" }))
+    emit.rows(device, card("10%", "1%"))
     advance(30)
     local before = #device.emitted
-    emit.rows(device, features.load_records({ "50%", "1%" }))
+    emit.rows(device, card("50%", "1%"))
     h.assert_deep_equal(load_sent(device, before), {}, "30 s is not enough at 60")
     advance(30)
-    emit.rows(device, features.load_records({ "50%", "1%" }))
+    emit.rows(device, card("50%", "1%"))
     h.assert_deep_equal(load_sent(device, before), { "50%" })
     -- To "—" still at once.
     advance(1)
     before = #device.emitted
-    emit.rows(device, features.load_records({ DASH, "1%" }))
+    emit.rows(device, card(DASH, "1%"))
     h.assert_deep_equal(load_sent(device, before), { DASH })
     -- Quiet periods halve it again: 60 -> 30 -> 15.
     advance(emit.LOAD_BACKOFF_SECONDS)
@@ -672,7 +787,7 @@ function T.test_the_meter_is_not_in_the_rotation()
   local device = device_on(profiles.PC_LOAD, "meter-rotation")
   local before
   with_clock(function(advance)
-    emit.rows(device, features.load_records({ "1%", "2%" }, 3))
+    emit.rows(device, card("1%", "2%", 3))
     before = #device.emitted
     for _ = 1, 40 do
       advance(30)
@@ -737,7 +852,7 @@ end
 function T.test_four_cards_per_base_and_one_function_for_them()
   for _, base in ipairs(BASES) do
     for _, shape in ipairs(SHAPES) do
-      local name = base[3] .. "-load" .. shape.suffix .. ".v20"
+      local name = base[3] .. "-load" .. shape.suffix .. ".v21"
       h.assert_equal(profiles.target(base[1], base[2], true, shape.hidden), name)
       h.assert_true(profiles.is_current(name), name)
       h.assert_true(profiles.is_shipped(name), name)
@@ -750,11 +865,11 @@ function T.test_four_cards_per_base_and_one_function_for_them()
       end
     end
   end
-  h.assert_equal(profiles.target(true, true, true, { gpu = true }), "pc-server-load-nogpu.v20",
+  h.assert_equal(profiles.target(true, true, true, { gpu = true }), "pc-server-load-nogpu.v21",
     "a server has no battery twin")
-  h.assert_equal(profiles.target(false, false, false, { gpu = true, watts = true }), "pc.v20",
+  h.assert_equal(profiles.target(false, false, false, { gpu = true, watts = true }), "pc.v21",
     "no card, no rows to hide")
-  h.assert_nil(profiles.hidden_of("pc.v20"), "no card")
+  h.assert_nil(profiles.hidden_of("pc.v21"), "no card")
   h.assert_nil(profiles.hidden_of("pc-load-nowatt.v19"), "not current")
   h.assert_equal(#profiles.CURRENT_NAMES, #BASES * (1 + #SHAPES))
 end
@@ -771,11 +886,12 @@ function T.test_a_card_file_is_the_full_card_less_its_hidden_rows()
     return ids
   end
   for _, base in ipairs(BASES) do
-    local full = h.read_file(dir .. base[3] .. "-load-v20.yml"):gsub("\r\n", "\n")
+    local full = h.read_file(dir .. base[3] .. "-load-v21.yml"):gsub("\r\n", "\n")
     for _, shape in ipairs(SHAPES) do
-      local file = base[3] .. "-load" .. shape.suffix .. "-v20.yml"
+      local file = base[3] .. "-load" .. shape.suffix .. "-v21.yml"
       local text = h.read_file(dir .. file):gsub("\r\n", "\n")
-      local want = { caps.LOAD_CPU }
+      -- #199: memory on every card, second.
+      local want = { caps.LOAD_CPU, caps.LOAD_MEM }
       if not shape.hidden.gpu then
         want[#want + 1] = caps.LOAD_GPU
       end
@@ -818,8 +934,8 @@ function T.test_a_row_goes_after_the_window_and_comes_back_on_two_statuses()
     for _, row in ipairs({ { key = "gpu", suffix = "-nogpu", field = fields.NO_GPU },
         { key = "watts", suffix = "-nowatt", field = fields.NO_WATTS } }) do
       profiles.reset()
-      local full = base[3] .. "-load.v20"
-      local less = base[3] .. "-load" .. row.suffix .. ".v20"
+      local full = base[3] .. "-load.v21"
+      local less = base[3] .. "-load" .. row.suffix .. ".v21"
       local device = device_on(full, "rows-" .. less)
       local function vote(readable, at)
         return profiles.apply_rows(device, { [row.key] = readable }, at)
@@ -844,32 +960,32 @@ end
 
 function T.test_both_rows_settling_on_one_status_make_one_move()
   profiles.reset()
-  local device = device_on("pc-load.v20", "rows-both")
+  local device = device_on("pc-load.v21", "rows-both")
   local none = { gpu = false, watts = false }
   h.assert_nil(profiles.apply_rows(device, none, 1000))
-  h.assert_equal(profiles.apply_rows(device, none, 1000 + profiles.ROW_OFF_SECONDS), "pc-load-nogpu-nowatt.v20")
-  h.assert_deep_equal(device.metadata_updates, { { profile = "pc-load-nogpu-nowatt.v20" } })
+  h.assert_equal(profiles.apply_rows(device, none, 1000 + profiles.ROW_OFF_SECONDS), "pc-load-nogpu-nowatt.v21")
+  h.assert_deep_equal(device.metadata_updates, { { profile = "pc-load-nogpu-nowatt.v21" } })
   h.assert_deep_equal(profiles.card_hidden(device), { gpu = true, watts = true })
 end
 
 function T.test_a_row_keeps_counting_while_the_other_moves()
   profiles.reset()
-  local device = device_on("pc-server-load.v20", "rows-staggered")
+  local device = device_on("pc-server-load.v21", "rows-staggered")
   local t = 1000
   -- The GPU says no from the start, the watts a minute later.
   h.assert_nil(profiles.apply_rows(device, { gpu = false, watts = true }, t))
   h.assert_nil(profiles.apply_rows(device, { gpu = false, watts = false }, t + 60))
-  h.assert_equal(profiles.apply_rows(device, { gpu = false, watts = false }, t + 180), "pc-server-load-nogpu.v20")
+  h.assert_equal(profiles.apply_rows(device, { gpu = false, watts = false }, t + 180), "pc-server-load-nogpu.v21")
   -- The watts' count survived the move: their window ends at t + 240.
   h.assert_nil(profiles.apply_rows(device, { gpu = false, watts = false }, t + 225))
   h.assert_equal(profiles.apply_rows(device, { gpu = false, watts = false }, t + 240),
-    "pc-server-load-nogpu-nowatt.v20")
+    "pc-server-load-nogpu-nowatt.v21")
   h.assert_equal(#device.metadata_updates, 2)
 end
 
 function T.test_rows_that_come_and_go_move_nothing()
   profiles.reset()
-  local device = device_on("pc-load.v20", "intermittent")
+  local device = device_on("pc-load.v21", "intermittent")
   local t = 1000
   -- A client without the flags: a figure in some statuses, none in others.
   -- None is no vote, so this PC keeps its rows however long it goes on.
@@ -887,7 +1003,7 @@ function T.test_rows_that_come_and_go_move_nothing()
   -- On a card without the rows, one stray true among falses does nothing
   -- either.
   profiles.reset()
-  device = device_on("pc-load-nogpu-nowatt.v20", "intermittent-back")
+  device = device_on("pc-load-nogpu-nowatt.v21", "intermittent-back")
   for _, readable in ipairs({ true, false, true, false, true, false }) do
     t = t + 15
     h.assert_nil(profiles.apply_rows(device, { gpu = readable, watts = readable }, t))
@@ -895,7 +1011,7 @@ function T.test_rows_that_come_and_go_move_nothing()
   h.assert_equal(#device.metadata_updates, 0)
   -- And a device without the card is never asked about its rows.
   profiles.reset()
-  device = device_on("pc.v20", "no-card-rows")
+  device = device_on("pc.v21", "no-card-rows")
   for i = 1, 20 do
     h.assert_nil(profiles.apply_rows(device, { gpu = false, watts = false }, t + i * 60))
   end
@@ -905,26 +1021,26 @@ end
 
 function T.test_the_other_moves_keep_the_card_shape()
   profiles.reset()
-  local device = device_on("pc-load-nogpu-nowatt.v20", "shape-compose")
+  local device = device_on("pc-load-nogpu-nowatt.v21", "shape-compose")
   device:set_field(fields.NO_GPU, true)
   device:set_field(fields.NO_WATTS, true)
   profiles.apply_battery(device, true)
-  h.assert_equal(profiles.apply_battery(device, true), "pc-battery-load-nogpu-nowatt.v20")
+  h.assert_equal(profiles.apply_battery(device, true), "pc-battery-load-nogpu-nowatt.v21")
   profiles.apply_platform(device, "linux", false)
-  h.assert_equal(profiles.apply_platform(device, "linux", false), "pc-server-load-nogpu-nowatt.v20")
+  h.assert_equal(profiles.apply_platform(device, "linux", false), "pc-server-load-nogpu-nowatt.v21")
   profiles.apply_platform(device, "windows", false)
-  h.assert_equal(profiles.apply_platform(device, "windows", false), "pc-battery-load-nogpu-nowatt.v20")
+  h.assert_equal(profiles.apply_platform(device, "windows", false), "pc-battery-load-nogpu-nowatt.v21")
   -- Telemetry off and on again: the card comes back in the settled shape.
   profiles.apply_load(device, false)
-  h.assert_equal(profiles.apply_load(device, false), "pc-battery.v20")
+  h.assert_equal(profiles.apply_load(device, false), "pc-battery.v21")
   profiles.apply_load(device, true)
-  h.assert_equal(profiles.apply_load(device, true), "pc-battery-load-nogpu-nowatt.v20")
+  h.assert_equal(profiles.apply_load(device, true), "pc-battery-load-nogpu-nowatt.v21")
   -- A v19 card lands in the shape its name and fields say on `ensure`.
   for _, case in ipairs({
-    { "pc-load-nowatt.v19", {}, "pc-load-nowatt.v20" },
-    { "pc-server-load.v19", { [fields.NO_GPU] = true }, "pc-server-load-nogpu.v20" },
-    { "pc-load-nowatt.v19", { [fields.NO_GPU] = true }, "pc-load-nogpu-nowatt.v20" },
-    { "pc-load.v18", { [fields.NO_WATTS] = true }, "pc-load-nowatt.v20" },
+    { "pc-load-nowatt.v19", {}, "pc-load-nowatt.v21" },
+    { "pc-server-load.v19", { [fields.NO_GPU] = true }, "pc-server-load-nogpu.v21" },
+    { "pc-load-nowatt.v19", { [fields.NO_GPU] = true }, "pc-load-nogpu-nowatt.v21" },
+    { "pc-load.v18", { [fields.NO_WATTS] = true }, "pc-load-nowatt.v21" },
   }) do
     profiles.reset()
     local old = device_on(case[1], "shape-" .. case[3])
@@ -937,13 +1053,13 @@ end
 
 function T.test_a_card_never_sends_a_row_it_leaves_out()
   for _, case in ipairs({
-    { "pc-load-nogpu.v20", { "37%", "1%" }, true },
-    { "pc-load-nowatt.v20", { "37%", "12%", "1%", "2%" }, false },
-    { "pc-server-load-nogpu-nowatt.v20", { "37%", "1%" }, false },
+    { "pc-load-nogpu.v21", { "37%", "1%" }, true },
+    { "pc-load-nowatt.v21", { "37%", "12%", "1%", "2%" }, false },
+    { "pc-server-load-nogpu-nowatt.v21", { "37%", "1%" }, false },
   }) do
     local device = device_on(case[1], "leaves-" .. case[1])
-    emit.rows(device, features.load_records({ "37%", "12%" }, 85))
-    emit.rows(device, features.load_records({ "1%", "2%" }, 3), { reason = "answer" })
+    emit.rows(device, card("37%", "12%", 85))
+    emit.rows(device, card("1%", "2%", 3), { reason = "answer" })
     local meter = false
     for _, e in ipairs(device.emitted) do
       if e.capability == features.CAP_POWER_METER then
@@ -954,7 +1070,7 @@ function T.test_a_card_never_sends_a_row_it_leaves_out()
     h.assert_equal(meter, case[3], case[1] .. " meter")
   end
   -- The PC going off: no dash on a hidden GPU row, no 0 W on a hidden meter.
-  local device = device_on("pc-load-nogpu-nowatt.v20", "leaves-offline")
+  local device = device_on("pc-load-nogpu-nowatt.v21", "leaves-offline")
   local s = state.new()
   s.power_state = state.OFF
   rows.emit_offline(device, s)
@@ -967,7 +1083,7 @@ end
 function T.test_the_meter_is_never_a_placeholder_zero()
   -- A status without watts: the meter says nothing.
   local events = features.load_events(telemetry({ enabled = true, cpu_percent = 5, watts_readable = false }))
-  h.assert_equal(#events, 2)
+  h.assert_equal(#events, 3)
   h.assert_nil(h.component_value(events, "load", features.CAP_POWER_METER, "power"))
   -- Nor before the first status.
   local initial = state.initial_rows("ko", nil, nil, nil)
@@ -1012,7 +1128,7 @@ function T.test_polls_of_a_server_without_a_gpu_hide_its_gpu_row()
       advance(15)
     end
   end)
-  h.assert_equal(moved, "pc-server-load-nogpu.v20")
+  h.assert_equal(moved, "pc-server-load-nogpu.v21")
   h.assert_equal(fake.timers[#fake.timers].name, "rows-profile")
   -- A PC that is away votes nothing, either way.
   local s = state.new()
@@ -1026,9 +1142,9 @@ function T.test_polls_of_a_server_without_a_gpu_hide_its_gpu_row()
   -- Back on with a GPU read: two statuses bring the row back.
   pc_on(device)
   h.assert_nil(poll.follow_battery(fake, device, gpu))
-  h.assert_equal(poll.follow_battery(fake, device, gpu), "pc-server-load.v20")
+  h.assert_equal(poll.follow_battery(fake, device, gpu), "pc-server-load.v21")
   h.assert_deep_equal(device.metadata_updates,
-    { { profile = "pc-server-load-nogpu.v20" }, { profile = "pc-server-load.v20" } })
+    { { profile = "pc-server-load-nogpu.v21" }, { profile = "pc-server-load.v21" } })
 end
 
 return T
