@@ -2,6 +2,12 @@
 
 Windows 서비스·트레이 앱의 변경 이력입니다. SmartThings Edge 드라이버는 버전이 따로 돌므로 [edge/CHANGELOG.md](edge/CHANGELOG.md)에 기록합니다.
 
+## [Unreleased]
+
+### 추가
+
+- 사용률 카드에 메모리 사용률 (#199)
+
 ## [v1.3.0] - 2026-12-15
 
 ### 추가

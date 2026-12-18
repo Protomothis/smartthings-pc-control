@@ -1,8 +1,8 @@
 package telemetry
 
 // The platform-free parts of the readers, unit-tested on every OS: the CPU
-// delta, the Windows GPU-engine instance names, /proc/stat, the RAPL energy
-// counter and the nvidia-smi CSV.
+// delta, the Windows GPU-engine instance names, /proc/stat, /proc/meminfo,
+// the RAPL energy counter and the nvidia-smi CSV.
 
 import (
 	"bufio"
@@ -209,4 +209,41 @@ func packageWatts(mw map[string]float64) *float64 {
 		*sum += v / 1000
 	}
 	return sum
+}
+
+// usedPercent is the share of total memory not available; nil when the
+// total is unknown or the figures do not add up.
+func usedPercent(total, avail uint64) *float64 {
+	if total == 0 || avail > total {
+		return nil
+	}
+	return ptr(float64(total-avail) / float64(total) * 100)
+}
+
+// parseMeminfo is the memory in use from /proc/meminfo: MemTotal less
+// MemAvailable, over MemTotal. nil without MemAvailable (kernels before
+// 3.14): MemFree alone would count the page cache as used.
+func parseMeminfo(text string) *float64 {
+	var total, avail uint64
+	var haveTotal, haveAvail bool
+	sc := bufio.NewScanner(strings.NewReader(text))
+	for sc.Scan() {
+		f := strings.Fields(sc.Text())
+		if len(f) < 2 || (f[0] != "MemTotal:" && f[0] != "MemAvailable:") {
+			continue
+		}
+		n, err := strconv.ParseUint(f[1], 10, 64)
+		if err != nil {
+			return nil
+		}
+		if f[0] == "MemTotal:" {
+			total, haveTotal = n, true
+		} else {
+			avail, haveAvail = n, true
+		}
+	}
+	if !haveTotal || !haveAvail {
+		return nil
+	}
+	return usedPercent(total, avail)
 }

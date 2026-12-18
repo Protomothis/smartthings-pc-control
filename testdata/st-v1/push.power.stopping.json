@@ -110,6 +110,7 @@
       "gpu_percent": 12,
       "gpu_readable": true,
       "gpu_watts": 85.3,
+      "mem_percent": 48.6,
       "watts_readable": true
     },
     "tray": {

@@ -12,10 +12,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/Protomothis/smartthings-pc-control/service/telemetry"
 )
 
 // SystemInfo is what ReadSystemInfo found; a field it could not read is
@@ -136,7 +137,7 @@ func realSysSource() sysSource {
 			v, _, err := k.GetIntegerValue(name)
 			return v, err
 		},
-		memory:   globalMemory,
+		memory:   telemetry.PhysicalMemory,
 		uptime:   windows.DurationSinceBoot,
 		cores:    runtime.NumCPU,
 		env:      os.Getenv,
@@ -190,31 +191,4 @@ func realGPUs(names []string) []string {
 		out = append(out, n)
 	}
 	return out
-}
-
-// memoryStatusEx is MEMORYSTATUSEX.
-type memoryStatusEx struct {
-	length               uint32
-	memoryLoad           uint32
-	totalPhys            uint64
-	availPhys            uint64
-	totalPageFile        uint64
-	availPageFile        uint64
-	totalVirtual         uint64
-	availVirtual         uint64
-	availExtendedVirtual uint64
-}
-
-// procGlobalMemoryStatusEx is kernel32's GlobalMemoryStatusEx, which
-// x/sys/windows does not wrap.
-var procGlobalMemoryStatusEx = windows.NewLazySystemDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx")
-
-// globalMemory is the physical memory in total and available now.
-func globalMemory() (total, free uint64, err error) {
-	var m memoryStatusEx
-	m.length = uint32(unsafe.Sizeof(m))
-	if r, _, e := procGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&m))); r == 0 {
-		return 0, 0, e
-	}
-	return m.totalPhys, m.availPhys, nil
 }

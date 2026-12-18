@@ -4,6 +4,8 @@ package telemetry
 // them starting a process:
 //
 //   - cpu_percent: GetSystemTimes deltas.
+//   - mem_percent: GlobalMemoryStatusEx, total less available physical
+//     memory (#199); its dwMemoryLoad is a whole number, too coarse.
 //   - gpu_percent: PDH \GPU Engine(*)\Utilization Percentage, vendor
 //     agnostic (busiestGPU).
 //   - cpu_watts: PDH \Energy Meter(*)\Power, the RAPL counters Windows
@@ -53,6 +55,9 @@ func (r *winReader) read() status.Telemetry {
 	idle, kernel, user, err := SystemTimes()
 	// kernel includes idle.
 	t.CPUPercent = r.cpu.next(cpuSample{idle: uint64(idle), total: uint64(kernel + user)}, err == nil)
+	if total, avail, err := PhysicalMemory(); err == nil {
+		t.MemPercent = usedPercent(total, avail)
+	}
 
 	r.openPDH()
 	if r.q != nil && r.q.collect() == nil {
@@ -131,4 +136,35 @@ func SystemTimes() (idle, kernel, user time.Duration, err error) {
 		return 0, 0, 0, e
 	}
 	return FiletimeSpan(i), FiletimeSpan(k), FiletimeSpan(u), nil
+}
+
+// ---- GlobalMemoryStatusEx ----------------------------------------------------
+
+// memoryStatusEx is MEMORYSTATUSEX.
+type memoryStatusEx struct {
+	length               uint32
+	memoryLoad           uint32
+	totalPhys            uint64
+	availPhys            uint64
+	totalPageFile        uint64
+	availPageFile        uint64
+	totalVirtual         uint64
+	availVirtual         uint64
+	availExtendedVirtual uint64
+}
+
+// procGlobalMemoryStatusEx is kernel32's GlobalMemoryStatusEx, which
+// x/sys/windows does not wrap.
+var procGlobalMemoryStatusEx = windows.NewLazySystemDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx")
+
+// PhysicalMemory is the physical memory in total and available now, in
+// bytes. The desktop app's problem report (gui/report_sysinfo.go) uses it
+// too.
+func PhysicalMemory() (total, avail uint64, err error) {
+	var m memoryStatusEx
+	m.length = uint32(unsafe.Sizeof(m))
+	if r, _, e := procGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&m))); r == 0 {
+		return 0, 0, e
+	}
+	return m.totalPhys, m.availPhys, nil
 }

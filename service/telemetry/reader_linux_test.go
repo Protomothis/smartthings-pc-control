@@ -35,6 +35,7 @@ func TestLinuxReader(t *testing.T) {
 		},
 	}
 	writeFile(t, root, "proc/stat", "cpu 100 0 100 800 0 0 0 0 0 0\n")
+	writeFile(t, root, "proc/meminfo", "MemTotal:       16000000 kB\nMemFree:         2000000 kB\nMemAvailable:    6000000 kB\n")
 	zone := "sys/class/powercap/intel-rapl:0/"
 	writeFile(t, root, zone+"energy_uj", "262143300000\n")
 	writeFile(t, root, zone+"max_energy_range_uj", "262143328850\n")
@@ -45,6 +46,9 @@ func TestLinuxReader(t *testing.T) {
 	writeFile(t, root, "sys/class/drm/card1-DP-1/device/gpu_busy_percent", "99\n") // connector: ignored
 
 	first := r.read()
+	if !eq(first.MemPercent, f(62.5)) {
+		t.Errorf("first tick memory = %v, want 62.5 (no rate needed)", first.MemPercent)
+	}
 	if first.CPUPercent != nil || first.CPUWatts != nil {
 		t.Errorf("first tick has rates: %+v", first)
 	}
