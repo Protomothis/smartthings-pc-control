@@ -59,7 +59,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-CAPABILITIES=(pcPower pcRemote pcDefer pcUser pcInfo pcVersion pcPreset pcWatchList pcToast pcCpuLoad pcGpuLoad)
+CAPABILITIES=(pcPower pcRemote pcDefer pcUser pcInfo pcVersion pcPreset pcWatchList pcToast pcCpuLoad pcMemLoad pcGpuLoad)
 VERSION=1
 TAGS=(ko en)
 

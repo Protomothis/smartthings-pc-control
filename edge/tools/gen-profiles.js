@@ -17,12 +17,12 @@
  * Up to v12 there were twenty, one per `iconStyle` value (#100) - the user
  * picks the icon in the app now.
  *
- *   pc.v20            profiles/pc-v20.yml             no battery
- *   pc-battery.v20    profiles/pc-battery-v20.yml     battery
- *   pc-server.v20     profiles/pc-server-v20.yml      server: no battery, no desktop lines
+ *   pc.v21            profiles/pc-v21.yml             no battery
+ *   pc-battery.v21    profiles/pc-battery-v21.yml     battery
+ *   pc-server.v21     profiles/pc-server-v21.yml      server: no battery, no desktop lines
  *
- * and each again with `-load` (#188): pc-load.v20, pc-battery-load.v20,
- * pc-server-load.v20 - the load card for a PC with telemetry on. #194: the
+ * and each again with `-load` (#188): pc-load.v21, pc-battery-load.v21,
+ * pc-server-load.v21 - the load card for a PC with telemetry on. #194: the
  * card's optional rows (`CARD_ROWS`: the GPU row, the power row) make each
  * `-load` name four - `-load`, `-load-nogpu`, `-load-nowatt`,
  * `-load-nogpu-nowatt` - for a PC that cannot read them. Fifteen in all:
@@ -121,7 +121,10 @@ const OUT_DIR = path.join(EDGE, 'profiles');
 //    text beside it), which changes the card names' capability lists; and a
 //    `-nogpu` card for a PC without a GPU reading. v17-v19 lived on the Dev
 //    channel only.
-const VERSION = 20;
+// 21: #199 - the load card gains the memory row (pcMemLoad) second: CPU ·
+//    메모리 · GPU · 전력, so the main screen's preview reads CPU · 메모리 ·
+//    GPU. v20 was published (edge 1.3.0) and its fifteen files stay.
+const VERSION = 21;
 
 const CATEGORY = 'Switch';
 

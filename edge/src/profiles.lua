@@ -36,6 +36,11 @@
 -- hiding one takes a name without it: `pc[-server|-battery]-load[-nogpu]
 -- [-nowatt].vN`, four cards per base (`apply_rows`).
 --
+-- #199 (v21): the card gains the memory row second (CPU · 메모리 · GPU ·
+-- 전력). Every OS reads memory, so it is not a `CARD_ROWS` axis: the same
+-- fifteen names, one generation on. v20's fifteen were published (edge
+-- 1.3.0) and stay packaged (`CARD_GENERATIONS`).
+--
 -- Everything here is pure except `remember`, `ensure`, the `apply_*` moves,
 -- `remove_child` and `remove_children`, which touch the
 -- device or the driver, and all of them are guarded: a hub that refuses
@@ -48,12 +53,19 @@ local fields = require "device.fields"
 
 local profiles = {}
 
--- The profile generation every current name carries (`pc.v20`, …). #194:
+-- The profile generation every current name carries (`pc.v21`, …). #194:
 -- v18 added the load card's trend rows and power meter, v19 took the trend
 -- rows out again, v20 takes the power text row (`pcpowerdraw`) out - the
 -- meter alone is the power row - and adds the `-nogpu` cards; v17 (#188) to
--- v19 were the Dev channel's only (`DEV_ONLY`).
-profiles.VERSION = 20
+-- v19 were the Dev channel's only (`DEV_ONLY`). #199: v21 adds the memory
+-- row to the load card; v20 was published (edge 1.3.0).
+profiles.VERSION = 21
+
+-- #199: the published generations before `VERSION` with the current
+-- fifteen-name shape (#194: three bases, the card in four shapes). Their
+-- names are in `KNOWN` and their files stay packaged; a device on one moves
+-- to the same axes of `VERSION` (`migration_for`).
+profiles.CARD_GENERATIONS = { 20 }
 
 -- The last generation with the `iconStyle` axis (#100, `KNOWN`), and the
 -- published one before the load card: `pc.v13` and `pc-battery.v13`. The
@@ -144,7 +156,8 @@ profiles.CARD_ROWS = {
 
 -- #188: the current name for three axes: `pc[-server|-battery][-load].vN`;
 -- #194: a `CARD_ROWS` suffix after `-load` for each row `hidden` leaves out.
-local function compose(server, battery, load, hidden)
+-- #199: `version` defaults to `VERSION` (a `CARD_GENERATIONS` name else).
+local function compose(server, battery, load, hidden, version)
   local name = "pc"
   if server == true then
     name = name .. "-server"
@@ -160,7 +173,7 @@ local function compose(server, battery, load, hidden)
       end
     end
   end
-  return string.format("%s.v%d", name, profiles.VERSION)
+  return string.format("%s.v%d", name, version or profiles.VERSION)
 end
 
 --- #188: THE current profile for the three axes - the one function every
@@ -232,12 +245,22 @@ end
 -- order: the three without the card, then each `hidden` set of the card over
 -- the three bases - fifteen (#194). `CURRENT` is the same as a set,
 -- `CURRENT[name] == true`.
-profiles.CURRENT_NAMES = { profiles.PC, profiles.BATTERY, profiles.SERVER }
-for _, hidden in ipairs(hidden_sets()) do
-  for _, base in ipairs({ { false, false }, { false, true }, { true, false } }) do
-    profiles.CURRENT_NAMES[#profiles.CURRENT_NAMES + 1] = compose(base[1], base[2], true, hidden)
+-- #199: `names_at(version)` is the same list for another generation of the
+-- shape (`CARD_GENERATIONS`).
+local BASES = { { false, false }, { false, true }, { true, false } }
+local function names_at(version)
+  local names = {}
+  for _, base in ipairs(BASES) do
+    names[#names + 1] = compose(base[1], base[2], false, nil, version)
   end
+  for _, hidden in ipairs(hidden_sets()) do
+    for _, base in ipairs(BASES) do
+      names[#names + 1] = compose(base[1], base[2], true, hidden, version)
+    end
+  end
+  return names
 end
+profiles.CURRENT_NAMES = names_at(profiles.VERSION)
 profiles.CURRENT = {}
 for _, name in ipairs(profiles.CURRENT_NAMES) do
   profiles.CURRENT[name] = true
@@ -249,7 +272,8 @@ end
 -- icon variants of #100), then twenty names per generation up to v12 (every
 -- style with and without the battery, #116), then v13's two (#136),
 -- then the ROLLBACK names, then v17's and v18's six each and v19's nine
--- (#194, DEV_ONLY), then the fifteen current ones (#188, #194).
+-- (#194, DEV_ONLY), then v20's fifteen (#199, CARD_GENERATIONS), then the
+-- fifteen current ones (#188, #194).
 profiles.KNOWN = {}
 for _, style in ipairs(profiles.STYLES) do
   profiles.KNOWN[#profiles.KNOWN + 1] = profiles.name_for(style, false, 1)
@@ -302,6 +326,11 @@ for _, version in ipairs({ 17, 18, 19 }) do
 end
 for _, name in ipairs(profiles.DEV_ONLY) do
   profiles.KNOWN[#profiles.KNOWN + 1] = name
+end
+for _, version in ipairs(profiles.CARD_GENERATIONS) do
+  for _, name in ipairs(names_at(version)) do
+    profiles.KNOWN[#profiles.KNOWN + 1] = name
+  end
 end
 for _, name in ipairs(profiles.CURRENT_NAMES) do
   profiles.KNOWN[#profiles.KNOWN + 1] = name
@@ -480,7 +509,9 @@ end
 --   v13 device lands without it and its first statuses move it on.
 -- @param hidden #194: the rows that card goes without (`{ gpu, watts }`) -
 --   what the statuses last settled on (`card_hidden`). A v19 `-nowatt` name
---   keeps its row hidden whatever the caller passes, as `-battery` above.
+--   keeps its row hidden whatever the caller passes, as `-battery` above;
+--   #199: so does a v20 `-nogpu` or `-nowatt` name, onto the same card of
+--   the current generation.
 function profiles.migration_for(device_profile_name, battery, load, hidden)
   if type(device_profile_name) ~= "string" or device_profile_name == "" then
     return nil

@@ -2,6 +2,12 @@
 
 허브 안에서 도는 Edge 드라이버(`edge/`)의 변경 이력입니다. 드라이버는 Windows 앱과 버전이 따로 돌고(`src/driver_version.lua`, 태그 `edge-vX.Y.Z`), 사용자는 GitHub 릴리스가 아니라 SmartThings 채널을 통해 자동으로 업데이트를 받습니다. Windows 서비스·트레이 앱의 이력은 [../CHANGELOG.md](../CHANGELOG.md)에 있습니다.
 
+## [Unreleased]
+
+### 추가
+
+- 사용률 카드에 메모리 사용률 줄 (#199)
+
 ## [1.3.0] - 2026-12-15
 
 ### 추가

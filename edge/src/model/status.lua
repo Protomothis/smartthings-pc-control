@@ -57,6 +57,7 @@ local ATTRIBUTES = {
   [caps.TOAST] = { lastMessage = true },
   -- #188: the load card (component `load`).
   [caps.LOAD_CPU] = { usage = true },
+  [caps.LOAD_MEM] = { usage = true },
   [caps.LOAD_GPU] = { usage = true },
   -- #194: and the standard power meter.
   [features.CAP_POWER_METER] = { power = true },
