@@ -15,8 +15,8 @@
 # while a file in profiles/ differs from what this template makes. The
 # placeholders are filled per profile:
 #
-#   __NAME__       the profile name - pc.v20, pc-battery.v20, pc-server.v20,
-#                  and pc[-battery|-server]-load[-nogpu][-nowatt].v20
+#   __NAME__       the profile name - pc.v21, pc-battery.v21, pc-server.v21,
+#                  and pc[-battery|-server]-load[-nogpu][-nowatt].v21
 #   __CATEGORY__   the main component's category (profiles.CATEGORY)
 #   @battery-begin … @battery-end
 #                  kept only in the -battery profiles; the marker lines go
@@ -47,9 +47,11 @@
 # third one with a placeholder for a name. The published older
 # generation stays in profiles/, frozen, for the devices not yet migrated: the
 # v1 files (pc.yml and pc-<style>.yml) and the v10 ones (edge 1.1.0; their
-# bare name is the old default, others). The v2 to v9, v11 and v12 files this template made
-# were never published and are gone (profiles.UNSHIPPED_VERSIONS). So is the
-# app child's hand-written pc-app.yml (#123): the watch card replaced it.
+# bare name is the old default, others), v13's two, and v20's fifteen (edge
+# 1.3.0, the load card before #199's memory row). The v2 to v9, v11 and v12
+# files this template made were never published and are gone
+# (profiles.UNSHIPPED_VERSIONS). So is the app child's hand-written
+# pc-app.yml (#123): the watch card replaced it.
 #
 # The capability ORDER below is the reading order on screen: the app collects
 # every state-only row of our own capabilities into one card and every
@@ -124,10 +126,13 @@ components:
       - name: __CATEGORY__
 # @media-component
 # @load-begin
-  # #188: the load card - CPU · GPU · 전력, one row per capability, so the
-  # main screen's preview of the card (its first three state rows side by
-  # side, platform notes "화면 배치") shows all of them. Outside @desktop: a
-  # server wants it most. #194 (v20): the power row is the standard power
+  # #188: the load card - CPU · 메모리 · GPU · 전력, one row per capability.
+  # The main screen's preview of the card shows its first three state rows
+  # side by side (platform notes "화면 배치"): CPU · 메모리 · GPU since #199
+  # (v21) - the power meter, with its history chart, is in the opened card.
+  # The memory row is on every card (every OS reads memory), so it has no
+  # -no<row> axis. Outside @desktop: a server wants it most.
+  # #194 (v20): the power row is the standard power
   # meter alone - it carries the app's history chart and routine conditions;
   # v17-v19's text row pcPowerDraw beside it said the same twice. The GPU and
   # the power row go on a PC that cannot read them (-nogpu, -nowatt).
@@ -135,6 +140,8 @@ components:
     label: 사용률
     capabilities:
       - id: numbersystem53811.pccpuload
+        version: 1
+      - id: numbersystem53811.pcmemload
         version: 1
 # @gpu-begin
       - id: numbersystem53811.pcgpuload

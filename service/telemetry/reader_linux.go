@@ -3,6 +3,7 @@ package telemetry
 // Linux counters (#188):
 //
 //   - cpu_percent: /proc/stat deltas.
+//   - mem_percent: /proc/meminfo, MemTotal less MemAvailable (#199).
 //   - cpu_watts: the powercap RAPL package zones
 //     (/sys/class/powercap/intel-rapl:N/energy_uj, also how the kernel
 //     exposes AMD's RAPL), summed over sockets, wrap-safe with
@@ -71,6 +72,9 @@ func (r *linuxReader) read() status.Telemetry {
 		s, err = parseProcStat(string(data))
 	}
 	t.CPUPercent = r.cpu.next(s, err == nil)
+	if m, err := os.ReadFile(r.path("proc/meminfo")); err == nil {
+		t.MemPercent = parseMeminfo(string(m))
+	}
 	t.CPUWatts = r.raplWatts()
 	gs := r.amdGPUs()
 	if r.smi != "" {

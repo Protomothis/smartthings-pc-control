@@ -63,7 +63,7 @@ type Status struct {
 	// (#164); without it they answer 409 tray_unavailable. The driver
 	// does not read it (yet); unknown keys are ignored there.
 	Tray status.Tray `json:"tray"`
-	// Telemetry is CPU/GPU usage and power (#188): always an object, each
+	// Telemetry is CPU/memory/GPU usage and power (#188, #199): always an object, each
 	// figure a number or null. "telemetry" is in Features only while at
 	// least one figure is known. It never causes a push: the figures ride
 	// on polls and on pushes sent for other events.

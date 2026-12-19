@@ -1,10 +1,12 @@
 // Package telemetry samples the machine's load for the status "telemetry"
-// block (#188): CPU and GPU utilisation, CPU package and GPU board power.
+// block (#188): CPU and GPU utilisation, memory in use (#199), CPU package
+// and GPU board power.
 //
 // One goroutine (Sampler.Run) reads every Every and keeps the newest
 // reading behind a mutex; building a status only copies it, so a poll or a
 // push never waits on a counter. The readers are per platform: PDH,
-// GetSystemTimes and NVML on Windows (reader_windows.go), /proc, powercap
+// GetSystemTimes, GlobalMemoryStatusEx and NVML on Windows
+// (reader_windows.go), /proc, powercap
 // and nvidia-smi on Linux (reader_linux.go). A figure the machine cannot
 // give stays nil, which the status reports as null.
 //
@@ -185,6 +187,7 @@ func rounded(t status.Telemetry) status.Telemetry {
 	return status.Telemetry{
 		CPUPercent: round1(t.CPUPercent),
 		GPUPercent: round1(t.GPUPercent),
+		MemPercent: round1(t.MemPercent),
 		CPUWatts:   round1(t.CPUWatts),
 		GPUWatts:   round1(t.GPUWatts),
 	}

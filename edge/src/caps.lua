@@ -46,12 +46,16 @@ caps.WATCH = NAMESPACE .. ".pcwatchlist"
 caps.TOAST = NAMESPACE .. ".pctoast"
 -- #188: the load card (component `load`, "사용률") - one state row each, so
 -- the main screen's preview of a component card (its first three state rows,
--- a third of the width each; platform notes "화면 배치") reads CPU · GPU ·
--- 전력. State only, no commands: a hub without the definitions yet only skips
--- the rows (`caps.load`, emit's capability lookup). #194 (v20): the power
--- row is the standard powerMeter (`features.CAP_POWER_METER`); v17-v19's
--- text row `pcpowerdraw` stays on the account, in no profile.
+-- a third of the width each; platform notes "화면 배치") reads CPU · 메모리 ·
+-- GPU (#199, v21; up to v20 CPU · GPU · 전력). State only, no commands: a hub
+-- without the definitions yet only skips the rows (`caps.load`, emit's
+-- capability lookup). #194 (v20): the power row is the standard powerMeter
+-- (`features.CAP_POWER_METER`); v17-v19's text row `pcpowerdraw` stays on the
+-- account, in no profile.
 caps.LOAD_CPU = NAMESPACE .. ".pccpuload"
+-- #199: the memory row, second on the card; every OS reads memory, so no
+-- card goes without it (no `CARD_ROWS` axis).
+caps.LOAD_MEM = NAMESPACE .. ".pcmemload"
 caps.LOAD_GPU = NAMESPACE .. ".pcgpuload"
 
 -- Stable short keys -> capability id. `caps.load` returns the same keys.
@@ -66,6 +70,7 @@ caps.ids = {
   watch = caps.WATCH,
   toast = caps.TOAST,
   load_cpu = caps.LOAD_CPU,
+  load_mem = caps.LOAD_MEM,
   load_gpu = caps.LOAD_GPU,
 }
 

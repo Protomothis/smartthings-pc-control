@@ -113,7 +113,7 @@ func previewHistory(since time.Time) []telemetry.Sample {
 			return &r
 		}
 		out = append(out, telemetry.Sample{At: at, Telemetry: status.Telemetry{
-			CPUPercent: v(28, 18, 1.3), GPUPercent: v(12, 10, .7), CPUWatts: v(24, 9, 1.3), GPUWatts: v(18, 6, .7),
+			CPUPercent: v(28, 18, 1.3), MemPercent: v(46, 4, .2), GPUPercent: v(12, 10, .7), CPUWatts: v(24, 9, 1.3), GPUWatts: v(18, 6, .7),
 		}})
 	}
 	return out

@@ -40,7 +40,7 @@ type Config struct {
 	Activity ActivityConfig `json:"activity"`
 	// Media is the "media" object (#104): volume and media-key commands.
 	Media MediaConfig `json:"media"`
-	// Telemetry is the "telemetry" object (#188): CPU/GPU usage and power
+	// Telemetry is the "telemetry" object (#188): CPU/memory/GPU usage and power
 	// in the status, the sharing tab's switch.
 	Telemetry TelemetryConfig `json:"telemetry"`
 	// NotifyPC is the "notify_pc" object (#106); Presets the "presets"

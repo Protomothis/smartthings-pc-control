@@ -220,6 +220,9 @@ type Telemetry struct {
 	// 3D/compute engine.
 	CPUPercent *float64 `json:"cpu_percent"`
 	GPUPercent *float64 `json:"gpu_percent"`
+	// MemPercent (#199) is physical memory in use: total less available,
+	// over total.
+	MemPercent *float64 `json:"mem_percent"`
 	// CPUWatts is CPU package power; GPUWatts GPU board power.
 	CPUWatts *float64 `json:"cpu_watts"`
 	GPUWatts *float64 `json:"gpu_watts"`
@@ -240,7 +243,7 @@ type Telemetry struct {
 // Any reports whether at least one figure is known: "telemetry" is listed
 // in features only then. WattsReadable and GPUReadable are not figures.
 func (t Telemetry) Any() bool {
-	return t.CPUPercent != nil || t.GPUPercent != nil || t.CPUWatts != nil || t.GPUWatts != nil
+	return t.CPUPercent != nil || t.GPUPercent != nil || t.MemPercent != nil || t.CPUWatts != nil || t.GPUWatts != nil
 }
 
 // Gate is t as the status reports it under telemetry.enabled: the
