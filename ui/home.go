@@ -179,14 +179,7 @@ func homeCols(gtx C) int {
 func (u *UI) layoutHome(gtx C, s snapshot) D {
 	cols := homeCols(gtx)
 	items := u.homeItems(s, cols)
-	if cols == 1 {
-		return material.List(u.th, &u.homeList).Layout(gtx, len(items), func(gtx C, i int) D {
-			return homeInset(i, len(items)).Layout(gtx, items[i].w)
-		})
-	}
-	return material.List(u.th, &u.homeList).Layout(gtx, 1, func(gtx C, _ int) D {
-		return u.homeGrid(gtx, items, cols)
-	})
+	return u.homeList.Layout(gtx, 1, func(gtx C, _ int) D { return u.homeBody(gtx, items, cols) })
 }
 
 // homeGrid is the wide home screen: the masonry grid, centred and capped.
@@ -201,7 +194,12 @@ func (u *UI) homeGrid(gtx C, items []gridItem, cols int) D {
 // screenshot test).
 func (u *UI) homeColumn(gtx C, s snapshot) D {
 	cols := homeCols(gtx)
-	items := u.homeItems(s, cols)
+	return u.homeBody(gtx, u.homeItems(s, cols), cols)
+}
+
+// homeBody lays the home screen's items out in cols columns. The scrolling
+// list takes it as one row, so the bar knows its exact height (#200).
+func (u *UI) homeBody(gtx C, items []gridItem, cols int) D {
 	if cols > 1 {
 		return u.homeGrid(gtx, items, cols)
 	}

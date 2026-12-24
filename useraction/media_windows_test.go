@@ -120,6 +120,14 @@ func TestMediaBackendOrder(t *testing.T) {
 		t.Errorf("session saw %v, keys pressed %d times", got, len(*calls))
 	}
 
+	// The player may have acted on it already: a key press on top would
+	// undo a play/pause (#200).
+	result.err = errors.Join(Failed("no answer"), errVerbUnknown)
+	if m, _, code := runMain(t, "media", "playpause"); code != 1 || m["error"] != CodeFailed || len(*calls) != 2 {
+		t.Errorf("outcome unknown: exit %d, %v, keys pressed %d times", code, m, len(*calls))
+	}
+	result.err = Failed("WinRT: boom")
+
 	// Nobody handles it: the last error, or unsupported without one.
 	mediaBackends = []mediaBackend{session}
 	if m, _, code := runMain(t, "media", "stop"); code != 1 || m["error"] != CodeFailed {

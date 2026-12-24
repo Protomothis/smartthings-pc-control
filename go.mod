@@ -3,7 +3,7 @@ module github.com/Protomothis/smartthings-pc-control
 go 1.26.5
 
 require (
-	gioui.org v0.10.3
+	gioui.org v0.10.4-0.20261015042732-c170b581d523
 	golang.org/x/exp/shiny v0.0.0-20250408133849-7e4ce0ab07d0
 	golang.org/x/sys v0.47.0
 )
