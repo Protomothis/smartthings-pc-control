@@ -136,7 +136,7 @@ type logsPage struct {
 	openDir  widget.Clickable
 	report   widget.Clickable // 문제 보내기 (#175)
 	toEnd    widget.Clickable
-	list     widget.List
+	list     scrollList
 
 	// What is parsed: the source lines (compared by identity: a new read
 	// is a new slice), the rows, and the filtered view of them.
@@ -164,7 +164,6 @@ type logsPage struct {
 
 func newLogsPage() screen {
 	p := &logsPage{jump: true}
-	p.list.Axis = layout.Vertical
 	p.filter.SingleLine = true
 	return p
 }
@@ -450,8 +449,7 @@ func (p *logsPage) rowsView(gtx C, u *UI, loaded bool) D {
 	return layout.Stack{Alignment: layout.S}.Layout(gtx,
 		layout.Expanded(func(gtx C) D {
 			return layout.Inset{Top: 4, Bottom: 4}.Layout(gtx, func(gtx C) D {
-				l := material.List(th, &p.list)
-				d := l.Layout(gtx, len(p.view), func(gtx C, i int) D {
+				d := p.list.Layout(gtx, len(p.view), func(gtx C, i int) D {
 					return p.rowView(gtx, th, &p.rows[p.view[i]], stampW, compact)
 				})
 				p.away = p.list.Position.BeforeEnd
