@@ -2,7 +2,8 @@ package useraction
 
 // Now playing and per-session control (#117, media-notify.md §15). The
 // system media session — whatever Windows shows in its media flyout — is
-// read and controlled through the WinRT session manager (winrt.go):
+// read and controlled through the WinRT session manager (winrt.go), which
+// the process keeps on a thread of its own (mediathread.go):
 //
 //	user-action media info
 //	{"ok":true,"media":{"status":"playing","title":"…","artist":"…","album":"…","app":"Spotify"}}
@@ -110,10 +111,6 @@ type mediaSession interface {
 // Linux.
 var errNoMediaSessionAPI = errors.New("the Windows media session API is not available")
 
-// openSession returns the current session, or nil when there is none;
-// tests replace it.
-var openSession = openCurrentSession
-
 // ReadNowPlaying returns the current media session. No session is not an
 // error: the status is then MediaNone. The error is a *Error: unsupported
 // when this Windows has no session API, failed otherwise.
@@ -127,8 +124,10 @@ func ReadNowPlaying() (NowPlaying, error) {
 // manager looks different from one that stalls only its track
 // properties. A step that did not run is zero.
 type MediaReadSteps struct {
-	// Open covers activating the session manager, RequestAsync and
-	// GetCurrentSession.
+	// Open is the time until the session was at hand: waiting for the
+	// media thread, asking the kept manager for its current session and,
+	// on the first read or after a failure, requesting that manager. A
+	// read that was given up has all its time here.
 	Open       time.Duration
 	Status     time.Duration
 	Properties time.Duration
@@ -147,32 +146,38 @@ var stepClock = time.Now
 
 // ReadNowPlayingSteps is ReadNowPlaying plus the time each step took.
 func ReadNowPlayingSteps() (NowPlaying, MediaReadSteps, error) {
-	var (
+	type read struct {
 		np    NowPlaying
 		steps MediaReadSteps
-	)
-	err := runCOM(func() error {
-		start := stepClock()
-		s, err := openSession()
-		steps.Open = stepClock().Sub(start)
+	}
+	start := stepClock()
+	r, err := readOnMediaThread(media, func(c *mediaCall) (r read, err error) {
+		s, err := c.session()
+		r.steps.Open = stepClock().Sub(start)
 		if err != nil {
-			return err
+			return r, err
 		}
 		if s == nil {
-			np = NowPlaying{Status: MediaNone}
-			return nil
+			r.np = NowPlaying{Status: MediaNone}
+			return r, nil
 		}
 		defer s.Close()
-		np, err = readSession(s, &steps)
-		return err
+		if r.np, err = readSession(s, &r.steps); err != nil {
+			c.noteStatus(err)
+			return r, err
+		}
+		return r, nil
 	})
 	if err != nil {
-		if errors.Is(err, errNoMediaSessionAPI) {
-			return NowPlaying{}, steps, Unsupported("%v", err)
+		if r.steps.Open == 0 {
+			r.steps.Open = stepClock().Sub(start)
 		}
-		return NowPlaying{}, steps, Failed("media session: %v", err)
+		if errors.Is(err, errNoMediaSessionAPI) {
+			return NowPlaying{}, r.steps, Unsupported("%v", err)
+		}
+		return NowPlaying{}, r.steps, Failed("media session: %v", err)
 	}
-	return np, steps, nil
+	return r.np, r.steps, nil
 }
 
 // readSession reads status, track and app, timing each step into steps.
@@ -234,46 +239,50 @@ func sessionOutcome(verb, before string) (after string, noop bool) {
 // to the current session. It does not handle the verb — so the media keys
 // get it — when there is no session or the app declines the request. The
 // reply fields are the state the session is left in and its app:
-// {"status":"paused","app":"Spotify"}.
+// {"status":"paused","app":"Spotify"}. An error that matches
+// errVerbUnknown means the app may have acted on the verb already, so no
+// other backend may send it again.
 func sendSessionMedia(verb string) (bool, map[string]any, error) {
-	var (
-		handled bool
-		fields  map[string]any
-	)
-	err := runCOM(func() error {
-		s, err := openSession()
+	// fields stays nil while the verb is not handled.
+	fields, err := verbOnMediaThread(media, func(c *mediaCall) (map[string]any, error) {
+		s, err := c.session()
 		if err != nil || s == nil {
-			return err
+			return nil, err
 		}
 		defer s.Close()
 		before, err := s.Status()
 		if err != nil {
-			return err
+			c.noteStatus(err)
+			return nil, err
 		}
 		if before == MediaNone {
-			return nil
+			return nil, nil
 		}
 		after, noop := sessionOutcome(verb, before)
 		if !noop {
+			if !c.commit() {
+				return nil, errMediaBusy // too late: the caller has left
+			}
 			ok, err := s.Control(verb)
 			if err != nil || !ok {
-				return err
+				return nil, err
 			}
 		}
-		handled = true
-		fields = map[string]any{"status": after}
+		fields := map[string]any{"status": after}
 		if app := AppDisplayName(s.AppID()); app != "" {
 			fields["app"] = app
 		}
-		return nil
+		return fields, nil
 	})
-	if err != nil {
-		if errors.Is(err, errNoMediaSessionAPI) {
-			return false, nil, nil // nothing to try: the keys it is
-		}
-		return false, nil, Failed("media session: %v", err)
+	switch {
+	case err == nil:
+		return fields != nil, fields, nil
+	case errors.Is(err, errNoMediaSessionAPI):
+		return false, nil, nil // nothing to try: the keys it is
+	case errors.Is(err, errVerbUnknown):
+		return false, nil, errors.Join(Failed("media session: %v", err), errVerbUnknown)
 	}
-	return handled, fields, nil
+	return false, nil, Failed("media session: %v", err)
 }
 
 // knownApps maps a fragment of a lower-cased AppUserModelID to the name

@@ -2,6 +2,12 @@
 
 Windows 서비스·트레이 앱의 변경 이력입니다. SmartThings Edge 드라이버는 버전이 따로 돌므로 [edge/CHANGELOG.md](edge/CHANGELOG.md)에 기록합니다.
 
+## [Unreleased]
+
+### 수정
+
+- 유튜브 등에서 자주 건너뛰거나 탐색하면 앱과 Windows `재생 세션 관리자` 서비스의 CPU 사용률이 계속 올라가던 문제 (#200)
+
 ## [v1.3.1] - 2026-12-19
 
 ### 추가

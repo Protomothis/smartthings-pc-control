@@ -5,7 +5,8 @@ package useraction
 // session (nowplaying.go): the verb is sent to the app Windows shows in its
 // media flyout, which knows play from pause. Without a session, or when the
 // app declines, the last backend presses the media key with SendInput, the
-// same key a keyboard's play/pause or next-track button sends.
+// same key a keyboard's play/pause or next-track button sends — unless the
+// app may have acted on the verb already (errVerbUnknown, #200).
 //
 // Windows has one play/pause toggle key, so on the key path "play" and
 // "pause" both send VK_MEDIA_PLAY_PAUSE: pressing "pause" while nothing
@@ -14,6 +15,7 @@ package useraction
 // `user-action media info` reads the session instead (nowplaying.go).
 
 import (
+	"errors"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -94,7 +96,8 @@ func mediaKeyInputs(vk uint16) []keyboardInput {
 // mediaBackend is one way to carry out a media verb. send reports
 // handled=false when the verb is not its to handle here (no media session
 // to address, say), so the next backend gets it; an error means it tried
-// and failed, and the next backend still gets a chance. fields are merged
+// and failed, and the next backend still gets a chance — except after
+// errVerbUnknown, when a second try could undo the first. fields are merged
 // into the reply of the backend that handled it.
 type mediaBackend struct {
 	name string // the reply's "via"
@@ -153,6 +156,9 @@ func mediaHandler(req Request) (map[string]any, error) {
 		handled, fields, err := b.send(req.Verb)
 		if err != nil {
 			lastErr = err
+			if errors.Is(err, errVerbUnknown) {
+				break
+			}
 			continue
 		}
 		if handled {

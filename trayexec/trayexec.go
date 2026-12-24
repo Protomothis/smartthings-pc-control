@@ -145,8 +145,9 @@ func Start(o Options) (stop func()) {
 }
 
 // runJob runs one job on an OS thread of its own. The handlers set COM up
-// themselves, each the way it needs (core audio and the media session in
-// the MTA, ShellExecute for a url preset in an STA), exactly as they did
+// themselves, each the way it needs (core audio in the MTA, ShellExecute
+// for a url preset in an STA; the media session has a thread of its own,
+// useraction/mediathread.go), exactly as they did
 // in the subcommand's process; one shared worker thread initialised for
 // either would break the other (RPC_E_CHANGED_MODE). The goroutine never
 // unlocks, so Go ends the thread with it and whatever a handler left

@@ -18,11 +18,14 @@ func openDefaultEndpoint() (audioEndpoint, error) {
 // withCOM just runs f: there is no COM apartment to set up.
 func withCOM(f func() error) error { return f() }
 
-// openCurrentSession has no media session API on Linux; the readers
+// newSessionManager has no media session API on Linux; the readers
 // answer "unsupported" for it.
-func openCurrentSession() (mediaSession, error) {
+func newSessionManager() (sessionManager, error) {
 	return nil, errNoMediaSessionAPI
 }
+
+// enterMTA has nothing to set up on the media thread.
+func enterMTA() error { return nil }
 
 // windowsBase is the last element of a Windows path, as filepath.Base
 // splits it on Windows: trailing backslashes dropped, then what follows
