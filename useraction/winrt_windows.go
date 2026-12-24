@@ -374,7 +374,7 @@ func openMediaServices() []windows.Handle {
 	if err != nil {
 		return nil
 	}
-	defer windows.CloseServiceHandle(scm)
+	defer func() { _ = windows.CloseServiceHandle(scm) }()
 	var need, n uint32
 	const types = windows.SERVICE_WIN32 | serviceUserInstance
 	// The first call only asks for the size; leave some room for services
