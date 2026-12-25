@@ -45,7 +45,9 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: the image decides luacheck's version, and a newer
+    # one can fail Lua nobody touched. Bump it on purpose.
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: edge
@@ -81,9 +83,14 @@ jobs:
       # edge/ (the job's working directory): the runner and the contract
       # tests resolve tests/, src/ and ../testdata relative to it.
       - name: Install Lua 5.3 and luacheck
+        # The image's own package index first: `apt-get update` fails when any
+        # one repository does, also those that have nothing to do with Lua.
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends lua5.3 lua-check
+          pkgs="lua5.3 lua-check"
+          sudo apt-get install -y --no-install-recommends $pkgs || {
+            sudo apt-get update || true
+            sudo apt-get install -y --no-install-recommends $pkgs
+          }
           lua5.3 -v
           luacheck --version
 
@@ -168,7 +175,10 @@ jobs:
             exit 1
           fi
 
+      # Only a run with a token uses it; without one an npm hiccup here would
+      # stop the zip and the release for nothing.
       - name: Install the SmartThings CLI
+        if: ${{ env.SMARTTHINGS_TOKEN != '' }}
         run: npm i -g @smartthings/cli
 
       # The package is the comment-stripped tree (#129), which the test job
