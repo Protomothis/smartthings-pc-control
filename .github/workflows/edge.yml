@@ -177,9 +177,10 @@ jobs:
 
       # Only a run with a token uses it; without one an npm hiccup here would
       # stop the zip and the release for nothing.
+      # Pinned: 2.x and later need Node 24, this job sets up 22.
       - name: Install the SmartThings CLI
         if: ${{ env.SMARTTHINGS_TOKEN != '' }}
-        run: npm i -g @smartthings/cli
+        run: npm i -g @smartthings/cli@1.10.6
 
       # The package is the comment-stripped tree (#129), which the test job
       # ran the whole suite against. Prints raw vs built sizes.
