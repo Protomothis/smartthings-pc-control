@@ -1,16 +1,17 @@
 name: CI
 
 # Runs gofmt, vet, test, the same cgo-free build as the release workflow and
-# golangci-lint on every push to main and the milestone/* integration
-# branches, and on pull requests to main. The weekly -race run is race.yml.
+# golangci-lint on every branch push and on pull requests to main. Work
+# branches included: a fix/ or feat/ branch is green before it is merged into
+# its milestone, not red after. scripts/check.sh runs the same checks locally.
+# The -race run is race.yml.
 # Besides catching regressions early, this keeps the Go build/module
 # cache warm so a later v* tag build (release.yml) restores it instead of
 # compiling everything from scratch.
 on:
   push:
     branches:
-      - main
-      - 'milestone/**'
+      - '**'
   pull_request:
     branches:
       - main

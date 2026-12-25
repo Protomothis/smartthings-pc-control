@@ -14,10 +14,11 @@ on:
   # nothing at all - silently. The job is a checkout, one npm package, two apt
   # packages and a handful of Lua runs, about a minute, so running it on a push
   # that changed only Go code costs less than that failure mode.
+  # Every branch, like ci.yml: luacheck is easy to miss locally, and a work
+  # branch should show it before the merge into its milestone.
   push:
     branches:
-      - main
-      - 'milestone/**'
+      - '**'
     tags:
       - 'edge-v*'
   # Pull requests have no tags to worry about, so they do get filtered.

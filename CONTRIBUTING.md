@@ -3,8 +3,8 @@
 ## 브랜치
 
 - `main`은 릴리스된 코드다. 릴리스 태그(`vX.Y.Z`, `edge-vX.Y.Z`)는 여기서만 단다.
-- 한 릴리스의 작업은 `milestone/vX.Y.Z` 브랜치에 모은다. CI는 `main`과 `milestone/**` 푸시, `main`으로 가는 PR에서 돈다.
-- 작업마다 마일스톤 브랜치에서 짧은 브랜치를 딴다(`feat/123-…`, `fix/…`, `edge/…`, `gui/…`, `docs/…`, `test/…`, `ci/…`). 끝나면 `Merge <브랜치> into milestone/vX.Y.Z (#n)`로 합치고 지운다.
+- 한 릴리스의 작업은 `milestone/vX.Y.Z` 브랜치에 모은다. CI는 모든 브랜치 푸시와 `main`으로 가는 PR에서 돈다. 레이스 검사는 `milestone/**` 푸시와 매주 월요일 `main`에서 돈다.
+- 작업마다 마일스톤 브랜치에서 짧은 브랜치를 딴다(`feat/123-…`, `fix/…`, `edge/…`, `gui/…`, `docs/…`, `test/…`, `ci/…`). 끝나면 푸시해 CI가 통과한 것을 보고 `Merge <브랜치> into milestone/vX.Y.Z (#n)`로 합치고 지운다.
 - 마일스톤은 사용자 테스트가 끝난 뒤 `main`에 합치고 태그를 단다. rc 태그(`-rc1`)는 시험판으로 나간다.
 
 ## 커밋
@@ -17,12 +17,19 @@
 
 ## 테스트
 
+푸시 전에 CI와 같은 검사를 한 번에 돌린다. 훅을 켜 두면 브랜치를 푸시할 때마다 자동으로 돈다(클론마다 한 번 설정).
+
+```bash
+scripts/check.sh                            # 전부. go 또는 edge만 돌릴 수도 있다
+git config core.hooksPath .githooks         # 푸시 전 자동 실행
+```
+
 Go 쪽은 cgo 없이 빌드된다(v1.2.4의 Gio UI부터, #165). C 컴파일러는 `go test -race`와 아래 리소스 재생성에만 필요하다.
 
 ```bash
 gofmt -l .                                         # 비어 있어야 한다
 CGO_ENABLED=0 go vet ./... && CGO_ENABLED=0 go test ./...
-golangci-lint run ./...                            # 설정은 .golangci.yml
+scripts/check.sh go                                # 위 전부와 CI와 같은 버전의 golangci-lint(.golangci.yml)
 go test ./service -run TestContract -update        # /st/v1 계약을 바꿨을 때 testdata/st-v1 다시 쓰기
 CGO_ENABLED=0 go build -ldflags="-s -w -H=windowsgui -X main.Version=dev" -o smartthings-pc-control.exe .
 ```
@@ -73,6 +80,7 @@ node tools/gen-profiles.js --check      # 생성된 프로필이 템플릿과 �
 - **버그를 고치면 회귀 테스트 1개**를 같은 커밋에 넣는다.
 - 반드시 지키는 것: 외부 계약(`/st/v1`, 푸시, 설정 마이그레이션 — 가능하면 golden), 보안 경계(인증, 시크릿 유출, CSRF·Host, 셸 해석 금지), 상태 기계(유예·예약·전환·awake·로그인), 파서, Edge 플랫폼 규칙.
 - 하지 않는 것: 상수·인자 목록을 그대로 다시 적는 단언, 번역 문장 통째 비교(키 존재·서식 동사 일치와 golden 몇 개로), 개수 하드코딩, 생성기를 다시 구현한 비교(`check-profiles`가 본다), 화면 레이아웃 세부(화면은 아래 스크린샷으로 본다), Win32 호출 자체.
+- 시간에 기대지 않는다. 고정된 `Sleep` 뒤에 "일어났다"를 단언하지 않고 조건이 될 때까지 기다린다(한도는 10초). 가짜 시계는 `testing/synctest`를 먼저 쓴다. 테스트가 띄운 고루틴은 테스트가 끝나기 전에 끝나야 한다. 실패를 다시 돌려 넘기지 말고 원인을 고친다.
 - 같은 모양의 경우가 여럿이면 테스트 함수 여러 개 대신 표 하나로. 루트 `service` 패키지의 통합 테스트가 표면(`stapi`·`webui`·`tgcontrol`)만의 동작을 보려고 테스트 전용 메서드를 늘리지 않는다 — 그 패키지에서 가짜 `Deps`로 돈다.
 
 ## Edge 드라이버 빌드와 배포

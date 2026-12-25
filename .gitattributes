@@ -23,6 +23,7 @@
 *.md     text eol=lf
 *.js     text eol=lf
 *.sh     text eol=lf
+.githooks/* text eol=lf
 *.tmpl   text eol=lf
 *.golden text eol=lf
 *.html   text eol=lf
