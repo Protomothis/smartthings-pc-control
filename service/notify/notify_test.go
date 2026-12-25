@@ -63,6 +63,7 @@ func (s *fakeSink) calls() int {
 type fakeClock struct {
 	mu     sync.Mutex
 	t      time.Time
+	read   time.Time // what now last returned
 	sleeps []time.Duration
 	timers []fakeTimer
 }
@@ -72,11 +73,12 @@ type fakeTimer struct {
 	ch chan time.Time
 }
 
-func newFakeClock(t time.Time) *fakeClock { return &fakeClock{t: t} }
+func newFakeClock(t time.Time) *fakeClock { return &fakeClock{t: t, read: t} }
 
 func (c *fakeClock) now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.read = c.t
 	return c.t
 }
 
@@ -96,11 +98,13 @@ func (c *fakeClock) advance(d time.Duration) {
 	c.fire()
 }
 
+// after counts d from the last reading, which is what the worker worked d
+// out from: an advance between the two must not push the deadline back.
 func (c *fakeClock) after(d time.Duration) <-chan time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	ch := make(chan time.Time, 1)
-	c.timers = append(c.timers, fakeTimer{at: c.t.Add(d), ch: ch})
+	c.timers = append(c.timers, fakeTimer{at: c.read.Add(d), ch: ch})
 	c.fire()
 	return ch
 }

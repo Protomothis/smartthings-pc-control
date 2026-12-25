@@ -282,8 +282,12 @@ func (b *Bus) run() {
 	var pending []Event
 	for {
 		if len(pending) == 0 {
-			b.tick()
-			timer := b.arm()
+			// One reading for both: a deadline that passes in between is
+			// then in arm's past and fires at once. With a second reading
+			// arm took it for over already and slept holdRecheck instead.
+			now := b.now()
+			b.tick(now)
+			timer := b.arm(now)
 			select {
 			case <-b.ctx.Done():
 				return
@@ -330,7 +334,7 @@ func (b *Bus) drain(pending []Event) []Event {
 func (b *Bus) process(ev Event) {
 	// Deadlines that passed while waiting go first, so a closed window's
 	// summary or a finished quiet window's digest precedes newer events.
-	b.tick()
+	b.tick(b.now())
 	// 1. category filter (hot-reloaded config)
 	if !b.config().Enabled(ev.Category, ev.Kind) {
 		return
@@ -354,8 +358,7 @@ func (b *Bus) pass(ev Event) {
 // tick handles every deadline that has passed: it closes expired
 // aggregation windows and, once neither quiet hours nor a mute is in force
 // any more, releases the held backlog as a digest.
-func (b *Bus) tick() {
-	now := b.now()
+func (b *Bus) tick(now time.Time) {
 	b.closeWindows(now, false)
 	if b.heldCount() > 0 {
 		if blocked, _ := b.blocked(now); !blocked {
@@ -364,10 +367,11 @@ func (b *Bus) tick() {
 	}
 }
 
-// arm returns the timer channel for the nearest deadline, re-arming only
-// when the deadline moved. nil means there is nothing to wait for.
-func (b *Bus) arm() <-chan time.Time {
-	at := b.nextDeadline()
+// arm returns the timer channel for the nearest deadline after now (the
+// last tick's), re-arming only when the deadline moved. nil means there is
+// nothing to wait for.
+func (b *Bus) arm(now time.Time) <-chan time.Time {
+	at := b.nextDeadline(now)
 	if at.IsZero() {
 		b.timer, b.timerAt = nil, time.Time{}
 		return nil
@@ -378,13 +382,14 @@ func (b *Bus) arm() <-chan time.Time {
 	return b.timer
 }
 
-// nextDeadline is the earliest moment tick has work to do, or zero.
-func (b *Bus) nextDeadline() time.Time {
+// nextDeadline is the earliest moment after now tick has work to do, or
+// zero.
+func (b *Bus) nextDeadline(now time.Time) time.Time {
 	var at time.Time
 	for _, w := range b.windows {
 		at = earliest(at, w.until)
 	}
-	if d := b.heldDeadline(b.now()); !d.IsZero() {
+	if d := b.heldDeadline(now); !d.IsZero() {
 		at = earliest(at, d)
 	}
 	return at
