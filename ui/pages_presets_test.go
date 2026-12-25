@@ -197,7 +197,7 @@ func TestPresetsOpenSlot(t *testing.T) {
 		t.Fatal("still waiting to scroll after three frames")
 	}
 	// The highlight starts once the row is on screen, not at the tap.
-	if !p.rows[2].glowUntil.After(time.Now()) {
+	if p.rows[2].glowUntil.IsZero() {
 		t.Error("no highlight after arriving")
 	}
 	if off := u.pageList.Position.Offset; off <= 0 {

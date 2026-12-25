@@ -258,7 +258,8 @@ func TestWebUI(t *testing.T) {
 	if v, _ := w.View("en"); len(v.Cards) != 1 || v.Cards[0].Buttons[0].ID != "enable" {
 		t.Errorf("disabled view %+v", v)
 	}
-	// Absent: nothing at all.
+	// Absent: nothing at all. The start's follow-up reads root.
+	e.follows.Wait()
 	e.root = fakeRoot(t, "", "", "")
 	e.detect()
 	if _, ok := w.View("en"); ok {

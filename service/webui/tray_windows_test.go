@@ -44,7 +44,7 @@ func trayPost(t *testing.T, base, path string, body any) (status int, reply []by
 	}
 	req, _ := http.NewRequest("POST", base+path, &buf)
 	req.Header.Set("X-Requested-With", "XMLHttpRequest")
-	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
 	if err != nil {
 		// Also called from goroutines, where t.Fatal must not be.
 		t.Error(err)
@@ -62,6 +62,7 @@ func TestTrayPollAndResult(t *testing.T) {
 	peer := trustedTray()
 	peer.Admin = false
 	s, srv := trayEndpointSetup(t, config.Config{Port: 5001}, &peer)
+	s.trays.PollWait = 10 * time.Second // the poll must still be there when the job comes
 
 	type outcome struct {
 		line []byte
@@ -77,12 +78,12 @@ func TestTrayPollAndResult(t *testing.T) {
 		}
 		polled <- r
 	}()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for !s.trays.Connected(1) && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		line, err := s.trays.Do(ctx, 1, []string{"audio", "mute", "on"})
 		done <- outcome{line, err}
@@ -104,6 +105,7 @@ func TestTrayPollAndResult(t *testing.T) {
 		t.Errorf("late result: %d, want 404", code)
 	}
 	// Nothing queued: the poll ends with 204.
+	s.trays.PollWait = 50 * time.Millisecond
 	if code, _ := trayPost(t, srv.URL, trayexec.PathPoll, nil); code != http.StatusNoContent {
 		t.Errorf("empty poll: %d, want 204", code)
 	}

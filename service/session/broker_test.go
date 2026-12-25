@@ -117,15 +117,18 @@ func TestBrokerOtherSessionNeverSeesJob(t *testing.T) {
 	defer cancel2()
 	jobs := make(chan Job, 1)
 	go func() {
-		if j, ok := b.Poll(ctx2, 1, 1000); ok {
-			jobs <- j
+		for ctx2.Err() == nil {
+			if j, ok := b.Poll(ctx2, 1, 1000); ok {
+				jobs <- j
+				return
+			}
 		}
 	}()
 	waitConnected(t, b, 1)
 	result := make(chan error, 1)
+	dctx, dcancel := context.WithCancel(context.Background())
+	defer dcancel()
 	go func() {
-		dctx, dcancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-		defer dcancel()
 		_, err := b.Do(dctx, 1, []string{"media", "next"})
 		result <- err
 	}()
@@ -133,8 +136,9 @@ func TestBrokerOtherSessionNeverSeesJob(t *testing.T) {
 	if err := b.Reply(2, j.ID, []byte(`{"ok":true}`)); !errors.Is(err, ErrUnknownJob) {
 		t.Errorf("reply from session 2: %v, want ErrUnknownJob", err)
 	}
-	if err := <-result; !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("Do after a foreign reply: %v, want the timeout", err)
+	dcancel()
+	if err := <-result; !errors.Is(err, context.Canceled) {
+		t.Errorf("Do after a foreign reply: %v, want it still waiting until cancelled", err)
 	}
 	if err := b.Reply(1, j.ID, []byte(`{"ok":true}`)); !errors.Is(err, ErrUnknownJob) {
 		t.Errorf("late reply: %v, want ErrUnknownJob", err)

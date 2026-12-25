@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -13,7 +14,14 @@ func diagClient(t *testing.T, h http.HandlerFunc) *Client {
 	t.Helper()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
+	setDiagTimeout(t, 30*time.Second)
 	return &Client{base: srv.URL, http: srv.Client()}
+}
+
+func setDiagTimeout(t *testing.T, d time.Duration) {
+	saved := diagTimeout
+	diagTimeout = d
+	t.Cleanup(func() { diagTimeout = saved })
 }
 
 func TestClientDiagProcess(t *testing.T) {
@@ -71,12 +79,9 @@ func TestClientDiagProcessTimesOut(t *testing.T) {
 		}
 	})
 	defer close(done)
-	start := time.Now()
-	if _, err := c.DiagProcess(); err == nil {
-		t.Fatal("no error from a silent service")
-	}
-	if d := time.Since(start); d > diagTimeout+time.Second {
-		t.Errorf("took %v", d)
+	setDiagTimeout(t, 50*time.Millisecond)
+	if _, err := c.DiagProcess(); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want the deadline", err)
 	}
 }
 

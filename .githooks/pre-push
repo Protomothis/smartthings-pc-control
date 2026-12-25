@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Runs scripts/check.sh before branches are pushed, so that CI is not the
+# first to see a lint error. Tags and deletions pass: a tag sits on a commit
+# that was checked as a branch. It checks the working tree.
+# Turn it on per clone: git config core.hooksPath .githooks
+# Skip it once: git push --no-verify
+branches=0
+while read -r _ sha ref _; do
+  case "$sha" in *[!0]*) ;; *) continue ;; esac
+  case "$ref" in refs/heads/*) branches=1 ;; esac
+done
+[ "$branches" = 0 ] && exit 0
+exec "$(git rev-parse --show-toplevel)/scripts/check.sh"

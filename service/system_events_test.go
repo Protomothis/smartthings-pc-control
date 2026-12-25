@@ -435,12 +435,14 @@ func TestUpdateCheckerKick(t *testing.T) {
 	c := newUpdateChecker(filepath.Join(t.TempDir(), "state.json"), "v0.3.4")
 	c.URL = srv.URL
 	c.After = func(time.Duration) <-chan time.Time { return nil } // never
-	stop := make(chan struct{})
-	defer close(stop)
-	go c.Run(stop)
+	// Run ends before the test does: a check that is still going writes
+	// state.json and emits.
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() { defer close(done); c.Run(stop) }()
+	defer func() { close(stop); <-done }()
 	c.Kick()
 	c.Kick() // folds into the pending one or runs after it; never blocks
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for srv.hits.Load() == 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}

@@ -55,6 +55,11 @@ func (f *fakePVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		conn, buf, _ := w.(http.Hijacker).Hijack()
 		fmt.Fprintf(buf, "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: 13\r\nConnection: close\r\n\r\n{\"data\":null}", reason, reasonS)
 		buf.Flush()
+		// The client hangs up first (Connection: close). Closing right after
+		// the write can reset the connection on Windows, and the reset
+		// overtakes the answer.
+		_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+		_, _ = io.Copy(io.Discard, conn)
 		conn.Close()
 		return
 	}

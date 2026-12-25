@@ -77,6 +77,9 @@ type Ext struct {
 	mu    sync.Mutex
 	st    state
 	clock clock
+
+	// follows are the running follow goroutines (the tests wait for them).
+	follows sync.WaitGroup
 }
 
 // New is the extension over opts.

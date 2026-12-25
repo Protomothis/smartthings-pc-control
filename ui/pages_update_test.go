@@ -110,14 +110,17 @@ func updateUI(t *testing.T, version string, f *fakeUpdater) (*UI, *updatePage, *
 // settle runs the window tasks until cond holds.
 func settle(t *testing.T, u *UI, cond func() bool) {
 	t.Helper()
-	for range 200 {
+	deadline := time.Now().Add(10 * time.Second)
+	for {
 		u.runTasks()
 		if cond() {
 			return
 		}
+		if time.Now().After(deadline) {
+			t.Fatal("condition never held")
+		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	t.Fatal("condition never held")
 }
 
 // frame lays the page out once, without a GPU.
@@ -274,7 +277,7 @@ func TestUpdatePageApply(t *testing.T) {
 		}
 		frame(u)
 		settle(t, u, func() bool { return !p.running })
-		time.Sleep(20 * time.Millisecond) // quit runs on its own goroutine
+		settle(t, u, func() bool { return quits.Load() > 0 }) // quit runs on its own goroutine
 		if quits.Load() != 1 {
 			t.Errorf("quit %d times", quits.Load())
 		}

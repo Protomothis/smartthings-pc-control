@@ -41,7 +41,11 @@ func TestDaemonWaitsForSetupThenServes(t *testing.T) {
 	done := make(chan int, 1)
 	go func() { done <- d.run(ctx) }()
 
-	time.Sleep(100 * time.Millisecond)
+	// It has said that it waits; then a few polls' time to do it wrong.
+	for deadline := time.Now().Add(10 * time.Second); len(plat.notes()) < 2 && time.Now().Before(deadline); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(5 * d.poll)
 	select {
 	case <-d.started:
 		t.Fatal("served without a secret")
@@ -61,7 +65,7 @@ func TestDaemonWaitsForSetupThenServes(t *testing.T) {
 	}
 	select {
 	case <-d.started:
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("did not start after setup")
 	}
 	addr := <-addrs

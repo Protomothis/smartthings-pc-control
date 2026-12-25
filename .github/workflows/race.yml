@@ -1,14 +1,17 @@
 name: Race detector
 
-# `go test -race ./...` once a week. The race detector needs cgo (the app
-# itself builds without it since #165); the windows-latest image ships MinGW
-# gcc for it. The instrumented run is several times slower than ci.yml's
-# tests, so it is not on the push path.
+# `go test -race ./...` on every push to a milestone branch and once a week
+# on main. The race detector needs cgo (the app itself builds without it
+# since #165); the windows-latest image ships MinGW gcc for it.
 #
-# GitHub runs scheduled workflows on the default branch (main) only. To race a
-# milestone branch before it is merged, start this workflow by hand from the
-# Actions tab and pick the branch (workflow_dispatch).
+# The milestone push is the one that counts: a scheduled run belongs to no
+# commit, and one racing test kept it red for six weeks before anybody
+# looked, which would have hidden a race in the app as well. It takes about
+# three minutes. For a work branch, start it by hand (workflow_dispatch).
 on:
+  push:
+    branches:
+      - 'milestone/**'
   schedule:
     - cron: '17 3 * * 1' # Mondays 03:17 UTC (12:17 KST)
   workflow_dispatch:

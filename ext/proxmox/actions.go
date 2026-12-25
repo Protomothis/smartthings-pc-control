@@ -141,7 +141,7 @@ func (e *Ext) act(ctx context.Context, lang, action string, vmid int) (string, e
 	e.mu.Unlock()
 	e.logf("Proxmox: %s %s (%d) asked", action, g.Name, vmid)
 	// The task outlives the request (a Telegram press, a WebUI post).
-	go e.follow(context.WithoutCancel(ctx), c, s.det.Node, upid, action, g)
+	e.follows.Go(func() { e.follow(context.WithoutCancel(ctx), c, s.det.Node, upid, action, g) })
 	return tr(lang,
 		fmt.Sprintf("%s %s 요청함", guestName(g), map[string]string{actStart: "시작", actShutdown: "종료"}[action]),
 		fmt.Sprintf("%s: %s requested", guestName(g), action)), nil

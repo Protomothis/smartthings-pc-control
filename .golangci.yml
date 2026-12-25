@@ -1,8 +1,9 @@
 # golangci-lint v2 configuration (CI pins the version in .github/workflows/ci.yml).
 #
-# Run locally from the repository root (no cgo needed since the Gio UI, #165):
+# Run locally from the repository root (no cgo needed since the Gio UI, #165);
+# this builds the version CI pins, so nothing has to be installed:
 #
-#   golangci-lint run ./...
+#   scripts/check.sh go
 #
 # The exclusions below are deliberate and each says why. They were written
 # when the linters were introduced (#124) so that CI starts green without a
@@ -39,6 +40,7 @@ linters:
         - (*net/http.Server).Shutdown
         - (*os.Process).Release
         - golang.org/x/sys/windows.CloseHandle
+        - golang.org/x/sys/windows.CloseServiceHandle
         - golang.org/x/sys/windows.LocalFree
         - golang.org/x/sys/windows.DestroyEnvironmentBlock
         # Writing an HTTP response or a log line: if the client or console is

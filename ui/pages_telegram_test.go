@@ -183,8 +183,10 @@ func TestStepTime(t *testing.T) {
 func TestTelegramActions(t *testing.T) {
 	api := &tgConfigAPI{configAPI: &configAPI{cfg: tgConfig()},
 		chats: []gui.TelegramChat{{ChatID: "55", Title: "집"}}}
-	u, p := tgUI(t, api.configAPI)
-	u.api = api
+	u := formUI(t, api.configAPI)
+	u.api = api // before open: the page asks the service in the background
+	u.open(pageTelegram)
+	p := u.pages[pageTelegram].(*tgPage)
 	p.chat.SetText(" 42 ")
 	p.sendTest(u)
 	waitTasks(t, u, func() bool { return !p.testBusy })

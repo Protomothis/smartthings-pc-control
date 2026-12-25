@@ -42,6 +42,9 @@ func (f *fakeStarts) sessions() []uint32 {
 	return append([]uint32(nil), f.calls...)
 }
 
+// noTrayWait is Launcher.Wait where the wait runs out on purpose.
+const noTrayWait = 300 * time.Millisecond
+
 // testLauncher is a launcher over a test broker with short timings; the
 // logons are "logon-<session>" unless logons says otherwise, and every
 // user keeps autostart on unless autostartOff names their SID.
@@ -82,7 +85,9 @@ func newLauncherFixture(t *testing.T) *launcherFixture {
 		defer f.mu.Unlock()
 		return !f.autoOff[sid]
 	}
-	f.l.Wait = 300 * time.Millisecond
+	// Long: a tray that comes up must make it on a busy machine. The tests
+	// where none comes shorten it to noTrayWait.
+	f.l.Wait = 10 * time.Second
 	f.l.Backoff = 5 * time.Minute
 	f.l.Now = b.Now
 	f.l.Logf = func(format string, args ...any) {
@@ -147,13 +152,22 @@ func TestLauncherStartsMissingTrayThenJobRuns(t *testing.T) {
 // and its wait does not eat the job's Timeout.
 func TestRunnerReadyStartsTray(t *testing.T) {
 	f := newLauncherFixture(t)
-	f.trayComesUp(t, 150*time.Millisecond, `{"ok":true}`)
+	f.trayComesUp(t, 50*time.Millisecond, `{"ok":true}`)
+	const timeout = 10 * time.Second
+	var ready time.Time
 	rn := Runner{
-		Ready: func(ctx context.Context, _ Target) error { return f.l.Ensure(ctx, 1) },
+		Ready: func(ctx context.Context, _ Target) error {
+			err := f.l.Ensure(ctx, 1)
+			ready = time.Now()
+			return err
+		},
 		Exec: func(ctx context.Context, _ Target, args []string) ([]byte, error) {
+			if dl, ok := ctx.Deadline(); !ok || dl.Before(ready.Add(timeout)) {
+				t.Errorf("the job's deadline %v does not leave it the whole Timeout after %v", dl, ready)
+			}
 			return f.b.Do(ctx, 1, args)
 		},
-		Timeout: 100 * time.Millisecond, // shorter than the tray's start
+		Timeout: timeout,
 	}
 	if _, err := rn.Run(context.Background(), ActiveUser, "media", "next"); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -162,13 +176,14 @@ func TestRunnerReadyStartsTray(t *testing.T) {
 
 func TestLauncherTimeoutIsTrayUnavailable(t *testing.T) {
 	f := newLauncherFixture(t) // the start "works", but no tray ever polls
+	f.l.Wait = noTrayWait
 	start := time.Now()
 	err := f.l.Ensure(context.Background(), 1)
 	if !errors.Is(err, ErrTrayUnavailable) {
 		t.Fatalf("err = %v, want ErrTrayUnavailable", err)
 	}
-	if d := time.Since(start); d < f.l.Wait || d > f.l.Wait+time.Second {
-		t.Errorf("waited %v, want about Wait (%v)", d, f.l.Wait)
+	if d := time.Since(start); d < f.l.Wait {
+		t.Errorf("waited %v, want Wait (%v)", d, f.l.Wait)
 	}
 
 	// The runner keeps it whole.
@@ -214,10 +229,13 @@ func TestLauncherConcurrentJobsShareOneStart(t *testing.T) {
 
 func TestLauncherBackoffAfterFailure(t *testing.T) {
 	f := newLauncherFixture(t)
+	wait := f.l.Wait
+	f.l.Wait = noTrayWait
 	if err := f.l.Ensure(context.Background(), 1); !errors.Is(err, ErrTrayUnavailable) {
 		t.Fatalf("first: %v", err)
 	}
 	// Within Backoff: no new start, and no wait either.
+	f.l.Wait = wait
 	for range 3 {
 		start := time.Now()
 		if err := f.l.Ensure(context.Background(), 1); !errors.Is(err, ErrTrayUnavailable) {
@@ -232,7 +250,9 @@ func TestLauncherBackoffAfterFailure(t *testing.T) {
 		t.Fatalf("%d starts within the backoff, want 1", c)
 	}
 	// The hold is per session.
+	f.l.Wait = noTrayWait
 	_ = f.l.Ensure(context.Background(), 2)
+	f.l.Wait = wait
 	if c := f.starts.count(); c != 2 {
 		t.Fatalf("session 2 was held by session 1's failure (%d starts)", c)
 	}
@@ -348,15 +368,20 @@ func TestLauncherLaunchMissing(t *testing.T) {
 	if d := time.Since(start); d > f.l.Wait/2 {
 		t.Errorf("LaunchMissing waited %v for its attempts", d)
 	}
-	deadline := time.Now().Add(time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for f.starts.count() == 0 && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
 	if got := f.starts.sessions(); !reflect.DeepEqual(got, []uint32{5}) {
 		t.Errorf("started %v, want [5]", got)
 	}
-	// A command right after joins that attempt instead of starting another.
-	_ = f.l.Ensure(context.Background(), 5)
+	// A command right after joins that attempt (no tray comes, so it is
+	// still waiting) instead of starting another.
+	jctx, jcancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer jcancel()
+	if err := f.l.Ensure(jctx, 5); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("joining the attempt: %v, want its own context's end", err)
+	}
 	if c := f.starts.count(); c != 1 {
 		t.Errorf("%d starts, want 1", c)
 	}

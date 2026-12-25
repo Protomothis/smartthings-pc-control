@@ -118,6 +118,10 @@ func (d *daemon) run(ctx context.Context) int {
 	if d.ssdp {
 		a.st.StartSSDP()
 	}
+	// Before READY: whoever waited for the start may ask for the channel.
+	if err := writeUpdateChannel(d.dirs.Run, a.config().UpdateChannel); err != nil {
+		logx.Printf("WARNING: %s: %v (a plain user's `update --check` falls back to stable)", updateChannelFile, err)
+	}
 	if err := d.plat.NotifyReady(); err != nil {
 		logx.Printf("sd_notify READY: %v", err)
 	}
@@ -132,9 +136,6 @@ func (d *daemon) run(ctx context.Context) int {
 	checker.Command = updateCommand
 	checker.Channel = func() string { return a.config().UpdateChannel }
 	a.updates.Store(checker)
-	if err := writeUpdateChannel(d.dirs.Run, a.config().UpdateChannel); err != nil {
-		logx.Printf("WARNING: %s: %v (a plain user's `update --check` falls back to stable)", updateChannelFile, err)
-	}
 	// The SSH login banner's notice (motd.go) follows every lookup.
 	pruneUpdateNotice(d.dirs.State, d.version)
 	checker.Result = func(latest string, newer bool) { syncUpdateNotice(d.dirs.State, d.version, latest, newer) }

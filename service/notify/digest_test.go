@@ -97,6 +97,33 @@ func TestQuietHoursDigestDisabledDrops(t *testing.T) {
 	}
 }
 
+// A quiet window or mute that ends between the worker's look at the
+// deadlines and its timer is noticed at once, not a holdRecheck later.
+func TestDeadlinePassedBeforeArming(t *testing.T) {
+	for name, hold := range map[string]func(b *Bus, now time.Time){
+		"quiet": func(b *Bus, now time.Time) { b.hold(ev("remote", "received"), b.opts.Quiet(), now) },
+		"mute": func(b *Bus, now time.Time) {
+			b.opts.Quiet = nil
+			b.mutedUntil = now.Add(time.Hour)
+			b.hold(ev("remote", "received"), QuietHours{}, now)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clock := newFakeClock(at("23:30"))
+			b := &Bus{opts: Options{Now: clock.now, After: clock.after, Quiet: night().get}}
+			now := b.now()
+			hold(b, now)
+			b.tick(now)
+			clock.advance(8 * time.Hour)
+			select {
+			case <-b.arm(now):
+			default:
+				t.Fatal("the worker would sleep on past the deadline")
+			}
+		})
+	}
+}
+
 func TestMuteHoldsAndUnmuteFlushesDigest(t *testing.T) {
 	clock := newFakeClock(at("12:00"))
 	sink := newFakeSink(clock)

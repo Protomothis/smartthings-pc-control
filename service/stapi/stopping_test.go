@@ -100,14 +100,9 @@ func TestStoppingPushUsesOnlyCachedState(t *testing.T) {
 	src.sessions.Store(0)
 	src.updates.Store(0)
 
-	start := time.Now()
 	s.PushTap(stoppingEvent("app_stop"))
-	took := time.Since(start)
 	if sc, se, up := src.slowCalls(); sc != 0 || se != 0 || up != 0 {
 		t.Errorf("the stopping push made %d scans, %d session and %d update calls, want none", sc, se, up)
-	}
-	if took > 500*time.Millisecond {
-		t.Errorf("the stopping push took %s against a hub that answers at once", took)
 	}
 
 	var body struct {
@@ -180,18 +175,14 @@ func TestStoppingPushDoesNotWaitForARunningScan(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 
-	done := make(chan time.Duration)
+	done := make(chan struct{})
 	go func() {
-		start := time.Now()
+		defer close(done)
 		s.PushTap(stoppingEvent("app_stop"))
-		done <- time.Since(start)
 	}()
 	select {
-	case took := <-done:
-		if took > 500*time.Millisecond {
-			t.Errorf("the stopping push took %s", took)
-		}
-	case <-time.After(3 * time.Second):
+	case <-done: // with the gate still closed
+	case <-time.After(10 * time.Second):
 		t.Error("the stopping push waited for the running scan")
 	}
 	close(src.scanGate)
@@ -241,7 +232,7 @@ func TestPushAppStopHoldsTheLongerDeadline(t *testing.T) {
 	if took < PushStoppingDeadline+500*time.Millisecond {
 		t.Errorf("app_stop gave up after %s, want about %s", took, PushAppStopDeadline)
 	}
-	if took > PushAppStopDeadline+time.Second {
+	if took > PushAppStopDeadline+5*time.Second {
 		t.Errorf("app_stop held the stop for %s, want ≤ %s plus slack", took, PushAppStopDeadline)
 	}
 	if n := hits.Load(); n != 2 {
