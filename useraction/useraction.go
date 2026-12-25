@@ -477,6 +477,9 @@ func dispatch(args []string) (fields map[string]any, err error) {
 	}
 	defer func() {
 		if r := recover(); r != nil {
+			if p, ok := r.(*threadPanic); ok {
+				r = p.val // the message goes to a client; no stack in it
+			}
 			fields, err = nil, Failed("%s: panic: %v", req.Action, r)
 		}
 	}()

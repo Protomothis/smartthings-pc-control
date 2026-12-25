@@ -124,6 +124,12 @@ type hresultError struct {
 	hr uint32
 }
 
+// Is matches the codes of a COM server that is no longer there with
+// errServerGone, for the media session's recovery (mediathread.go).
+func (e *hresultError) Is(target error) bool {
+	return target == errServerGone && serverGoneCodes[e.hr]
+}
+
 func (e *hresultError) Error() string {
 	return fmt.Sprintf("%s: HRESULT 0x%08X (%v)", e.op, e.hr, syscall.Errno(e.hr&0xFFFF))
 }
@@ -138,6 +144,9 @@ func check(op string, hr uint32) error {
 // withCOM runs f on a locked OS thread with COM initialised (MTA). A thread
 // Go reuses may already be in an apartment; RPC_E_CHANGED_MODE means COM is
 // usable there all the same, but that init is not ours to undo.
+//
+// In the tray app the apartment usually outlives f: the media thread
+// (mediathread.go) keeps the process's MTA alive once it has run.
 func withCOM(f func() error) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()

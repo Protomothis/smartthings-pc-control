@@ -11,9 +11,7 @@ import (
 // No test may reach the real media session: it would read (or, worse,
 // pause) whatever this machine is playing. Tests that need a session
 // install one with withFakeSession.
-func init() {
-	openSession = func() (mediaSession, error) { return nil, nil }
-}
+func init() { media = fakeMediaThread(&fakeManager{}, nil) }
 
 type fakeSession struct {
 	aumid                string
@@ -21,19 +19,31 @@ type fakeSession struct {
 	statusErr            error
 	title, artist, album string
 	propsErr             error
+	propsDelay           time.Duration
 	declined             bool
 	controlErr           error
+	controlBlock         chan struct{} // Control waits for it
+	statusPanic          any
 	sent                 []string
 	closed               bool
 }
 
-func (f *fakeSession) AppID() string           { return f.aumid }
-func (f *fakeSession) Status() (string, error) { return f.status, f.statusErr }
+func (f *fakeSession) AppID() string { return f.aumid }
+func (f *fakeSession) Status() (string, error) {
+	if f.statusPanic != nil {
+		panic(f.statusPanic)
+	}
+	return f.status, f.statusErr
+}
 func (f *fakeSession) Properties() (string, string, string, error) {
+	time.Sleep(f.propsDelay)
 	return f.title, f.artist, f.album, f.propsErr
 }
 func (f *fakeSession) Control(verb string) (bool, error) {
 	f.sent = append(f.sent, verb)
+	if f.controlBlock != nil {
+		<-f.controlBlock
+	}
 	return !f.declined, f.controlErr
 }
 func (f *fakeSession) Close() { f.closed = true }
@@ -42,15 +52,7 @@ func (f *fakeSession) Close() { f.closed = true }
 // failure to find one.
 func withFakeSession(t *testing.T, s *fakeSession, openErr error) {
 	t.Helper()
-	savedOpen, savedRun := openSession, runCOM
-	openSession = func() (mediaSession, error) {
-		if openErr != nil || s == nil {
-			return nil, openErr
-		}
-		return s, nil
-	}
-	runCOM = func(f func() error) error { return f() }
-	t.Cleanup(func() { openSession, runCOM = savedOpen, savedRun })
+	useMedia(t, fakeMediaThread(&fakeManager{sess: s}, openErr))
 }
 
 func TestSessionOutcome(t *testing.T) {

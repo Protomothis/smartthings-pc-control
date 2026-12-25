@@ -83,8 +83,8 @@ type UI struct {
 	th       *material.Theme
 	dark     bool // palette in use
 	nav      nav
-	homeList widget.List
-	pageList widget.List
+	homeList scrollList
+	pageList scrollList
 	back     widget.Clickable
 	saveBar  saveBarState
 	home     homeState
@@ -103,8 +103,6 @@ func New(api API, version string, p *prefs, quit func()) *UI {
 	if u.lang != gui.LangKo && u.lang != gui.LangEn {
 		u.lang = systemLang()
 	}
-	u.homeList.Axis = layout.Vertical
-	u.pageList.Axis = layout.Vertical
 	u.pages = buildPages()
 	u.notices = map[screen]notice{}
 	u.home.init()
@@ -327,7 +325,7 @@ var pageInset = layout.Inset{Left: gapM, Right: gapM, Top: 4, Bottom: gapL}
 func (u *UI) layoutPageBody(gtx C, p screen, s snapshot) D {
 	viewH := gtx.Constraints.Max.Y
 	f, fills := p.(viewportFiller)
-	return material.List(u.th, &u.pageList).Layout(gtx, 1, func(gtx C, _ int) D {
+	return u.pageList.Layout(gtx, 1, func(gtx C, _ int) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		if fills {
 			h := max(viewH, gtx.Dp(f.minBodyHeight())+gtx.Dp(pageInset.Top+pageInset.Bottom))
