@@ -159,6 +159,9 @@ func newTestExt(t *testing.T, n *fakeNode, root bool) *Ext {
 	e.isRoot = func() bool { return root }
 	e.pveum = n.runPveum
 	e.logf = func(format string, args ...any) { t.Logf("log: "+format, args...) }
+	// An action's follow-up polls and logs after act returned: it must end
+	// before the test does, and before the node and the folders go away.
+	t.Cleanup(e.follows.Wait)
 	e.newAPI = func(cfg Config) api {
 		return pveapi.New(n.srv.URL+"/api2/json", cfg.TokenID, cfg.TokenSecret, e.trust(cfg))
 	}

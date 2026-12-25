@@ -31,7 +31,7 @@ func fakeLauncher(t *testing.T, b *session.Broker, start func(uint32) error) fun
 	}, func(id uint32) (session.LogonInfo, error) {
 		return session.LogonInfo{ID: "logon", SID: "S-1-5-21-1"}, nil
 	})
-	l.Wait = 500 * time.Millisecond
+	l.Wait = 10 * time.Second
 	trayLauncher = l
 	return func() []uint32 {
 		mu.Lock()

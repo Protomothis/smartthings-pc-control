@@ -95,7 +95,7 @@ func (fb *fakeBot) nextPoll(t *testing.T) map[string]any {
 	select {
 	case p := <-fb.polls:
 		return p
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("no getUpdates request arrived")
 		return nil
 	}
@@ -109,7 +109,7 @@ func (fb *fakeBot) nextCall(t *testing.T, method string) apiCall {
 			t.Fatalf("got %s call, want %s (%v)", c.method, method, c.body)
 		}
 		return c
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatalf("no %s call arrived", method)
 		return apiCall{}
 	}
@@ -191,7 +191,7 @@ func runPoller(t *testing.T, p *Poller) (stop func() error) {
 		select {
 		case err := <-done:
 			return err
-		case <-time.After(3 * time.Second):
+		case <-time.After(10 * time.Second):
 			t.Fatal("Run did not return after cancel")
 			return nil
 		}
@@ -362,7 +362,7 @@ func TestPollerBacksOffOnErrors(t *testing.T) {
 			if got != w {
 				t.Errorf("sleep[%d] = %s, want %s", i, got, w)
 			}
-		case <-time.After(3 * time.Second):
+		case <-time.After(10 * time.Second):
 			t.Fatalf("sleep[%d] never happened", i)
 		}
 	}
@@ -428,7 +428,7 @@ func TestPollerConflictBacksOffFlatAndReportsState(t *testing.T) {
 			if got != w {
 				t.Errorf("sleep[%d] = %s, want %s", i, got, w)
 			}
-		case <-time.After(3 * time.Second):
+		case <-time.After(10 * time.Second):
 			t.Fatalf("sleep[%d] never happened", i)
 		}
 	}
@@ -474,7 +474,7 @@ func TestPollerClearsConflictOnStop(t *testing.T) {
 		if got {
 			t.Errorf("expected OnConflict(false) after stop, got true")
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Error("conflict state was never cleared")
 	}
 }
@@ -485,12 +485,9 @@ func TestPollerStopsOnCancel(t *testing.T) {
 	stop := runPoller(t, p)
 	fb.nextPoll(t) // drain
 	fb.nextPoll(t) // now blocked in the long poll
-	start := time.Now()
+	// The fake's long poll does not end by itself: stop fails if Run waits it out.
 	if err := stop(); !errors.Is(err, context.Canceled) {
 		t.Errorf("Run returned %v, want context.Canceled", err)
-	}
-	if time.Since(start) > 2*time.Second {
-		t.Errorf("cancel took %s", time.Since(start))
 	}
 }
 

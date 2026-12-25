@@ -182,13 +182,17 @@ func TestGraceMessageEditedWhenTimerFires(t *testing.T) {
 	withLiveConfig(t, graceCfg())
 	stubTrayLauncher(t, nil)
 	shutdown := stubCommand(t, "shutdown")
+	// The timer fires when the test says so: once the message id is stored,
+	// however long the fake sendMessage takes on a busy machine.
+	fire := make(chan func(), 1)
+	t.Cleanup(func() { scheduler.AfterFunc = nil })
+	scheduler.AfterFunc = func(_ time.Duration, f func()) func() bool {
+		fire <- f
+		return func() bool { return true }
+	}
 	startGraceSink(t)
 
-	// The command handler's grace is seconds long; arm the timer directly.
-	// Two seconds, not less: on a busy machine the fake sendMessage can take
-	// longer than a short timer, which then fires before the message id is
-	// stored and the edit has nothing to edit.
-	if err := setSchedule("shutdown", 2*time.Second, originRemote); err != nil {
+	if err := setSchedule("shutdown", time.Millisecond, originRemote); err != nil {
 		t.Fatal(err)
 	}
 	emit("remote", "grace_scheduled", map[string]string{
@@ -197,6 +201,7 @@ func TestGraceMessageEditedWhenTimerFires(t *testing.T) {
 	sent := f.waitCalls(t, "sendMessage", 1)[0]
 	original, _ := sent.body["text"].(string)
 	waitStored(t, 7)
+	(<-fire)()
 	expectExecuted(t, shutdown, "shutdown")
 	expectEdit(t, f, original, "▶️ 실행됨", "타이머")
 	if getSchedule()["active"] == true {

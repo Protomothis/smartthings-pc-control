@@ -16,7 +16,7 @@ import (
 
 // diagTimeout is how long the report waits for the service: the figures
 // are a nicety, the report must not hang on them.
-const diagTimeout = 1500 * time.Millisecond
+var diagTimeout = 1500 * time.Millisecond // the tests change it
 
 // errNoDiag is a service that predates /api/diag/process.
 var errNoDiag = errors.New("not supported by this service version")

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
-	"time"
+	"testing/synctest"
 )
 
 // slowLoginAPI is a LocalLogin that blocks until release is closed.
@@ -45,23 +45,24 @@ func TestReloginHoldsOnlyAfterARefusal(t *testing.T) {
 // trayexec's poll no longer gives up on the window's login.
 func TestReloginSharesTheLoginUnderWay(t *testing.T) {
 	u, _ := maskedSetup(t, nil)
-	api := &slowLoginAPI{maskingAPI: maskingAPI{configAPI: configAPI{cfg: baseConfig()}}, release: make(chan struct{})}
-	u.api = api
-	var wg sync.WaitGroup
-	results := make([]bool, 3)
-	for i := range results {
-		wg.Add(1)
-		go func() { defer wg.Done(); results[i] = u.relogin() }()
-	}
-	time.Sleep(100 * time.Millisecond) // all three are waiting by then
-	close(api.release)
-	wg.Wait()
-	for i, ok := range results {
-		if !ok {
-			t.Errorf("caller %d got false", i)
+	synctest.Test(t, func(t *testing.T) {
+		api := &slowLoginAPI{maskingAPI: maskingAPI{configAPI: configAPI{cfg: baseConfig()}}, release: make(chan struct{})}
+		u.api = api
+		var wg sync.WaitGroup
+		results := make([]bool, 3)
+		for i := range results {
+			wg.Go(func() { results[i] = u.relogin() })
 		}
-	}
-	if api.logins != 1 {
-		t.Errorf("logins %d, want one shared", api.logins)
-	}
+		synctest.Wait() // all three wait for the login or its answer
+		close(api.release)
+		wg.Wait()
+		for i, ok := range results {
+			if !ok {
+				t.Errorf("caller %d got false", i)
+			}
+		}
+		if api.logins != 1 {
+			t.Errorf("logins %d, want one shared", api.logins)
+		}
+	})
 }
